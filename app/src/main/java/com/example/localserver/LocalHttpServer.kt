@@ -6,6 +6,7 @@ import com.example.data.local.DiagnosticLogBuffer
 import com.example.data.local.SettingsStore
 import com.example.data.model.FamilyMessage
 import com.example.data.model.MessagePriority
+import com.example.service.ServiceWatchdogReceiver
 import com.example.service.TvPowerAccessibilityService
 import com.example.service.WatchSessionTracker
 import kotlinx.coroutines.runBlocking
@@ -145,12 +146,15 @@ class LocalHttpServer(
             val output = sock.getOutputStream()
 
             val requestLine = readAsciiLine(input) ?: return
-            val parts = requestLine.split(" ")
+            val parts = requestLine.trim().split(Regex("\\s+"))
             if (parts.size < 2) return
-            val method = parts[0].uppercase()
+            val rawMethod = parts[0].uppercase()
+            val isHead = rawMethod == "HEAD"
+            val method = if (isHead) "GET" else rawMethod
             val fullTarget = parts[1]
             val qIdx = fullTarget.indexOf('?')
             val rawPath = if (qIdx >= 0) fullTarget.substring(0, qIdx) else fullTarget
+            val normalizedPath = if (rawPath.length > 1 && rawPath.endsWith('/')) rawPath.dropLast(1) else rawPath
             val queryParams = if (qIdx >= 0) parseQuery(fullTarget.substring(qIdx + 1)) else emptyMap()
 
             val headers = mutableMapOf<String, String>()
@@ -170,13 +174,26 @@ class LocalHttpServer(
                 return
             }
 
-            val contentLength = headers["content-length"]?.toIntOrNull()?.coerceIn(0, MAX_BODY_BYTES) ?: 0
-            val bodyBytes = if (contentLength > 0) readExactBytes(input, contentLength) else ByteArray(0)
+            // Honor HTTP/1.1 Expect: 100-continue used by some mobile browsers on FormData upload
+            if (headers["expect"]?.equals("100-continue", ignoreCase = true) == true) {
+                runCatching {
+                    output.write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+                    output.flush()
+                }
+            }
+
+            val transferEncoding = headers["transfer-encoding"].orEmpty()
+            val bodyBytes = if (transferEncoding.contains("chunked", ignoreCase = true)) {
+                readChunkedBody(input)
+            } else {
+                val contentLength = headers["content-length"]?.toIntOrNull()?.coerceIn(0, MAX_BODY_BYTES) ?: 0
+                if (contentLength > 0) readExactBytes(input, contentLength) else ByteArray(0)
+            }
 
             try {
-                route(method, rawPath, queryParams, headers, bodyBytes, output)
+                route(method, normalizedPath, queryParams, headers, bodyBytes, output, isHead = isHead)
             } catch (e: Exception) {
-                logger.warn(tag, "Lỗi xử lý $method $rawPath: ${e.message}")
+                logger.warn(tag, "Lỗi xử lý $method $normalizedPath: ${e.message}")
                 writeJson(output, 500, JSONObject().put("error", "Có lỗi xử lý trên TV, bạn thử lại nhé."))
             }
         }
@@ -188,7 +205,8 @@ class LocalHttpServer(
         query: Map<String, String>,
         headers: Map<String, String>,
         body: ByteArray,
-        out: OutputStream
+        out: OutputStream,
+        isHead: Boolean = false
     ) {
         when {
             method == "GET" && path == "/api/health" -> {
@@ -250,7 +268,7 @@ class LocalHttpServer(
 
             method == "POST" && path == "/api/tv/pin" -> handleSetPin(headers, body, out)
 
-            method == "GET" && !path.startsWith("/api/") -> serveStaticAsset(path, out)
+            method == "GET" && !path.startsWith("/api/") -> serveStaticAsset(path, out, isHead = isHead)
 
             else -> writeJson(out, 404, JSONObject().put("error", "Không tìm thấy đường dẫn."))
         }
@@ -270,6 +288,8 @@ class LocalHttpServer(
 
         val sender = senderStore.registerSender(senderName)
         val deviceId = runBlocking { settingsStore.ensureDeviceId() }
+        // Keep FamilyScreenService alive on Xiaomi TV after local Wi-Fi pairing, matching Cloud mode.
+        ServiceWatchdogReceiver.schedule(context.applicationContext)
         logger.info(tag, "${sender.senderName} đã kết nối qua Wi-Fi nội bộ")
         onStatusChanged(currentStatus())
 
@@ -515,7 +535,7 @@ class LocalHttpServer(
             .put("createdAtMs", msg.createdAtMs)
     }
 
-    private fun serveStaticAsset(rawPath: String, out: OutputStream) {
+    private fun serveStaticAsset(rawPath: String, out: OutputStream, isHead: Boolean = false) {
         val assetName = when (rawPath) {
             "/", "/index.html" -> "index.html"
             "/styles.css" -> "styles.css"
@@ -540,7 +560,7 @@ class LocalHttpServer(
             writeJson(out, 404, JSONObject().put("error", "Không tìm thấy giao diện gửi tin."))
             return
         }
-        writeResponse(out, 200, "OK", mime, bytes)
+        writeResponse(out, 200, "OK", mime, bytes, headOnly = isHead)
     }
 
     private fun authenticateSender(headers: Map<String, String>, query: Map<String, String>): LocalSender? {
@@ -628,6 +648,25 @@ class LocalHttpServer(
         return if (offset == count) buf else buf.copyOf(offset)
     }
 
+    private fun readChunkedBody(input: InputStream): ByteArray {
+        val out = ByteArrayOutputStream()
+        while (true) {
+            val sizeLine = readAsciiLine(input) ?: break
+            val hex = sizeLine.substringBefore(';').trim()
+            val chunkSize = hex.toIntOrNull(16) ?: break
+            if (chunkSize <= 0) {
+                // Consume trailing CRLF / trailer headers
+                readAsciiLine(input)
+                break
+            }
+            if (out.size() + chunkSize > MAX_BODY_BYTES) break
+            val chunk = readExactBytes(input, chunkSize)
+            out.write(chunk)
+            readAsciiLine(input) // trailing CRLF after chunk data
+        }
+        return out.toByteArray()
+    }
+
     private fun parseQuery(raw: String): Map<String, String> {
         if (raw.isBlank()) return emptyMap()
         return raw.split('&').mapNotNull { pair ->
@@ -658,7 +697,8 @@ class LocalHttpServer(
         reason: String,
         contentType: String,
         bytes: ByteArray,
-        cacheControl: String = "no-store"
+        cacheControl: String = "no-store",
+        headOnly: Boolean = false
     ) {
         val header = buildString {
             append("HTTP/1.1 $status $reason\r\n")
@@ -667,11 +707,11 @@ class LocalHttpServer(
             append("Cache-Control: $cacheControl\r\n")
             append("Access-Control-Allow-Origin: *\r\n")
             append("Access-Control-Allow-Headers: Content-Type, Authorization\r\n")
-            append("Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n")
+            append("Access-Control-Allow-Methods: GET, POST, DELETE, HEAD, OPTIONS\r\n")
             append("Connection: close\r\n\r\n")
         }
         out.write(header.toByteArray(Charsets.ISO_8859_1))
-        if (bytes.isNotEmpty()) out.write(bytes)
+        if (!headOnly && bytes.isNotEmpty()) out.write(bytes)
         out.flush()
     }
 

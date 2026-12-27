@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
             if (saved.tvLocked) {
                 app.bootAutoHideConsumed = true
                 app.pendingWakeAutoHide = false
+                com.example.service.PermissionHelper.tryRestoreAccessibilityService(applicationContext)
                 app.tvLockOverlay.show(saved.tvLockMessage)
                 ServiceWatchdogReceiver.schedule(applicationContext, 15_000L)
                 runCatching {
@@ -193,6 +194,7 @@ class MainActivity : ComponentActivity() {
             val saved = app.settingsStore.getSnapshot()
             app.isTvLockedCached = saved.tvLocked
             if (saved.tvLocked) {
+                com.example.service.PermissionHelper.tryRestoreAccessibilityService(applicationContext)
                 app.tvLockOverlay.show(saved.tvLockMessage)
                 runCatching {
                     FamilyScreenService.start(applicationContext, FamilyScreenService.ACTION_APPLY_LOCK_STATE)
@@ -322,6 +324,7 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                     settings = settings,
                     systemStatus = systemStatus,
                     connectionState = connectionState,
+                    localServerStatus = localServerStatus,
                     lastWsError = lastWsError,
                     qrPayload = qrPayload,
                     activePair = activePair,

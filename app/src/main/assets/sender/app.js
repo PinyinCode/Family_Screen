@@ -273,19 +273,49 @@
     return data;
   }
 
+  function loadImageFallback(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Không đọc được tệp ảnh."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Không giải mã được ảnh."));
+        img.onload = () => resolve(img);
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   // Client-side image compression using Canvas (keeps upload fast & TV RAM safe)
   async function compressImage(file) {
-    const bitmap = await createImageBitmap(file);
+    let source = null;
+    let shouldClose = false;
+    if (typeof createImageBitmap === "function") {
+      try {
+        source = await createImageBitmap(file);
+        shouldClose = true;
+      } catch (_err) {
+        source = await loadImageFallback(file);
+      }
+    } else {
+      source = await loadImageFallback(file);
+    }
+
+    const srcWidth = source.width || source.naturalWidth || 1;
+    const srcHeight = source.height || source.naturalHeight || 1;
     const maxDim = 1600;
-    const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const scale = Math.min(1, maxDim / Math.max(srcWidth, srcHeight));
+    const width = Math.max(1, Math.round(srcWidth * scale));
+    const height = Math.max(1, Math.round(srcHeight * scale));
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
-    ctx.drawImage(bitmap, 0, 0, width, height);
-    bitmap.close();
+    ctx.drawImage(source, 0, 0, width, height);
+    if (shouldClose && typeof source.close === "function") {
+      source.close();
+    }
     return new Promise((resolve, reject) => {
       canvas.toBlob(
         (blob) => (blob ? resolve(blob) : reject(new Error("Không nén được ảnh."))),
@@ -606,6 +636,8 @@
       if (err.message.includes("Chưa xác thực")) {
         saveSession(null);
         renderView();
+      } else {
+        updateTvPill(false, null);
       }
     }
   }

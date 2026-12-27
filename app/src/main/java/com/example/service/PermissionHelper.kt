@@ -1,8 +1,10 @@
 package com.example.service
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -117,8 +119,49 @@ object PermissionHelper {
         }
     }
 
+    fun hasWriteSecureSettings(context: Context): Boolean {
+        return context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * Automatically re-enables [TvPowerAccessibilityService] on ROMs like Xiaomi MiTV
+     * that reset Accessibility to OFF on standby/reboot — ONLY runs if the user has
+     * explicitly granted WRITE_SECURE_SETTINGS via ADB once.
+     */
+    fun tryRestoreAccessibilityService(context: Context): Boolean {
+        if (!hasWriteSecureSettings(context)) return false
+        if (isAccessibilityServiceEnabled(context)) return true
+        return runCatching {
+            val expected = ComponentName(context, TvPowerAccessibilityService::class.java)
+                .flattenToString()
+            val resolver = context.contentResolver
+            val current = Settings.Secure.getString(
+                resolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ).orEmpty()
+            val entries = current.split(':')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableList()
+            if (entries.none { it.equals(expected, ignoreCase = true) }) {
+                entries.add(expected)
+            }
+            Settings.Secure.putString(
+                resolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                entries.joinToString(":")
+            )
+            Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+            true
+        }.getOrDefault(false)
+    }
+
     fun primaryOverlayAdbCommand(packageName: String): String =
         "adb shell appops set $packageName SYSTEM_ALERT_WINDOW allow"
+
+    fun writeSecureSettingsAdbCommand(packageName: String): String =
+        "adb shell pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
 
     fun accessibilityAdbCommand(packageName: String): String =
         "settings put secure enabled_accessibility_services $packageName/com.example.service.TvPowerAccessibilityService"
@@ -128,6 +171,8 @@ object PermissionHelper {
         "Tắt giới hạn pin nền" to "adb shell dumpsys deviceidle whitelist +$packageName",
         "Cho phép chạy nền MIUI" to "adb shell appops set $packageName RUN_IN_BACKGROUND allow",
         "Cho phép mọi tác vụ nền" to "adb shell appops set $packageName RUN_ANY_IN_BACKGROUND allow",
-        "Bật quyền tắt TV tự động (Trợ năng)" to "adb shell ${accessibilityAdbCommand(packageName)}"
+        "Tự bật lại Trợ năng khi bị Xiaomi tắt" to writeSecureSettingsAdbCommand(packageName),
+        "Bật quyền Trợ năng ngay" to "adb shell ${accessibilityAdbCommand(packageName)}",
+        "Kích hoạt công tắc Trợ năng" to "adb shell settings put secure accessibility_enabled 1"
     )
 }

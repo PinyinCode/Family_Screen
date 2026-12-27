@@ -20,6 +20,13 @@
     <!-- Optional notification permission on Android 13+ (ignored on Android 10) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Optional ADB-granted permission so Xiaomi China ROM TVs that auto-disable
+         Accessibility on standby/reboot can automatically restore TvPowerAccessibilityService.
+         Never granted automatically; only active if the user runs `adb shell pm grant`. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
     <!-- Support both Android TV (Leanback) and phone/emulator previews -->
     <uses-feature
         android:name="android.software.leanback"

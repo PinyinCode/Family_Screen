@@ -65,9 +65,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.local.QrCodeGenerator
 import com.example.data.model.AppSettings
+import com.example.data.model.ConnectionMode
 import com.example.data.model.ConnectionState
 import com.example.data.model.OverlayPosition
 import com.example.data.remote.PairCreateResult
+import com.example.localserver.LocalServerStatus
 import com.example.service.PermissionHelper
 import com.example.ui.SystemStatusUi
 import com.example.ui.components.SectionCard
@@ -82,6 +84,7 @@ fun SettingsScreen(
     settings: AppSettings,
     systemStatus: SystemStatusUi,
     connectionState: ConnectionState,
+    localServerStatus: LocalServerStatus = LocalServerStatus(),
     lastWsError: String?,
     qrPayload: String,
     activePair: PairCreateResult?,
@@ -226,10 +229,17 @@ fun SettingsScreen(
                         }
                     )
                     Text(
-                        text = "Chỉ dùng khi bố mẹ tích chọn Tự động tắt tivi trên điện thoại (về màn hình chính để dừng YouTube/FPT và tắt màn hình nếu TV hỗ trợ).",
+                        text = "Chỉ dùng khi bố mẹ tích chọn Tự động tắt tivi hoặc Khóa trẻ em (chặn phím Home, Cài đặt, Menu và tắt/màn đen TV).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (PermissionHelper.hasWriteSecureSettings(context)) {
+                        Text(
+                            text = "Tự khôi phục Trợ năng khi TV Xiaomi reset: Đã cấp quyền (ADB).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     OutlinedButton(
                         onClick = {
                             val opened = PermissionHelper.openAccessibilitySettings(context)
@@ -361,24 +371,43 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     SectionCard(
                         title = "Kết nối từ điện thoại bố mẹ",
-                        subtitle = "Phần này dùng khi kết nối máy chủ gửi tin ở bước sau."
+                        subtitle = if (settings.connectionMode == ConnectionMode.LOCAL_WIFI) {
+                            "Đang dùng chế độ Wi-Fi tại nhà (cùng mạng với TV)."
+                        } else {
+                            "Đang dùng chế độ Từ xa 4G (Render)."
+                        }
                     ) {
+                        val isLocalMode = settings.connectionMode == ConnectionMode.LOCAL_WIFI
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Trạng thái kết nối", style = MaterialTheme.typography.bodyLarge)
-                            StatusPill(
-                                label = connectionState.labelVi,
-                                isOk = when (connectionState) {
-                                    ConnectionState.CONNECTED -> true
-                                    ConnectionState.ERROR -> false
-                                    else -> null
-                                }
+                            if (isLocalMode) {
+                                StatusPill(
+                                    label = if (localServerStatus.running) "Đang bật (${localServerStatus.pairedPhones} máy)" else "Chưa bật",
+                                    isOk = localServerStatus.running
+                                )
+                            } else {
+                                StatusPill(
+                                    label = connectionState.labelVi,
+                                    isOk = when (connectionState) {
+                                        ConnectionState.CONNECTED -> true
+                                        ConnectionState.ERROR -> false
+                                        else -> null
+                                    }
+                                )
+                            }
+                        }
+                        if (isLocalMode && localServerStatus.baseUrl.isNotBlank()) {
+                            Text(
+                                text = "Địa chỉ Wi-Fi: ${localServerStatus.baseUrl} • Mã 6 số: ${settings.localPairCode}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        if (!lastWsError.isNullOrBlank()) {
+                        if (!isLocalMode && !lastWsError.isNullOrBlank()) {
                             Text(
                                 text = "Ghi chú lỗi: $lastWsError",
                                 style = MaterialTheme.typography.bodyMedium,

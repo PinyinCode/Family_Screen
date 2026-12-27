@@ -127,6 +127,11 @@ class FamilyScreenApp : Application() {
             getRecentMessages = { database.messageDao().getRecentMessages().map { it.toDomain() } },
             onMessageReceived = { msg ->
                 database.messageDao().insertIgnore(com.example.data.local.MessageEntity.fromDomain(msg))
+                runCatching {
+                    val pm = getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+                    pm?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "familyscreen:local_overlay")
+                        ?.acquire(3000L)
+                }
                 val settings = settingsStore.getSnapshot()
                 val effectiveDuration = (msg.durationSeconds ?: settings.overlayDurationSeconds).coerceIn(5, 3600)
                 overlayManager.enqueue(
@@ -173,6 +178,9 @@ class FamilyScreenApp : Application() {
         )
         appScope.launch {
             isTvLockedCached = settingsStore.getSnapshot().tvLocked
+            if (com.example.service.PermissionHelper.tryRestoreAccessibilityService(this@FamilyScreenApp)) {
+                logger.info("FS_A11Y", "Đã tự kiểm tra/khôi phục quyền Trợ năng (WRITE_SECURE_SETTINGS)")
+            }
         }
         logger.info("FS_APP", "Khởi tạo Family Screen TV Receiver (Wi-Fi nội bộ + Cloud tùy chọn, không GMS/FCM)")
     }

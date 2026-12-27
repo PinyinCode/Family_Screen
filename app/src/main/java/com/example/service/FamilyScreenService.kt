@@ -129,6 +129,9 @@ class FamilyScreenService : Service() {
         startForegroundSafely(getString(R.string.service_status_disconnected))
         registerNetworkAndScreenHooks()
         WatchSessionTracker.syncScreenStateAndHeartbeat(this)
+        if (!TvPowerAccessibilityService.isConnected()) {
+            PermissionHelper.tryRestoreAccessibilityService(this)
+        }
         observeWebSocketEvents()
         observeConnectionStatusNotification()
         startHttpSyncLoop()
@@ -358,6 +361,11 @@ class FamilyScreenService : Service() {
                 var loopDelayMs = 8_000L
                 runCatching {
                     val wokeByHeartbeat = WatchSessionTracker.syncScreenStateAndHeartbeat(this@FamilyScreenService)
+                    if (!TvPowerAccessibilityService.isConnected() &&
+                        PermissionHelper.tryRestoreAccessibilityService(this@FamilyScreenService)
+                    ) {
+                        app.logger.info(tag, "Đã tự bật lại quyền Trợ năng qua WRITE_SECURE_SETTINGS")
+                    }
                     val settings = app.settingsStore.getSnapshot()
                     app.isTvLockedCached = settings.tvLocked
                     if (wokeByHeartbeat && settings.tvLocked) {
