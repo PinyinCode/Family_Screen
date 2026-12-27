@@ -10,13 +10,17 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
+import android.view.Display
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.FamilyScreenApp
@@ -51,10 +55,33 @@ class FamilyScreenService : Service() {
     private var scheduledTestJob: Job? = null
     private var networkCallbackRegistered = false
     private var screenReceiverRegistered = false
+    private var displayListenerRegistered = false
     private var userStopped = false
 
     private val connectivityManager by lazy {
         getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    }
+
+    private val displayManager by lazy {
+        getSystemService(DisplayManager::class.java)
+    }
+
+    private val mainHandler by lazy {
+        Handler(Looper.getMainLooper())
+    }
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != Display.DEFAULT_DISPLAY) return
+            val state = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.state ?: return
+            if (state == Display.STATE_OFF || state == Display.STATE_DOZE || state == Display.STATE_DOZE_SUSPEND) {
+                WatchSessionTracker.onScreenOff()
+            } else if (state == Display.STATE_ON) {
+                handleWakeDetected(source = "DisplayOn")
+            }
+        }
     }
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -71,22 +98,27 @@ class FamilyScreenService : Service() {
                     WatchSessionTracker.onScreenOff()
                 }
                 Intent.ACTION_SCREEN_ON -> {
-                    val wokeFromStandby = WatchSessionTracker.onScreenOn()
-                    serviceScope.launch {
-                        val settings = app.settingsStore.getSnapshot()
-                        if (settings.tvLocked) {
-                            app.pendingWakeAutoHide = false
-                            app.tvLockOverlay.show(settings.tvLockMessage)
-                            app.logger.info(tag, "TV bật sáng khi ĐANG KHÓA — hiện lại màn hình khóa trẻ em")
-                        } else if (wokeFromStandby) {
-                            app.pendingWakeAutoHide = true
-                        }
-                        app.logger.info(tag, "TV bật sáng màn hình (wake=$wokeFromStandby, locked=${settings.tvLocked}) — kiểm tra kết nối")
-                        app.webSocketManager.reconnectNowIfDesired("ScreenOn")
-                        syncOnceIfPaired()
-                    }
+                    handleWakeDetected(source = "ScreenOn")
                 }
             }
+        }
+    }
+
+    private fun handleWakeDetected(source: String) {
+        val wokeFromStandby = WatchSessionTracker.onScreenOn()
+        serviceScope.launch {
+            val settings = app.settingsStore.getSnapshot()
+            app.isTvLockedCached = settings.tvLocked
+            if (settings.tvLocked) {
+                app.pendingWakeAutoHide = false
+                app.tvLockOverlay.show(settings.tvLockMessage)
+                app.logger.info(tag, "TV bật sáng ($source) khi ĐANG KHÓA — hiện lại màn hình khóa trẻ em")
+            } else if (wokeFromStandby) {
+                app.pendingWakeAutoHide = true
+            }
+            app.logger.info(tag, "TV bật sáng màn hình ($source, wake=$wokeFromStandby, locked=${settings.tvLocked})")
+            app.webSocketManager.reconnectNowIfDesired(source)
+            syncOnceIfPaired()
         }
     }
 
@@ -96,11 +128,13 @@ class FamilyScreenService : Service() {
         createNotificationChannel()
         startForegroundSafely(getString(R.string.service_status_disconnected))
         registerNetworkAndScreenHooks()
+        WatchSessionTracker.syncScreenStateAndHeartbeat(this)
         observeWebSocketEvents()
         observeConnectionStatusNotification()
         startHttpSyncLoop()
         serviceScope.launch {
             val saved = app.settingsStore.getSnapshot()
+            app.isTvLockedCached = saved.tvLocked
             if (saved.tvLocked) {
                 app.tvLockOverlay.show(saved.tvLockMessage)
             }
@@ -165,9 +199,13 @@ class FamilyScreenService : Service() {
                 }
             }
             ACTION_APPLY_LOCK_STATE -> {
+                userStopped = false
                 serviceScope.launch {
+                    applyConnectionMode()
                     val saved = app.settingsStore.getSnapshot()
+                    app.isTvLockedCached = saved.tvLocked
                     if (saved.tvLocked) {
+                        ServiceWatchdogReceiver.schedule(this@FamilyScreenService, 15_000L)
                         app.tvLockOverlay.show(saved.tvLockMessage)
                     } else {
                         app.tvLockOverlay.hide()
@@ -179,6 +217,7 @@ class FamilyScreenService : Service() {
                 serviceScope.launch {
                     applyConnectionMode()
                     val saved = app.settingsStore.getSnapshot()
+                    app.isTvLockedCached = saved.tvLocked
                     if (saved.tvLocked) {
                         app.tvLockOverlay.show(saved.tvLockMessage)
                     }
@@ -316,8 +355,23 @@ class FamilyScreenService : Service() {
     private fun startHttpSyncLoop() {
         serviceScope.launch {
             while (true) {
+                var loopDelayMs = 8_000L
                 runCatching {
+                    val wokeByHeartbeat = WatchSessionTracker.syncScreenStateAndHeartbeat(this@FamilyScreenService)
                     val settings = app.settingsStore.getSnapshot()
+                    app.isTvLockedCached = settings.tvLocked
+                    if (wokeByHeartbeat && settings.tvLocked) {
+                        app.tvLockOverlay.show(settings.tvLockMessage)
+                    } else if (wokeByHeartbeat) {
+                        app.pendingWakeAutoHide = true
+                    }
+                    if (settings.tvLocked) {
+                        loopDelayMs = 3_000L
+                        if (!app.tvLockOverlay.isShowing.value) {
+                            app.logger.info(tag, "Tự khôi phục màn hình khóa trẻ em (overlay chưa hiển thị)")
+                            app.tvLockOverlay.show(settings.tvLockMessage)
+                        }
+                    }
                     if (settings.connectionMode == ConnectionMode.CLOUD_REMOTE &&
                         settings.serverUrl.isNotBlank() &&
                         settings.deviceToken.isNotBlank()
@@ -336,7 +390,7 @@ class FamilyScreenService : Service() {
                 }.onFailure { err ->
                     app.logger.warn(tag, "Lỗi vòng lặp đồng bộ: ${err.message}")
                 }
-                delay(8_000L)
+                delay(loopDelayMs)
             }
         }
     }
@@ -496,6 +550,12 @@ class FamilyScreenService : Service() {
                 screenReceiverRegistered = true
             }.onFailure { app.logger.warn(tag, "Không đăng ký được ScreenReceiver: ${it.message}") }
         }
+        if (!displayListenerRegistered) {
+            runCatching {
+                displayManager?.registerDisplayListener(displayListener, mainHandler)
+                displayListenerRegistered = true
+            }.onFailure { app.logger.warn(tag, "Không đăng ký được DisplayListener: ${it.message}") }
+        }
     }
 
     private fun unregisterHooks() {
@@ -506,6 +566,10 @@ class FamilyScreenService : Service() {
         if (screenReceiverRegistered) {
             runCatching { unregisterReceiver(screenWakeReceiver) }
             screenReceiverRegistered = false
+        }
+        if (displayListenerRegistered) {
+            runCatching { displayManager?.unregisterDisplayListener(displayListener) }
+            displayListenerRegistered = false
         }
     }
 

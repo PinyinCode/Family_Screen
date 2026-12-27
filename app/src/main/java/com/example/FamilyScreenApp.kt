@@ -57,11 +57,15 @@ class FamilyScreenApp : Application() {
     var pendingWakeAutoHide: Boolean = false
 
     @Volatile
+    var isTvLockedCached: Boolean = false
+
+    @Volatile
     private var lastExecutedStandbyAtMs: Long = 0L
 
     override fun onCreate() {
         super.onCreate()
         logger = DiagnosticLogBuffer()
+        com.example.service.WatchSessionTracker.init(this)
         database = AppDatabase.getInstance(this)
         settingsStore = SettingsStore(this)
         cloudClient = com.example.data.remote.CloudPairingClient()
@@ -109,6 +113,9 @@ class FamilyScreenApp : Application() {
                         syncToCloud = true
                     )
                 }
+            },
+            onStandbyRequestedAfterCountdown = {
+                standbyTv()
             }
         )
         localSenderStore = LocalSenderStore(this)
@@ -164,6 +171,9 @@ class FamilyScreenApp : Application() {
                 _localServerStatus.value = status
             }
         )
+        appScope.launch {
+            isTvLockedCached = settingsStore.getSnapshot().tvLocked
+        }
         logger.info("FS_APP", "Khởi tạo Family Screen TV Receiver (Wi-Fi nội bộ + Cloud tùy chọn, không GMS/FCM)")
     }
 
@@ -176,15 +186,21 @@ class FamilyScreenApp : Application() {
         val prev = settingsStore.getSnapshot()
         if (version < prev.tvLockVersion) return
         val updated = settingsStore.setTvLocked(locked = true, message = message, version = version)
+        isTvLockedCached = true
         overlayManager.clearAll()
         TvPowerAccessibilityService.goHomeOrIntent(this)
         tvLockOverlay.show(updated.tvLockMessage)
         if (standby) {
-            val slept = TvPowerAccessibilityService.sleepOnlyIfConnected(delayMs = 450L)
+            val triedA11y = TvPowerAccessibilityService.sleepOnlyIfConnected(delayMs = 450L) { hardwareSlept ->
+                if (!hardwareSlept) {
+                    logger.info("FS_LOCK", "Kích hoạt màn đen Standby dự phòng (vẫn giữ khóa trẻ em)")
+                    tvLockOverlay.enterBlackout()
+                }
+            }
             logger.info(
                 "FS_LOCK",
-                if (slept) "Đã khóa TV và đưa về chế độ ngủ (Standby)"
-                else "Đã khóa TV (chưa bật quyền Trợ năng nên chưa tắt đen màn hình)"
+                if (triedA11y) "Đã khóa TV và gửi lệnh tắt màn hình (tự chuyển màn đen nếu firmware chặn)"
+                else "Đã khóa TV và bật màn đen dự phòng (chưa bật quyền Trợ năng)"
             )
         }
         if (syncToCloud) {
@@ -199,6 +215,7 @@ class FamilyScreenApp : Application() {
         val prev = settingsStore.getSnapshot()
         if (version < prev.tvLockVersion) return
         val updated = settingsStore.setTvLocked(locked = false, message = null, version = version)
+        isTvLockedCached = false
         tvLockOverlay.hide()
         if (syncToCloud) {
             pushTvStateToCloud(updated)
@@ -208,11 +225,16 @@ class FamilyScreenApp : Application() {
     fun standbyTv(requestedAtMs: Long = 0L) {
         if (requestedAtMs > 0L && requestedAtMs <= lastExecutedStandbyAtMs) return
         if (requestedAtMs > 0L) lastExecutedStandbyAtMs = requestedAtMs
-        val usedA11y = TvPowerAccessibilityService.stopTvOrGoHome(this)
+        val usedA11y = TvPowerAccessibilityService.stopTvOrGoHome(this) { hardwareSlept ->
+            if (!hardwareSlept) {
+                logger.info("FS_LOCK", "Bật màn đen Standby dự phòng do firmware không tắt đèn nền")
+                tvLockOverlay.showStandbyBlackoutOnly()
+            }
+        }
         logger.info(
             "FS_LOCK",
-            if (usedA11y) "Đã thực hiện lệnh tắt TV (Standby) từ xa"
-            else "Chưa bật Trợ năng — đã đưa TV về màn hình chính để dừng phát"
+            if (usedA11y) "Đã gửi lệnh tắt TV (Standby) từ xa — sẽ chuyển màn đen nếu TV vẫn sáng"
+            else "Chưa bật Trợ năng — đã đưa về màn hình chính và bật màn đen Standby dự phòng"
         )
     }
 

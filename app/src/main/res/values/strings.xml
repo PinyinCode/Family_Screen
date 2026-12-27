@@ -25,8 +25,8 @@
     <string name="overlay_turn_off_notice">Hết giờ thông báo, tivi sẽ tự dừng và tắt màn hình</string>
     <string name="overlay_lock_notice">Hết giờ thông báo, tivi sẽ tự khóa màn hình</string>
     <string name="overlay_lock_and_off_notice">Hết giờ thông báo, tivi sẽ tự khóa và tắt màn hình</string>
-    <string name="accessibility_service_label">Family Screen (Hỗ trợ tắt tivi)</string>
-    <string name="accessibility_service_desc">Chỉ dùng để về màn hình chính và đưa tivi vào chế độ ngủ khi bố mẹ tích chọn Tự động tắt tivi. Không đọc nội dung màn hình hay phím bấm.</string>
+    <string name="accessibility_service_label">Family Screen (Khóa phím &amp; tắt tivi)</string>
+    <string name="accessibility_service_desc">Chỉ dùng để về màn hình chính, đưa tivi vào chế độ ngủ và khóa phím điều khiển (kể cả phím Home, Cài đặt, Menu) khi bố mẹ bật Khóa trẻ em. Không đọc nội dung màn hình.</string>
 
     <!-- Child Lock Screen -->
     <string name="tv_lock_icon_cd">Biểu tượng khóa tivi</string>

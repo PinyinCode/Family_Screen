@@ -30,7 +30,7 @@ class ServiceWatchdogReceiver : BroadcastReceiver() {
                     app.localSenderStore.hasPairedSender()
                 val readyCloud = settings.connectionMode == com.example.data.model.ConnectionMode.CLOUD_REMOTE &&
                     settings.serverUrl.isNotBlank() && settings.deviceToken.isNotBlank()
-                if (!readyLocal && !readyCloud) {
+                if (!readyLocal && !readyCloud && !settings.tvLocked) {
                     return@launch
                 }
                 schedule(context.applicationContext, DEFAULT_INTERVAL_MS)

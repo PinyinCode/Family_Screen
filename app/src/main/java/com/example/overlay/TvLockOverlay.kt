@@ -1,7 +1,9 @@
 package com.example.overlay
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -32,10 +34,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * Full-screen focusable TYPE_APPLICATION_OVERLAY child-lock screen.
- * Stays above Launcher, YouTube, and other apps so pressing Home/Back or
- * power-cycling the TV cannot bypass the lock until unlocked by the parent's
- * 4-digit PIN or remotely from the paired phone.
+ * Full-screen focusable TYPE_APPLICATION_OVERLAY child-lock & blackout standby screen.
+ *
+ * Works together with [com.example.service.TvPowerAccessibilityService.onKeyEvent] so that
+ * when Child Lock is active, EVERY remote button (Home, Back, Menu, Settings, Voice, Input,
+ * AppSwitch, Volume, app shortcuts, D-pad, etc.) is blocked globally before reaching the
+ * TV Launcher or any app underneath. Only internal virtual keypad navigation / digits are
+ * accepted by this overlay so parents can enter the 4-digit PIN to unlock.
  */
 class TvLockOverlay(
     private val context: Context,
@@ -47,32 +52,89 @@ class TvLockOverlay(
     private val tag = "FS_LOCK"
     private val mainHandler = Handler(Looper.getMainLooper())
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
     private val _isShowing = MutableStateFlow(false)
     val isShowing: StateFlow<Boolean> = _isShowing.asStateFlow()
 
-    private var lockView: View? = null
+    private val _isBlackout = MutableStateFlow(false)
+    val isBlackout: StateFlow<Boolean> = _isBlackout.asStateFlow()
+
+    @Volatile
+    var isStandbyOnlyActive: Boolean = false
+        private set
+
+    @Volatile
+    private var hasPinCached: Boolean = false
+
+    private var lockView: FrameLayout? = null
+    private var lockContentView: View? = null
+    private var blackoutView: View? = null
+    private var currentParams: WindowManager.LayoutParams? = null
+    private var keypadButtons: List<Button> = emptyList()
+    private var selectedKeypadIndex: Int = 0
+    private var isStandbyOnlyMode = false
+    private var savedMusicVolume: Int? = null
     private var currentPinBuffer = StringBuilder()
     private var wrongAttempts = 0
     private var cooldownUntilElapsedMs = 0L
     private var cooldownJob: Job? = null
     private var watchTickJob: Job? = null
 
-    fun show(messageOverride: String? = null) {
+    fun show(messageOverride: String? = null, startBlackout: Boolean = false) {
         scope.launch {
             val settings = settingsProvider()
+            hasPinCached = settings.hasLockPin
             mainHandler.post {
                 if (!PermissionHelper.canDrawOverlays(context)) {
                     logger.warn(tag, "Không thể hiện màn hình khóa: thiếu quyền SYSTEM_ALERT_WINDOW")
                     return@post
                 }
+                isStandbyOnlyMode = false
+                isStandbyOnlyActive = false
                 val title = messageOverride?.takeIf { it.isNotBlank() } ?: settings.tvLockMessage
                 if (lockView != null) {
-                    updateContentLocked(lockView!!, title, settings.hasLockPin)
+                    lockContentView?.let { updateContentLocked(it, title, settings.hasLockPin) }
+                    applyBlackoutVisualLocked(startBlackout)
+                    if (!startBlackout && settings.hasLockPin) {
+                        selectKeypadIndexLocked(selectedKeypadIndex)
+                    }
                     return@post
                 }
-                attachViewLocked(title, settings.hasLockPin)
+                attachViewLocked(title, settings.hasLockPin, startBlackout = startBlackout, standbyOnly = false)
             }
+        }
+    }
+
+    /**
+     * Activates pure-black silent standby overlay without locking the TV.
+     * Any key press on the TV remote exits blackout and restores media volume.
+     */
+    fun showStandbyBlackoutOnly() {
+        mainHandler.post {
+            if (!PermissionHelper.canDrawOverlays(context)) {
+                logger.warn(tag, "Không thể bật màn đen dự phòng: thiếu quyền SYSTEM_ALERT_WINDOW")
+                return@post
+            }
+            if (lockView != null && !isStandbyOnlyMode) {
+                applyBlackoutVisualLocked(true)
+                return@post
+            }
+            if (lockView != null && isStandbyOnlyMode) {
+                applyBlackoutVisualLocked(true)
+                return@post
+            }
+            isStandbyOnlyMode = true
+            isStandbyOnlyActive = true
+            attachViewLocked(title = "", hasPin = false, startBlackout = true, standbyOnly = true)
+        }
+    }
+
+    /** Darkens an active lock overlay to pitch black and mutes media audio. */
+    fun enterBlackout() {
+        mainHandler.post {
+            if (lockView == null) return@post
+            applyBlackoutVisualLocked(true)
         }
     }
 
@@ -85,12 +147,22 @@ class TvLockOverlay(
             currentPinBuffer.clear()
             wrongAttempts = 0
             cooldownUntilElapsedMs = 0L
+            isStandbyOnlyMode = false
+            isStandbyOnlyActive = false
+            selectedKeypadIndex = 0
+            WatchSessionTracker.onBlackoutChanged(false)
+            restoreVolumeLocked()
             val view = lockView ?: return@post
             lockView = null
+            lockContentView = null
+            blackoutView = null
+            keypadButtons = emptyList()
+            currentParams = null
             _isShowing.value = false
+            _isBlackout.value = false
             runCatching {
                 windowManager.removeViewImmediate(view)
-                logger.info(tag, "Đã gỡ màn hình khóa trẻ em")
+                logger.info(tag, "Đã gỡ màn hình khóa/màn đen")
             }.onFailure { err ->
                 logger.warn(tag, "Lỗi gỡ màn hình khóa: ${err.message}")
             }
@@ -98,50 +170,189 @@ class TvLockOverlay(
     }
 
     fun refreshContent() {
-        if (lockView == null) return
         scope.launch {
             val settings = settingsProvider()
+            hasPinCached = settings.hasLockPin
             mainHandler.post {
-                lockView?.let { v ->
+                if (lockView == null || isStandbyOnlyMode) return@post
+                lockContentView?.let { v ->
                     updateContentLocked(v, settings.tvLockMessage, settings.hasLockPin)
                 }
             }
         }
     }
 
-    private fun attachViewLocked(title: String, hasPin: Boolean) {
-        val themedContext = ContextThemeWrapper(context, R.style.Theme_MyApplication)
-        val rawView = LayoutInflater.from(themedContext).inflate(R.layout.view_tv_lock_screen, null)
+    /**
+     * Entry point called by [com.example.service.TvPowerAccessibilityService.onKeyEvent]
+     * after the AccessibilityService has already swallowed the key globally (so Home,
+     * Settings, Menu, Voice, apps, etc. can NEVER see it).
+     */
+    fun handleGlobalKeyWhenLocked(keyCode: Int, isKeyDown: Boolean, repeatCount: Int) {
+        if (!isKeyDown) return
+        mainHandler.post {
+            if (lockView == null) {
+                // Self-heal immediately if the overlay was ever dropped by the ROM
+                show()
+                return@post
+            }
+            if (isStandbyOnlyMode) {
+                hide()
+                return@post
+            }
+            handleLockedKeyDownLocked(keyCode, repeatCount)
+        }
+    }
 
-        // Wrap in a key-intercepting FrameLayout so Back/Menu/Search/AppSwitch cannot exit lock
-        val root = object : FrameLayout(themedContext) {
-            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                if (event.action == KeyEvent.ACTION_DOWN) {
-                    when (event.keyCode) {
-                        KeyEvent.KEYCODE_BACK,
-                        KeyEvent.KEYCODE_ESCAPE,
-                        KeyEvent.KEYCODE_MENU,
-                        KeyEvent.KEYCODE_SEARCH,
-                        KeyEvent.KEYCODE_APP_SWITCH,
-                        KeyEvent.KEYCODE_HOME -> return true
-                        KeyEvent.KEYCODE_0 -> { onDigitPressed("0"); return true }
-                        KeyEvent.KEYCODE_1 -> { onDigitPressed("1"); return true }
-                        KeyEvent.KEYCODE_2 -> { onDigitPressed("2"); return true }
-                        KeyEvent.KEYCODE_3 -> { onDigitPressed("3"); return true }
-                        KeyEvent.KEYCODE_4 -> { onDigitPressed("4"); return true }
-                        KeyEvent.KEYCODE_5 -> { onDigitPressed("5"); return true }
-                        KeyEvent.KEYCODE_6 -> { onDigitPressed("6"); return true }
-                        KeyEvent.KEYCODE_7 -> { onDigitPressed("7"); return true }
-                        KeyEvent.KEYCODE_8 -> { onDigitPressed("8"); return true }
-                        KeyEvent.KEYCODE_9 -> { onDigitPressed("9"); return true }
-                        KeyEvent.KEYCODE_DEL -> { onClearPressed(); return true }
-                    }
+    private fun handleLockedKeyDownLocked(keyCode: Int, repeatCount: Int) {
+        if (isStandbyOnlyMode) {
+            hide()
+            return
+        }
+
+        // If currently in pitch-black standby while locked:
+        // Only reveal the PIN keypad when a PIN is set AND parent presses OK / D-pad / digit.
+        // Home, Settings, Menu, Back, Volume, etc. leave the screen completely black & locked.
+        if (_isBlackout.value) {
+            if (hasPinCached && isPinWakeKey(keyCode)) {
+                applyBlackoutVisualLocked(false)
+                selectKeypadIndexLocked(0)
+            }
+            return
+        }
+
+        // If no 4-digit PIN is configured, lock is phone-only: ignore every remote key.
+        if (!hasPinCached) return
+
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (selectedKeypadIndex % 3 > 0) {
+                    selectKeypadIndexLocked(selectedKeypadIndex - 1)
                 }
-                return super.dispatchKeyEvent(event)
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (selectedKeypadIndex % 3 < 2 && selectedKeypadIndex + 1 < keypadButtons.size) {
+                    selectKeypadIndexLocked(selectedKeypadIndex + 1)
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                if (selectedKeypadIndex >= 3) {
+                    selectKeypadIndexLocked(selectedKeypadIndex - 3)
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (selectedKeypadIndex + 3 < keypadButtons.size) {
+                    selectKeypadIndexLocked(selectedKeypadIndex + 3)
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                if (repeatCount == 0) {
+                    activateSelectedKeypadButtonLocked()
+                }
+            }
+            KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0 -> if (repeatCount == 0) onDigitPressed("0")
+            KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_NUMPAD_1 -> if (repeatCount == 0) onDigitPressed("1")
+            KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_NUMPAD_2 -> if (repeatCount == 0) onDigitPressed("2")
+            KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_NUMPAD_3 -> if (repeatCount == 0) onDigitPressed("3")
+            KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_NUMPAD_4 -> if (repeatCount == 0) onDigitPressed("4")
+            KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_NUMPAD_5 -> if (repeatCount == 0) onDigitPressed("5")
+            KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_NUMPAD_6 -> if (repeatCount == 0) onDigitPressed("6")
+            KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_NUMPAD_7 -> if (repeatCount == 0) onDigitPressed("7")
+            KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_NUMPAD_8 -> if (repeatCount == 0) onDigitPressed("8")
+            KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_NUMPAD_9 -> if (repeatCount == 0) onDigitPressed("9")
+            KeyEvent.KEYCODE_DEL -> if (repeatCount == 0) onClearPressed()
+            else -> {
+                // Swallow Home, Back, Escape, Menu, Settings, Voice, Search, TV, Input,
+                // Channel, Volume, Mute, AppSwitch, PatchWall, Netflix, YouTube, etc.
             }
         }
+    }
+
+    private fun isPinWakeKey(keyCode: Int): Boolean {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2,
+            KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5,
+            KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8,
+            KeyEvent.KEYCODE_9,
+            KeyEvent.KEYCODE_NUMPAD_0, KeyEvent.KEYCODE_NUMPAD_1, KeyEvent.KEYCODE_NUMPAD_2,
+            KeyEvent.KEYCODE_NUMPAD_3, KeyEvent.KEYCODE_NUMPAD_4, KeyEvent.KEYCODE_NUMPAD_5,
+            KeyEvent.KEYCODE_NUMPAD_6, KeyEvent.KEYCODE_NUMPAD_7, KeyEvent.KEYCODE_NUMPAD_8,
+            KeyEvent.KEYCODE_NUMPAD_9 -> true
+            else -> false
+        }
+    }
+
+    private fun activateSelectedKeypadButtonLocked() {
+        when (selectedKeypadIndex) {
+            in 0..8 -> onDigitPressed((selectedKeypadIndex + 1).toString())
+            9 -> onClearPressed()
+            10 -> onDigitPressed("0")
+            11 -> verifyCurrentPin()
+        }
+    }
+
+    private fun selectKeypadIndexLocked(index: Int) {
+        if (keypadButtons.isEmpty()) return
+        val clamped = index.coerceIn(0, keypadButtons.lastIndex)
+        selectedKeypadIndex = clamped
+        keypadButtons.forEachIndexed { idx, btn ->
+            btn.isSelected = (idx == clamped)
+        }
+        keypadButtons[clamped].requestFocus()
+    }
+
+    private fun attachViewLocked(
+        title: String,
+        hasPin: Boolean,
+        startBlackout: Boolean,
+        standbyOnly: Boolean
+    ) {
+        val themedContext = ContextThemeWrapper(context, R.style.Theme_MyApplication)
+        val contentView = LayoutInflater.from(themedContext).inflate(R.layout.view_tv_lock_screen, null)
+        val pureBlack = View(themedContext).apply {
+            setBackgroundColor(Color.BLACK)
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = false
+        }
+
+        // Secondary fallback key blocker (in case Accessibility isn't connected).
+        // When Accessibility IS connected, onKeyEvent consumes everything globally first.
+        val root = object : FrameLayout(themedContext) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_POWER,
+                    KeyEvent.KEYCODE_TV_POWER,
+                    KeyEvent.KEYCODE_SLEEP,
+                    KeyEvent.KEYCODE_WAKEUP -> return super.dispatchKeyEvent(event)
+                }
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    handleLockedKeyDownLocked(event.keyCode, event.repeatCount)
+                }
+                // Always consume every non-power key while locked/standby
+                return true
+            }
+        }
+        root.isClickable = true
+        root.isFocusable = true
+        root.isFocusableInTouchMode = true
         root.addView(
-            rawView,
+            contentView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        root.addView(
+            pureBlack,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -155,7 +366,6 @@ class TvLockOverlay(
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
-        // Focusable full-screen opaque overlay covering system bars & underlying TV apps
         @Suppress("DEPRECATION")
         val flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
@@ -172,28 +382,87 @@ class TvLockOverlay(
         ).apply {
             gravity = Gravity.CENTER
             screenOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            screenBrightness = if (startBlackout) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         }
 
-        bindFontsAndKeys(root)
-        updateContentLocked(root, title, hasPin)
+        bindFontsAndKeys(contentView)
+        if (!standbyOnly) {
+            updateContentLocked(contentView, title, hasPin)
+        } else {
+            contentView.visibility = View.GONE
+        }
 
         try {
             windowManager.addView(root, params)
             lockView = root
+            lockContentView = contentView
+            blackoutView = pureBlack
+            currentParams = params
             _isShowing.value = true
-            logger.info(tag, "Đã bật màn hình khóa trẻ em (hasPin=$hasPin)")
+            applyBlackoutVisualLocked(startBlackout)
+            logger.info(
+                tag,
+                if (standbyOnly) "Đã bật màn hình đen Standby dự phòng (bấm phím bất kỳ để bật lại)"
+                else "Đã bật màn hình khóa trẻ em (hasPin=$hasPin, blackout=$startBlackout)"
+            )
             root.post {
-                if (hasPin) {
-                    root.findViewById<Button>(R.id.pin_key_1)?.requestFocus()
+                if (!standbyOnly && !startBlackout && hasPin) {
+                    selectKeypadIndexLocked(0)
                 } else {
                     root.requestFocus()
                 }
             }
-            startWatchDurationTicker(root)
+            if (!standbyOnly) {
+                startWatchDurationTicker(contentView)
+            }
         } catch (e: Exception) {
             logger.error(tag, "Không thể hiện cửa sổ khóa trẻ em", e)
             lockView = null
+            lockContentView = null
+            blackoutView = null
+            keypadButtons = emptyList()
+            currentParams = null
             _isShowing.value = false
+            _isBlackout.value = false
+        }
+    }
+
+    private fun applyBlackoutVisualLocked(enabled: Boolean) {
+        _isBlackout.value = enabled
+        WatchSessionTracker.onBlackoutChanged(enabled)
+        blackoutView?.visibility = if (enabled) View.VISIBLE else View.GONE
+        lockContentView?.visibility = if (enabled || isStandbyOnlyMode) View.GONE else View.VISIBLE
+        if (enabled) {
+            muteMediaLocked()
+        } else if (!isStandbyOnlyMode) {
+            restoreVolumeLocked()
+            lockContentView?.let { updateWatchDurationText(it) }
+        }
+        val params = currentParams
+        val root = lockView
+        if (params != null && root != null) {
+            params.screenBrightness = if (enabled) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            runCatching { windowManager.updateViewLayout(root, params) }
+        }
+    }
+
+    private fun muteMediaLocked() {
+        val am = audioManager ?: return
+        runCatching {
+            val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            if (current > 0 && savedMusicVolume == null) {
+                savedMusicVolume = current
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+            }
+        }
+    }
+
+    private fun restoreVolumeLocked() {
+        val prev = savedMusicVolume ?: return
+        savedMusicVolume = null
+        val am = audioManager ?: return
+        runCatching {
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, prev, 0)
         }
     }
 
@@ -208,6 +477,15 @@ class TvLockOverlay(
             view.findViewById<TextView>(R.id.lock_pin_label)?.typeface = tf
             view.findViewById<TextView>(R.id.lock_pin_error)?.typeface = tf
         }
+
+        // Exact 3x4 grid order matching view_tv_lock_screen.xml
+        val orderedIds = listOf(
+            R.id.pin_key_1, R.id.pin_key_2, R.id.pin_key_3,
+            R.id.pin_key_4, R.id.pin_key_5, R.id.pin_key_6,
+            R.id.pin_key_7, R.id.pin_key_8, R.id.pin_key_9,
+            R.id.pin_key_clear, R.id.pin_key_0, R.id.pin_key_ok
+        )
+        keypadButtons = orderedIds.mapNotNull { id -> view.findViewById<Button>(id) }
 
         val digitIds = mapOf(
             R.id.pin_key_0 to "0",
@@ -224,20 +502,33 @@ class TvLockOverlay(
         digitIds.forEach { (resId, digit) ->
             view.findViewById<Button>(resId)?.apply {
                 monoFont?.let { typeface = it }
-                setOnClickListener { onDigitPressed(digit) }
+                setOnClickListener {
+                    val idx = keypadButtons.indexOf(this)
+                    if (idx >= 0) selectKeypadIndexLocked(idx)
+                    onDigitPressed(digit)
+                }
             }
         }
         view.findViewById<Button>(R.id.pin_key_clear)?.apply {
             mainFont?.let { typeface = it }
-            setOnClickListener { onClearPressed() }
+            setOnClickListener {
+                val idx = keypadButtons.indexOf(this)
+                if (idx >= 0) selectKeypadIndexLocked(idx)
+                onClearPressed()
+            }
         }
         view.findViewById<Button>(R.id.pin_key_ok)?.apply {
             mainFont?.let { typeface = it }
-            setOnClickListener { verifyCurrentPin() }
+            setOnClickListener {
+                val idx = keypadButtons.indexOf(this)
+                if (idx >= 0) selectKeypadIndexLocked(idx)
+                verifyCurrentPin()
+            }
         }
     }
 
     private fun updateContentLocked(view: View, title: String, hasPin: Boolean) {
+        hasPinCached = hasPin
         view.findViewById<TextView>(R.id.lock_title)?.text = title
         view.findViewById<TextView>(R.id.lock_subtitle)?.text = context.getString(
             if (hasPin) R.string.tv_lock_subtitle_with_pin else R.string.tv_lock_subtitle_no_pin
@@ -257,17 +548,20 @@ class TvLockOverlay(
     private fun startWatchDurationTicker(view: View) {
         watchTickJob?.cancel()
         watchTickJob = scope.launch {
-            while (lockView === view) {
+            while (lockContentView === view) {
                 delay(30_000L)
                 mainHandler.post {
-                    if (lockView === view) updateWatchDurationText(view)
+                    if (lockContentView === view && !_isBlackout.value) {
+                        updateWatchDurationText(view)
+                    }
                 }
             }
         }
     }
 
     private fun onDigitPressed(digit: String) {
-        val view = lockView ?: return
+        val view = lockContentView ?: return
+        if (isStandbyOnlyMode || _isBlackout.value) return
         if (isInCooldown()) return
         if (currentPinBuffer.length >= 4) return
         currentPinBuffer.append(digit)
@@ -279,7 +573,7 @@ class TvLockOverlay(
     }
 
     private fun onClearPressed() {
-        val view = lockView ?: return
+        val view = lockContentView ?: return
         if (currentPinBuffer.isNotEmpty()) {
             currentPinBuffer.deleteCharAt(currentPinBuffer.length - 1)
             updatePinDots(view)
@@ -290,7 +584,7 @@ class TvLockOverlay(
     }
 
     private fun verifyCurrentPin() {
-        val view = lockView ?: return
+        val view = lockContentView ?: return
         if (isInCooldown()) return
         val attempt = currentPinBuffer.toString()
         if (attempt.length != 4) return
@@ -332,7 +626,7 @@ class TvLockOverlay(
         cooldownJob = scope.launch {
             for (sec in COOLDOWN_SECONDS downTo 1) {
                 mainHandler.post {
-                    if (lockView === view) {
+                    if (lockContentView === view) {
                         view.findViewById<TextView>(R.id.lock_pin_error)?.text =
                             context.getString(R.string.tv_lock_cooldown, sec)
                     }
@@ -342,7 +636,7 @@ class TvLockOverlay(
             mainHandler.post {
                 wrongAttempts = 0
                 cooldownUntilElapsedMs = 0L
-                if (lockView === view) {
+                if (lockContentView === view) {
                     view.findViewById<TextView>(R.id.lock_pin_error)?.text = ""
                 }
             }

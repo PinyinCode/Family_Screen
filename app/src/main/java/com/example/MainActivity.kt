@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
         autoHideJob?.cancel()
         lifecycleScope.launch {
             val saved = app.settingsStore.getSnapshot()
+            app.isTvLockedCached = saved.tvLocked
             val isPairedLocal = saved.connectionMode == com.example.data.model.ConnectionMode.LOCAL_WIFI &&
                 app.localSenderStore.hasPairedSender()
             val isPairedCloud = saved.connectionMode == com.example.data.model.ConnectionMode.CLOUD_REMOTE &&
@@ -104,6 +105,7 @@ class MainActivity : ComponentActivity() {
             if (saved.tvLocked) {
                 app.bootAutoHideConsumed = true
                 app.pendingWakeAutoHide = false
+                app.tvLockOverlay.show(saved.tvLockMessage)
                 ServiceWatchdogReceiver.schedule(applicationContext, 15_000L)
                 runCatching {
                     FamilyScreenService.start(applicationContext, FamilyScreenService.ACTION_APPLY_LOCK_STATE)
@@ -186,6 +188,17 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshSystemStatus()
+        val app = application as FamilyScreenApp
+        lifecycleScope.launch {
+            val saved = app.settingsStore.getSnapshot()
+            app.isTvLockedCached = saved.tvLocked
+            if (saved.tvLocked) {
+                app.tvLockOverlay.show(saved.tvLockMessage)
+                runCatching {
+                    FamilyScreenService.start(applicationContext, FamilyScreenService.ACTION_APPLY_LOCK_STATE)
+                }
+            }
+        }
     }
 
     override fun onDestroy() {

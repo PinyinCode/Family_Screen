@@ -50,7 +50,10 @@ class OverlayManager(
     private val logger: DiagnosticLogBuffer,
     private val imageLoader: ImageLoader,
     private val onMessageDisplayed: (FamilyMessage) -> Unit,
-    private val onLockRequestedAfterCountdown: (standby: Boolean) -> Unit = {}
+    private val onLockRequestedAfterCountdown: (standby: Boolean) -> Unit = {},
+    private val onStandbyRequestedAfterCountdown: () -> Unit = {
+        TvPowerAccessibilityService.stopTvOrGoHome(context)
+    }
 ) {
     private val tag = "FS_OVERLAY"
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -287,15 +290,8 @@ class OverlayManager(
                     if (lockTvAfter) {
                         onLockRequestedAfterCountdown(turnOffTvAfter)
                     } else if (turnOffTvAfter) {
-                        val usedA11y = TvPowerAccessibilityService.stopTvOrGoHome(context)
-                        logger.info(
-                            tag,
-                            if (usedA11y) {
-                                "Đã về màn hình chính & gửi lệnh tắt màn hình TV (Trợ năng)"
-                            } else {
-                                "Chưa bật Trợ năng — đã đưa TV về màn hình chính để dừng YouTube/FPT"
-                            }
-                        )
+                        onStandbyRequestedAfterCountdown()
+                        logger.info(tag, "Đã hết giờ thông báo — gửi lệnh tắt màn hình TV (Standby)")
                     } else {
                         showNextLocked()
                     }
