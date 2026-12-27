@@ -1,0 +1,336 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/lock_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FF050A14"
+    android:clickable="true"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:padding="32dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_overlay_card_important"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:padding="36dp">
+
+        <!-- Left panel: Lock status & message -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1.1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingEnd="28dp">
+
+            <FrameLayout
+                android:layout_width="84dp"
+                android:layout_height="84dp"
+                android:background="@drawable/bg_overlay_badge">
+
+                <ImageView
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/tv_lock_icon_cd"
+                    android:src="@drawable/ic_tv_lock" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/lock_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:gravity="center"
+                android:text="@string/tv_lock_default_title"
+                android:textColor="#FFF8FAFC"
+                android:textSize="34sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/lock_subtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.25"
+                android:text="@string/tv_lock_subtitle_with_pin"
+                android:textColor="#FFCBD5E1"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/lock_watch_duration"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:background="@drawable/bg_overlay_countdown"
+                android:paddingHorizontal="20dp"
+                android:paddingVertical="10dp"
+                android:textColor="#FFE2E8F0"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/lock_phone_hint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:gravity="center"
+                android:text="@string/tv_lock_phone_hint"
+                android:textColor="#FF94A3B8"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <!-- Right panel: Remote-friendly 4-digit PIN keypad -->
+        <LinearLayout
+            android:id="@+id/lock_pin_panel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_overlay_card"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="24dp">
+
+            <TextView
+                android:id="@+id/lock_pin_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/tv_lock_pin_prompt"
+                android:textColor="#FF38BDF8"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <!-- 4 PIN dots -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <View
+                    android:id="@+id/pin_dot_0"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_marginHorizontal="10dp"
+                    android:background="@drawable/bg_pin_dot_empty" />
+
+                <View
+                    android:id="@+id/pin_dot_1"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_marginHorizontal="10dp"
+                    android:background="@drawable/bg_pin_dot_empty" />
+
+                <View
+                    android:id="@+id/pin_dot_2"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_marginHorizontal="10dp"
+                    android:background="@drawable/bg_pin_dot_empty" />
+
+                <View
+                    android:id="@+id/pin_dot_3"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_marginHorizontal="10dp"
+                    android:background="@drawable/bg_pin_dot_empty" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/lock_pin_error"
+                android:layout_width="260dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:minHeight="24dp"
+                android:textColor="#FFFCA5A5"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <!-- 3x4 Keypad -->
+            <GridLayout
+                android:id="@+id/lock_keypad"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:columnCount="3"
+                android:rowCount="4"
+                android:useDefaultMargins="false">
+
+                <Button
+                    android:id="@+id/pin_key_1"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="82dp"
+                    android:layout_height="56dp"
+                    android:layout_margin="5dp"
+                    android:background="@drawable/bg_pin_key"
+                    android:contentDescription="@string/pin_digit_1"
+                    android:focusable="true"
+                    android:text="1"
+                    android:textColor="#FFF8FAFC"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/pin_key_2"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="82dp"
+                    android:layout_height="56dp"
+                    android:layout_margin="5dp"
+                    android:background="@drawable/bg_pin_key"
+                    android:contentDescription="@string/pin_digit_2"
+                    android:focusable="true"
+                    android:text="2"
+                    android:textColor="#FFF8FAFC"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/pin_key_3"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="82dp"
+                    android:layout_height="56dp"
+                    android:layout_margin="5dp"
+                    android:background="@drawable/bg_pin_key"
+                    android:contentDescription="@string/pin_digit_3"
+                    android:focusable="true"
+                    android:text="3"
+                    android:textColor="#FFF8FAFC"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/pin_key_4"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="82dp"
+                    android:layout_height="56dp"
+                    android:layout_margin="5dp"
+                    android:background="@drawable/bg_pin_key"
+                    android:contentDescription="@string/pin_digit_4"
+                    android:focusable="true"
+                    android:text="4"
+                    android:textColor="#FFF8FAFC"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/pin_key_5"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="82dp"
+                    android:layout_height="56dp"
+                    android:layout_margin="5dp"
+                    android:background="@drawable/bg_pin_key"
+                    android:contentDescription="@string/pin_digit_5"
+                    android:focusable="true"
+                    android:text="5"
+                    android:textColor="#FFF8FAFC"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/pin_key_6"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="82dp"
+                    android:layout_height="56dp"
+                    android:layout_margin="5dp"
+                    android:background="@drawable/bg_pin_key"
+                    android:contentDescription="@string/pin_digit_6"
+                    android:focusable="true"
+                    android:text="6"
+                    android:textColor="#FFF8FAFC"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/pin_key_7"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="82dp"
+                    android:layout_height="56dp"
+                    android:layout_margin="5dp"
+                    android:background="@drawable/bg_pin_key"
+                    android:contentDescription="@string/pin_digit_7"
+                    android:focusable="true"
+                    android:text="7"
+                    android:textColor="#FFF8FAFC"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/pin_key_8"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="82dp"
+                    android:layout_height="56dp"
+                    android:layout_margin="5dp"
+                    android:background="@drawable/bg_pin_key"
+                    android:contentDescription="@string/pin_digit_8"
+                    android:focusable="true"
+                    android:text="8"
+                    android:textColor="#FFF8FAFC"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/pin_key_9"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="82dp"
+                    android:layout_height="56dp"
+                    android:layout_margin="5dp"
+                    android:background="@drawable/bg_pin_key"
+                    android:contentDescription="@string/pin_digit_9"
+                    android:focusable="true"
+                    android:text="9"
+                    android:textColor="#FFF8FAFC"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/pin_key_clear"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="82dp"
+                    android:layout_height="56dp"
+                    android:layout_margin="5dp"
+                    android:background="@drawable/bg_pin_key_action"
+                    android:contentDescription="@string/pin_clear_cd"
+                    android:focusable="true"
+                    android:text="Xóa"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFCA5A5"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/pin_key_0"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="82dp"
+                    android:layout_height="56dp"
+                    android:layout_margin="5dp"
+                    android:background="@drawable/bg_pin_key"
+                    android:contentDescription="@string/pin_digit_0"
+                    android:focusable="true"
+                    android:text="0"
+                    android:textColor="#FFF8FAFC"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/pin_key_ok"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="82dp"
+                    android:layout_height="56dp"
+                    android:layout_margin="5dp"
+                    android:background="@drawable/bg_pin_key_action"
+                    android:contentDescription="@string/pin_ok_cd"
+                    android:focusable="true"
+                    android:text="OK"
+                    android:textAllCaps="false"
+                    android:textColor="#FF38BDF8"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+            </GridLayout>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

@@ -6,6 +6,7 @@ import com.example.data.local.DiagnosticLogBuffer
 import com.example.data.local.SettingsStore
 import com.example.data.model.FamilyMessage
 import com.example.data.model.MessagePriority
+import com.example.service.TvPowerAccessibilityService
 import com.example.service.WatchSessionTracker
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -49,6 +50,10 @@ class LocalHttpServer(
     private val onDismissRequested: (String?) -> Unit,
     private val onDeleteMessage: suspend (String) -> Unit,
     private val onClearAllMessages: suspend () -> Unit,
+    private val onLockTvRequested: suspend (message: String?, standby: Boolean) -> Unit = { _, _ -> },
+    private val onUnlockTvRequested: suspend () -> Unit = {},
+    private val onStandbyTvRequested: () -> Unit = {},
+    private val onPinUpdatedLocally: () -> Unit = {},
     private val onStatusChanged: (LocalServerStatus) -> Unit
 ) {
     private val tag = "FS_LOCAL"
@@ -237,6 +242,14 @@ class LocalHttpServer(
                 writeJson(out, 200, JSONObject().put("ok", true).put("deletedId", id))
             }
 
+            method == "POST" && path == "/api/tv/lock" -> handleLockTv(headers, body, out)
+
+            method == "POST" && path == "/api/tv/unlock" -> handleUnlockTv(headers, out)
+
+            method == "POST" && path == "/api/tv/standby" -> handleStandbyTv(headers, out)
+
+            method == "POST" && path == "/api/tv/pin" -> handleSetPin(headers, body, out)
+
             method == "GET" && !path.startsWith("/api/") -> serveStaticAsset(path, out)
 
             else -> writeJson(out, 404, JSONObject().put("error", "Không tìm thấy đường dẫn."))
@@ -345,6 +358,7 @@ class LocalHttpServer(
         }
         val durationSeconds = json.optInt("durationSeconds", 30).coerceIn(5, 3600)
         val turnOffTvAfter = json.optBoolean("turnOffTvAfter", false)
+        val lockTvAfter = json.optBoolean("lockTvAfter", false)
         val effectiveSender = json.optString("senderName").trim().take(40).ifBlank { sender.senderName }
 
         if (text.isBlank() && mediaId == null) {
@@ -367,20 +381,87 @@ class LocalHttpServer(
             displayedAtMs = now,
             isLocalTest = false,
             durationSeconds = durationSeconds,
-            turnOffTvAfter = turnOffTvAfter
+            turnOffTvAfter = turnOffTvAfter,
+            lockTvAfter = lockTvAfter
         )
 
         runBlocking { onMessageReceived(msg) }
-        logger.info(tag, "$effectiveSender gửi tin nội bộ (${durationSeconds}s${if (turnOffTvAfter) ", tắt TV" else ""})")
-
-        writeJson(
-            out,
-            201,
-            JSONObject()
-                .put("message", msgToPhoneJson(msg))
-                .put("tvOnline", true)
-                .put("tvSessionStartedAtMs", WatchSessionTracker.getSessionStartWallTimeMs())
+        logger.info(
+            tag,
+            "$effectiveSender gửi tin nội bộ (${durationSeconds}s${if (turnOffTvAfter) ", tắt TV" else ""}${if (lockTvAfter) ", khóa TV" else ""})"
         )
+
+        val resp = JSONObject()
+            .put("message", msgToPhoneJson(msg))
+            .put("tvOnline", true)
+            .put("tvSessionStartedAtMs", WatchSessionTracker.getSessionStartWallTimeMs())
+        attachTvStatusFields(resp)
+        writeJson(out, 201, resp)
+    }
+
+    private fun handleLockTv(headers: Map<String, String>, body: ByteArray, out: OutputStream) {
+        if (authenticateSender(headers, emptyMap()) == null) {
+            writeJson(out, 401, JSONObject().put("error", "Chưa xác thực điện thoại."))
+            return
+        }
+        val json = runCatching { JSONObject(body.toString(Charsets.UTF_8)) }.getOrNull() ?: JSONObject()
+        val lockMessage = json.optString("message").trim().take(120).takeIf { it.isNotBlank() }
+        val standby = json.optBoolean("standby", false)
+        runBlocking { onLockTvRequested(lockMessage, standby) }
+        val resp = JSONObject().put("ok", true).put("tvOnline", true)
+        attachTvStatusFields(resp)
+        writeJson(out, 200, resp)
+    }
+
+    private fun handleUnlockTv(headers: Map<String, String>, out: OutputStream) {
+        if (authenticateSender(headers, emptyMap()) == null) {
+            writeJson(out, 401, JSONObject().put("error", "Chưa xác thực điện thoại."))
+            return
+        }
+        runBlocking { onUnlockTvRequested() }
+        val resp = JSONObject().put("ok", true).put("tvOnline", true)
+        attachTvStatusFields(resp)
+        writeJson(out, 200, resp)
+    }
+
+    private fun handleStandbyTv(headers: Map<String, String>, out: OutputStream) {
+        if (authenticateSender(headers, emptyMap()) == null) {
+            writeJson(out, 401, JSONObject().put("error", "Chưa xác thực điện thoại."))
+            return
+        }
+        onStandbyTvRequested()
+        val resp = JSONObject().put("ok", true).put("tvOnline", true)
+        attachTvStatusFields(resp)
+        writeJson(out, 200, resp)
+    }
+
+    private fun handleSetPin(headers: Map<String, String>, body: ByteArray, out: OutputStream) {
+        if (authenticateSender(headers, emptyMap()) == null) {
+            writeJson(out, 401, JSONObject().put("error", "Chưa xác thực điện thoại."))
+            return
+        }
+        val json = runCatching { JSONObject(body.toString(Charsets.UTF_8)) }.getOrNull() ?: JSONObject()
+        val pin = json.optString("pin").replace(Regex("\\D"), "").trim()
+        if (pin.length != 4) {
+            writeJson(out, 400, JSONObject().put("error", "Mã PIN phải gồm đúng 4 chữ số."))
+            return
+        }
+        runBlocking { settingsStore.setLockPin(pin, version = System.currentTimeMillis()) }
+        onPinUpdatedLocally()
+        logger.info(tag, "Đã cập nhật mã PIN 4 số từ điện thoại (Wi-Fi nội bộ)")
+        val resp = JSONObject().put("ok", true).put("tvOnline", true)
+        attachTvStatusFields(resp)
+        writeJson(out, 200, resp)
+    }
+
+    private fun attachTvStatusFields(target: JSONObject) {
+        val s = runBlocking { settingsStore.getSnapshot() }
+        target
+            .put("tvLocked", s.tvLocked)
+            .put("tvLockMessage", s.tvLockMessage)
+            .put("tvHasPin", s.hasLockPin)
+            .put("tvLockVersion", s.tvLockVersion)
+            .put("tvCanStandby", TvPowerAccessibilityService.isConnected())
     }
 
     private fun handleListMessages(headers: Map<String, String>, query: Map<String, String>, out: OutputStream) {
@@ -393,14 +474,12 @@ class LocalHttpServer(
         list.filter { !it.isLocalTest }.take(40).forEach { msg ->
             arr.put(msgToPhoneJson(msg))
         }
-        writeJson(
-            out,
-            200,
-            JSONObject()
-                .put("messages", arr)
-                .put("tvOnline", true)
-                .put("tvSessionStartedAtMs", WatchSessionTracker.getSessionStartWallTimeMs())
-        )
+        val resp = JSONObject()
+            .put("messages", arr)
+            .put("tvOnline", true)
+            .put("tvSessionStartedAtMs", WatchSessionTracker.getSessionStartWallTimeMs())
+        attachTvStatusFields(resp)
+        writeJson(out, 200, resp)
     }
 
     private fun handleClearMessages(headers: Map<String, String>, out: OutputStream) {
@@ -431,6 +510,7 @@ class LocalHttpServer(
             .put("priority", msg.priority.name)
             .put("durationSeconds", msg.durationSeconds ?: 30)
             .put("turnOffTvAfter", msg.turnOffTvAfter)
+            .put("lockTvAfter", msg.lockTvAfter)
             .put("status", if (msg.displayedAtMs != null) "DISPLAYED" else "SENT")
             .put("createdAtMs", msg.createdAtMs)
     }

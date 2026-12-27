@@ -115,6 +115,7 @@ function toWireMessage(msg, baseUrl) {
     priority: msg.priority,
     durationSeconds: clampDurationSeconds(msg.durationSeconds),
     turnOffTvAfter: Boolean(msg.turnOffTvAfter),
+    lockTvAfter: Boolean(msg.lockTvAfter),
     ts: msg.createdAtMs
   };
 }
@@ -177,6 +178,55 @@ function getDeviceSessionStartedAtMs(deviceId) {
   const dev = getState().devices.find((d) => d.deviceId === deviceId && !d.revoked);
   const ms = Number(dev?.sessionStartedAtMs || 0);
   return Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
+const DEFAULT_LOCK_MESSAGE = "Đã hết giờ xem tivi";
+
+function ensureDeviceLock(device) {
+  if (!device) return null;
+  if (!device.lockState || typeof device.lockState !== "object") {
+    device.lockState = {
+      locked: false,
+      lockMessage: DEFAULT_LOCK_MESSAGE,
+      lockVersion: 0,
+      hasPin: false,
+      pinSalt: "",
+      pinHash: "",
+      pinVersion: 0,
+      canStandby: false,
+      standbyRequestedAtMs: 0
+    };
+  }
+  return device.lockState;
+}
+
+function publicLockFieldsForPhone(device) {
+  const ls = ensureDeviceLock(device);
+  return {
+    tvLocked: Boolean(ls?.locked),
+    tvLockMessage: ls?.lockMessage || DEFAULT_LOCK_MESSAGE,
+    tvHasPin: Boolean(ls?.hasPin || (ls?.pinSalt && ls?.pinHash)),
+    tvLockVersion: Number(ls?.lockVersion || 0),
+    tvCanStandby: Boolean(ls?.canStandby)
+  };
+}
+
+function lockStateForTv(device) {
+  const ls = ensureDeviceLock(device);
+  return {
+    locked: Boolean(ls?.locked),
+    lockMessage: ls?.lockMessage || DEFAULT_LOCK_MESSAGE,
+    lockVersion: Number(ls?.lockVersion || 0),
+    hasPin: Boolean(ls?.hasPin || (ls?.pinSalt && ls?.pinHash)),
+    pinSalt: ls?.pinSalt || "",
+    pinHash: ls?.pinHash || "",
+    pinVersion: Number(ls?.pinVersion || 0),
+    standbyRequestedAtMs: Number(ls?.standbyRequestedAtMs || 0)
+  };
+}
+
+function hashPinWithSalt(pin, salt) {
+  return crypto.createHash("sha256").update(`${salt}:${pin}`).digest("hex");
 }
 
 // ---- Health ----
@@ -395,6 +445,7 @@ app.post("/api/messages", (req, res) => {
   const priority = req.body?.priority === "IMPORTANT" ? "IMPORTANT" : "NORMAL";
   const durationSeconds = clampDurationSeconds(req.body?.durationSeconds);
   const turnOffTvAfter = Boolean(req.body?.turnOffTvAfter);
+  const lockTvAfter = Boolean(req.body?.lockTvAfter);
   const customSenderName = String(req.body?.senderName || "").trim().slice(0, 40);
   const effectiveSenderName = customSenderName || sender.senderName;
 
@@ -431,6 +482,7 @@ app.post("/api/messages", (req, res) => {
     priority,
     durationSeconds,
     turnOffTvAfter,
+    lockTvAfter,
     status: "QUEUED",
     createdAtMs: Date.now(),
     displayedAtMs: null
@@ -449,16 +501,18 @@ app.post("/api/messages", (req, res) => {
   }
   addAudit(
     "MESSAGE_NEW",
-    `${effectiveSenderName} gửi tin #${msg.seq} (${durationSeconds}s${turnOffTvAfter ? ", tắt TV" : ""}, ${pushedCount > 0 ? "TV online" : "chờ TV mở lại"})`
+    `${effectiveSenderName} gửi tin #${msg.seq} (${durationSeconds}s${turnOffTvAfter ? ", tắt TV" : ""}${lockTvAfter ? ", khóa TV" : ""}, ${pushedCount > 0 ? "TV online" : "chờ TV mở lại"})`
   );
 
+  const dev = state.devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
   res.status(201).json({
     message: {
       ...msg,
       imageUrl: msg.mediaId ? signMediaUrl(baseUrl, msg.mediaId, 900) : null
     },
     tvOnline: pushedCount > 0 || isDeviceOnline(sender.deviceId),
-    tvSessionStartedAtMs: getDeviceSessionStartedAtMs(sender.deviceId)
+    tvSessionStartedAtMs: getDeviceSessionStartedAtMs(sender.deviceId),
+    ...publicLockFieldsForPhone(dev)
   });
 });
 
@@ -542,6 +596,10 @@ app.get("/api/messages", (req, res) => {
     const now = Date.now();
     const prevSeen = Number(device.lastSeenMs || 0);
     const sessionChanged = recordDeviceSessionStart(device, req.query.sessionStartedAtMs);
+    if (req.query.canStandby !== undefined) {
+      const ls = ensureDeviceLock(device);
+      ls.canStandby = req.query.canStandby === "1" || req.query.canStandby === "true";
+    }
     device.lastSeenMs = now;
     if (sessionChanged || now - prevSeen > 25_000) {
       saveState();
@@ -549,6 +607,7 @@ app.get("/api/messages", (req, res) => {
   }
 
   const deviceId = sender ? sender.deviceId : device.deviceId;
+  const targetDevice = device || getState().devices.find((d) => d.deviceId === deviceId && !d.revoked);
   const sinceSeq = Number(req.query.sinceSeq || 0);
   const baseUrl = baseUrlFromReq(req);
 
@@ -560,14 +619,147 @@ app.get("/api/messages", (req, res) => {
     ...m,
     durationSeconds: clampDurationSeconds(m.durationSeconds),
     turnOffTvAfter: Boolean(m.turnOffTvAfter),
+    lockTvAfter: Boolean(m.lockTvAfter),
     imageUrl: m.mediaId ? signMediaUrl(baseUrl, m.mediaId, 900) : null
   }));
 
   res.json({
     messages: items,
     tvOnline: isDeviceOnline(deviceId),
-    tvSessionStartedAtMs: getDeviceSessionStartedAtMs(deviceId)
+    tvSessionStartedAtMs: getDeviceSessionStartedAtMs(deviceId),
+    ...publicLockFieldsForPhone(targetDevice),
+    ...(device ? { lockState: lockStateForTv(targetDevice) } : {})
   });
+});
+
+// ---- Child Lock, PIN & Remote Standby ----
+app.post("/api/tv/lock", (req, res) => {
+  const sender = findSender(extractBearer(req));
+  if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
+  const device = getState().devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
+  if (!device) return res.status(404).json({ error: "Không tìm thấy tivi." });
+
+  const lockMessage = String(req.body?.message || "").trim().slice(0, 120) || DEFAULT_LOCK_MESSAGE;
+  const standby = Boolean(req.body?.standby);
+  const version = Date.now();
+  const ls = ensureDeviceLock(device);
+  ls.locked = true;
+  ls.lockMessage = lockMessage;
+  ls.lockVersion = version;
+  if (standby) ls.standbyRequestedAtMs = version;
+  saveStateNow();
+
+  const sent = sendToTv(device.deviceId, {
+    type: "TV_LOCK",
+    lockMessage,
+    standby,
+    lockVersion: version,
+    ts: version
+  });
+  addAudit("TV_LOCK", `${sender.senderName} khóa TV${standby ? " + Standby" : ""} (${sent > 0 ? "online" : "chờ TV"})`);
+  res.json({ ok: true, tvOnline: sent > 0 || isDeviceOnline(device.deviceId), ...publicLockFieldsForPhone(device) });
+});
+
+app.post("/api/tv/unlock", (req, res) => {
+  const sender = findSender(extractBearer(req));
+  if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
+  const device = getState().devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
+  if (!device) return res.status(404).json({ error: "Không tìm thấy tivi." });
+
+  const version = Date.now();
+  const ls = ensureDeviceLock(device);
+  ls.locked = false;
+  ls.lockVersion = version;
+  saveStateNow();
+
+  const sent = sendToTv(device.deviceId, {
+    type: "TV_UNLOCK",
+    lockVersion: version,
+    ts: version
+  });
+  addAudit("TV_UNLOCK", `${sender.senderName} mở khóa TV (${sent > 0 ? "online" : "chờ TV"})`);
+  res.json({ ok: true, tvOnline: sent > 0 || isDeviceOnline(device.deviceId), ...publicLockFieldsForPhone(device) });
+});
+
+app.post("/api/tv/standby", (req, res) => {
+  const sender = findSender(extractBearer(req));
+  if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
+  const device = getState().devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
+  if (!device) return res.status(404).json({ error: "Không tìm thấy tivi." });
+
+  const ts = Date.now();
+  const ls = ensureDeviceLock(device);
+  ls.standbyRequestedAtMs = ts;
+  saveState();
+
+  const sent = sendToTv(device.deviceId, {
+    type: "TV_STANDBY",
+    standbyRequestedAtMs: ts,
+    ts
+  });
+  addAudit("TV_STANDBY", `${sender.senderName} gửi lệnh tắt TV (Standby)`);
+  res.json({ ok: true, tvOnline: sent > 0 || isDeviceOnline(device.deviceId), ...publicLockFieldsForPhone(device) });
+});
+
+app.post("/api/tv/pin", (req, res) => {
+  const sender = findSender(extractBearer(req));
+  if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
+  const device = getState().devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
+  if (!device) return res.status(404).json({ error: "Không tìm thấy tivi." });
+
+  const pin = String(req.body?.pin || "").replace(/\D/g, "").trim();
+  if (pin.length !== 4) {
+    return res.status(400).json({ error: "Mã PIN phải gồm đúng 4 chữ số." });
+  }
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = hashPinWithSalt(pin, salt);
+  const version = Date.now();
+  const ls = ensureDeviceLock(device);
+  ls.pinSalt = salt;
+  ls.pinHash = hash;
+  ls.hasPin = true;
+  ls.pinVersion = version;
+  saveStateNow();
+
+  sendToTv(device.deviceId, {
+    type: "TV_SET_PIN",
+    pinSalt: salt,
+    pinHash: hash,
+    pinVersion: version,
+    ts: version
+  });
+  addAudit("TV_PIN_SET", `${sender.senderName} đã cập nhật mã PIN 4 số`);
+  res.json({ ok: true, tvOnline: isDeviceOnline(device.deviceId), ...publicLockFieldsForPhone(device) });
+});
+
+app.post("/api/tv/state", (req, res) => {
+  const device = findDevice(extractBearer(req));
+  if (!device) return res.status(401).json({ error: "Chưa xác thực tivi." });
+  const ls = ensureDeviceLock(device);
+  const body = req.body || {};
+  const incomingLockVersion = Number(body.lockVersion || 0);
+  const incomingPinVersion = Number(body.pinVersion || 0);
+  let changed = false;
+
+  if (incomingLockVersion > Number(ls.lockVersion || 0)) {
+    ls.locked = Boolean(body.locked);
+    if (body.lockMessage) ls.lockMessage = String(body.lockMessage).slice(0, 120);
+    ls.lockVersion = incomingLockVersion;
+    changed = true;
+  }
+  if (incomingPinVersion > Number(ls.pinVersion || 0) && body.pinSalt && body.pinHash) {
+    ls.pinSalt = String(body.pinSalt);
+    ls.pinHash = String(body.pinHash);
+    ls.hasPin = Boolean(body.hasPin);
+    ls.pinVersion = incomingPinVersion;
+    changed = true;
+  }
+  if (body.canStandby !== undefined) {
+    ls.canStandby = Boolean(body.canStandby);
+  }
+  device.lastSeenMs = Date.now();
+  if (changed) saveStateNow();
+  res.json({ ok: true, lockState: lockStateForTv(device) });
 });
 
 app.get("/api/audit", (req, res) => {
@@ -681,8 +873,32 @@ wss.on("connection", (ws, req) => {
       device.lastSeenMs = Date.now();
       saveState();
     }
+    if (data.canStandby !== undefined) {
+      ensureDeviceLock(device).canStandby = Boolean(data.canStandby);
+    }
     if (type === "PING") {
       ws.send(JSON.stringify({ type: "PONG", ts: Date.now() }));
+      return;
+    }
+    if (type === "TV_STATE") {
+      const ls = ensureDeviceLock(device);
+      const inLockV = Number(data.lockVersion || 0);
+      const inPinV = Number(data.pinVersion || 0);
+      let changed = false;
+      if (inLockV > Number(ls.lockVersion || 0)) {
+        ls.locked = Boolean(data.locked);
+        if (data.lockMessage) ls.lockMessage = String(data.lockMessage).slice(0, 120);
+        ls.lockVersion = inLockV;
+        changed = true;
+      }
+      if (inPinV > Number(ls.pinVersion || 0) && data.pinSalt && data.pinHash) {
+        ls.pinSalt = String(data.pinSalt);
+        ls.pinHash = String(data.pinHash);
+        ls.hasPin = Boolean(data.hasPin);
+        ls.pinVersion = inPinV;
+        changed = true;
+      }
+      if (changed) saveStateNow();
       return;
     }
     if (type === "SYNC_REQUEST") {
@@ -701,9 +917,10 @@ wss.on("connection", (ws, req) => {
           priority: m.priority,
           durationSeconds: clampDurationSeconds(m.durationSeconds),
           turnOffTvAfter: Boolean(m.turnOffTvAfter),
+          lockTvAfter: Boolean(m.lockTvAfter),
           createdAtMs: m.createdAtMs
         }));
-      ws.send(JSON.stringify({ type: "SYNC_RESPONSE", messages: missed }));
+      ws.send(JSON.stringify({ type: "SYNC_RESPONSE", messages: missed, lockState: lockStateForTv(device) }));
       return;
     }
     if (type === "MESSAGE_ACK" && data.messageId) {

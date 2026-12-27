@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppSettings
 import com.example.data.model.ConnectionMode
 import com.example.data.model.DEFAULT_SERVER_URL
+import com.example.data.model.DEFAULT_TV_LOCK_MESSAGE
 import com.example.data.model.OverlayPosition
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -33,6 +34,12 @@ class SettingsStore(private val context: Context) {
         val OVERLAY_POSITION = stringPreferencesKey("overlay_position")
         val ALLOW_FOCUS_IMPORTANT = booleanPreferencesKey("allow_focus_important")
         val LAST_ACKED_SEQ = longPreferencesKey("last_acked_seq")
+        val TV_LOCKED = booleanPreferencesKey("tv_locked")
+        val TV_LOCK_MESSAGE = stringPreferencesKey("tv_lock_message")
+        val TV_LOCK_VERSION = longPreferencesKey("tv_lock_version")
+        val TV_LOCK_PIN_SALT = stringPreferencesKey("tv_lock_pin_salt")
+        val TV_LOCK_PIN_HASH = stringPreferencesKey("tv_lock_pin_hash")
+        val TV_LOCK_PIN_VERSION = longPreferencesKey("tv_lock_pin_version")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -61,7 +68,13 @@ class SettingsStore(private val context: Context) {
                 ?.let { raw -> runCatching { OverlayPosition.valueOf(raw) }.getOrNull() }
                 ?: OverlayPosition.CENTER,
             allowFocusForImportant = prefs[Keys.ALLOW_FOCUS_IMPORTANT] ?: false,
-            lastAckedSeq = prefs[Keys.LAST_ACKED_SEQ] ?: 0L
+            lastAckedSeq = prefs[Keys.LAST_ACKED_SEQ] ?: 0L,
+            tvLocked = prefs[Keys.TV_LOCKED] ?: false,
+            tvLockMessage = prefs[Keys.TV_LOCK_MESSAGE]?.takeIf { it.isNotBlank() } ?: DEFAULT_TV_LOCK_MESSAGE,
+            tvLockVersion = prefs[Keys.TV_LOCK_VERSION] ?: 0L,
+            tvLockPinSalt = prefs[Keys.TV_LOCK_PIN_SALT] ?: "",
+            tvLockPinHash = prefs[Keys.TV_LOCK_PIN_HASH] ?: "",
+            tvLockPinVersion = prefs[Keys.TV_LOCK_PIN_VERSION] ?: 0L
         )
     }
 
@@ -133,5 +146,50 @@ class SettingsStore(private val context: Context) {
                 prefs[Keys.LAST_ACKED_SEQ] = seq
             }
         }
+    }
+
+    suspend fun setTvLocked(
+        locked: Boolean,
+        message: String? = null,
+        version: Long = System.currentTimeMillis()
+    ): AppSettings {
+        context.settingsDataStore.edit { prefs ->
+            val currentVersion = prefs[Keys.TV_LOCK_VERSION] ?: 0L
+            if (version >= currentVersion) {
+                prefs[Keys.TV_LOCKED] = locked
+                prefs[Keys.TV_LOCK_VERSION] = version
+                if (!message.isNullOrBlank()) {
+                    prefs[Keys.TV_LOCK_MESSAGE] = message.trim().take(120)
+                }
+            }
+        }
+        return getSnapshot()
+    }
+
+    suspend fun setLockPin(
+        pin: String,
+        version: Long = System.currentTimeMillis()
+    ): AppSettings {
+        val clean = pin.trim()
+        require(PinSecurity.isValidPin(clean)) { "Mã PIN phải gồm đúng 4 chữ số." }
+        val salt = PinSecurity.generateSalt()
+        val hash = PinSecurity.hashPin(clean, salt)
+        return setLockPinHash(salt, hash, version)
+    }
+
+    suspend fun setLockPinHash(
+        salt: String,
+        hash: String,
+        version: Long = System.currentTimeMillis()
+    ): AppSettings {
+        context.settingsDataStore.edit { prefs ->
+            val currentVersion = prefs[Keys.TV_LOCK_PIN_VERSION] ?: 0L
+            if (version >= currentVersion) {
+                prefs[Keys.TV_LOCK_PIN_SALT] = salt.trim()
+                prefs[Keys.TV_LOCK_PIN_HASH] = hash.trim().lowercase()
+                prefs[Keys.TV_LOCK_PIN_VERSION] = version
+            }
+        }
+        return getSnapshot()
     }
 }

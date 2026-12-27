@@ -101,6 +101,18 @@ class MainActivity : ComponentActivity() {
             val shouldHideForColdBoot = withinBootWindow && !app.bootAutoHideConsumed
             val shouldHideForWake = app.pendingWakeAutoHide
 
+            if (saved.tvLocked) {
+                app.bootAutoHideConsumed = true
+                app.pendingWakeAutoHide = false
+                ServiceWatchdogReceiver.schedule(applicationContext, 15_000L)
+                runCatching {
+                    FamilyScreenService.start(applicationContext, FamilyScreenService.ACTION_APPLY_LOCK_STATE)
+                }
+                app.logger.info("FS_LOCK", "TV đang trong trạng thái khóa trẻ em — giữ nguyên màn hình khóa khi mở máy")
+                showMainUi()
+                return@launch
+            }
+
             if (saved.autoHideOnBootLaunch && isPaired && (shouldHideForColdBoot || shouldHideForWake)) {
                 app.bootAutoHideConsumed = true
                 app.pendingWakeAutoHide = false
@@ -312,6 +324,10 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                     onChangeDuration = { viewModel.updateOverlayDuration(it) },
                     onChangePosition = { viewModel.updateOverlayPosition(it) },
                     onToggleFocusImportant = { viewModel.updateAllowFocusForImportant(it) },
+                    onSaveLockPin = { currentPin, newPin, onResult ->
+                        viewModel.setLockPinFromTv(currentPin, newPin, onResult)
+                    },
+                    onTestLockScreen = { viewModel.lockTvNow(standby = false) },
                     modifier = mod
                 )
             }

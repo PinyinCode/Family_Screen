@@ -24,13 +24,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -42,12 +45,15 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,12 +97,15 @@ fun SettingsScreen(
     onChangeDuration: (Int) -> Unit,
     onChangePosition: (OverlayPosition) -> Unit,
     onToggleFocusImportant: (Boolean) -> Unit,
+    onSaveLockPin: (currentPin: String, newPin: String, onResult: (ok: Boolean, errorMsg: String?) -> Unit) -> Unit = { _, _, _ -> },
+    onTestLockScreen: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var nameInput by remember(settings.deviceName) { mutableStateOf(settings.deviceName) }
     var serverInput by remember(settings.serverUrl) { mutableStateOf(settings.serverUrl) }
     var showAdvanced by remember { mutableStateOf(false) }
+    var showPinDialog by remember { mutableStateOf(false) }
 
     val qrBitmap by produceState<Bitmap?>(initialValue = null, qrPayload, showAdvanced) {
         value = if (showAdvanced && qrPayload.isNotBlank()) {
@@ -243,6 +252,55 @@ fun SettingsScreen(
                                 "Mở cài đặt Trợ năng"
                             }
                         )
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard(
+                title = "Khóa trẻ em & Mã PIN 4 số",
+                icon = Icons.Outlined.Lock
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Trạng thái màn hình", style = MaterialTheme.typography.bodyLarge)
+                    StatusPill(
+                        label = if (settings.tvLocked) "Đang khóa" else "Đang mở",
+                        isOk = !settings.tvLocked
+                    )
+                }
+                Text(
+                    text = if (settings.hasLockPin) {
+                        "Đã cài mã PIN 4 số. Bố mẹ có thể đổi mã bất cứ lúc nào nếu nghi bị con nhìn thấy."
+                    } else {
+                        "Chưa cài mã PIN 4 số. Hãy đặt mã PIN để mở khóa ngay bằng điều khiển TV khi mất Wi-Fi (hoặc đặt từ điện thoại)."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = { showPinDialog = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_set_pin_button")
+                    ) {
+                        Text(if (settings.hasLockPin) "Đổi mã PIN 4 số" else "Đặt mã PIN 4 số")
+                    }
+                    if (settings.hasLockPin) {
+                        OutlinedButton(
+                            onClick = onTestLockScreen,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_test_lock_button")
+                        ) {
+                            Text("Thử khóa")
+                        }
                     }
                 }
             }
@@ -499,6 +557,125 @@ fun SettingsScreen(
             }
         }
     }
+
+    if (showPinDialog) {
+        PinSetupDialog(
+            hasExistingPin = settings.hasLockPin,
+            onDismiss = { showPinDialog = false },
+            onSave = { currentPin, newPin, setError ->
+                onSaveLockPin(currentPin, newPin) { ok, err ->
+                    if (ok) {
+                        showPinDialog = false
+                        Toast.makeText(context, "Đã lưu mã PIN 4 số của bố mẹ", Toast.LENGTH_SHORT).show()
+                    } else {
+                        setError(err ?: "Không lưu được mã PIN.")
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PinSetupDialog(
+    hasExistingPin: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (currentPin: String, newPin: String, setError: (String) -> Unit) -> Unit
+) {
+    var currentPin by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(if (hasExistingPin) "Đổi mã PIN 4 số" else "Đặt mã PIN 4 số")
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (hasExistingPin) {
+                        "Nhập mã PIN hiện tại và mã PIN mới (quên mã có thể đặt lại từ điện thoại đã ghép nối)."
+                    } else {
+                        "Chọn 4 chữ số dễ nhớ với bố mẹ để mở khóa TV khi cần."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (hasExistingPin) {
+                    OutlinedTextField(
+                        value = currentPin,
+                        onValueChange = { currentPin = it.filter(Char::isDigit).take(4) },
+                        label = { Text("Mã PIN hiện tại") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pin_dialog_current_input")
+                    )
+                }
+                OutlinedTextField(
+                    value = newPin,
+                    onValueChange = { newPin = it.filter(Char::isDigit).take(4) },
+                    label = { Text("Mã PIN mới (4 số)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pin_dialog_new_input")
+                )
+                OutlinedTextField(
+                    value = confirmPin,
+                    onValueChange = { confirmPin = it.filter(Char::isDigit).take(4) },
+                    label = { Text("Nhập lại mã PIN mới") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pin_dialog_confirm_input")
+                )
+                if (!errorText.isNullOrBlank()) {
+                    Text(
+                        text = errorText.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when {
+                        hasExistingPin && currentPin.length != 4 -> errorText = "Vui lòng nhập đủ 4 số mã PIN hiện tại."
+                        newPin.length != 4 -> errorText = "Mã PIN mới phải gồm đúng 4 chữ số."
+                        newPin != confirmPin -> errorText = "Hai lần nhập mã PIN mới chưa khớp."
+                        else -> {
+                            errorText = null
+                            onSave(currentPin, newPin) { err -> errorText = err }
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("pin_dialog_save_button")
+            ) {
+                Text("Lưu mã PIN")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Hủy")
+            }
+        }
+    )
 }
 
 private fun copyToClipboard(context: Context, label: String, text: String) {

@@ -33,12 +33,17 @@ sealed interface WsIncomingEvent {
     data class MessageReceived(val message: FamilyMessage) : WsIncomingEvent
     data class DismissRequested(val messageId: String?) : WsIncomingEvent
     data class PairConfirmed(val deviceId: String, val deviceToken: String) : WsIncomingEvent
+    data class TvLockRequested(val message: String?, val standby: Boolean, val version: Long) : WsIncomingEvent
+    data class TvUnlockRequested(val version: Long) : WsIncomingEvent
+    data class TvStandbyRequested(val requestedAtMs: Long) : WsIncomingEvent
+    data class TvPinUpdated(val salt: String, val hash: String, val version: Long) : WsIncomingEvent
 }
 
 class WebSocketManager(
     private val scope: CoroutineScope,
     private val logger: DiagnosticLogBuffer,
-    private val sinceSeqProvider: suspend () -> Long
+    private val sinceSeqProvider: suspend () -> Long,
+    private val canStandbyProvider: () -> Boolean = { false }
 ) {
     private val tag = "FS_WS"
     private val moshi = Moshi.Builder()
@@ -167,6 +172,7 @@ class WebSocketManager(
             WsEnvelopeDto(
                 type = "PING",
                 sessionStartedAtMs = WatchSessionTracker.getSessionStartWallTimeMs(),
+                canStandby = canStandbyProvider(),
                 ts = System.currentTimeMillis()
             )
         )
@@ -174,6 +180,35 @@ class WebSocketManager(
         if (sent) {
             logger.info(tag, "Gửi PING ứng dụng")
         }
+    }
+
+    fun sendTvState(
+        locked: Boolean,
+        lockMessage: String,
+        lockVersion: Long,
+        hasPin: Boolean,
+        pinSalt: String,
+        pinHash: String,
+        pinVersion: Long,
+        canStandby: Boolean
+    ) {
+        val socket = activeSocket ?: return
+        val json = adapter.toJson(
+            WsEnvelopeDto(
+                type = "TV_STATE",
+                locked = locked,
+                lockMessage = lockMessage,
+                lockVersion = lockVersion,
+                hasPin = hasPin,
+                pinSalt = pinSalt,
+                pinHash = pinHash,
+                pinVersion = pinVersion,
+                canStandby = canStandby,
+                sessionStartedAtMs = WatchSessionTracker.getSessionStartWallTimeMs(),
+                ts = System.currentTimeMillis()
+            )
+        )
+        socket.send(json)
     }
 
     private fun openSocket() {
@@ -209,6 +244,7 @@ class WebSocketManager(
                                 type = "SYNC_REQUEST",
                                 sinceSeq = sinceSeq,
                                 sessionStartedAtMs = WatchSessionTracker.getSessionStartWallTimeMs(),
+                                canStandby = canStandbyProvider(),
                                 ts = System.currentTimeMillis()
                             )
                         )
@@ -283,6 +319,7 @@ class WebSocketManager(
                         WsEnvelopeDto(
                             type = "PONG",
                             sessionStartedAtMs = WatchSessionTracker.getSessionStartWallTimeMs(),
+                            canStandby = canStandbyProvider(),
                             ts = System.currentTimeMillis()
                         )
                     )
@@ -312,6 +349,41 @@ class WebSocketManager(
                 logger.info(tag, "Nhận lệnh đóng thông báo từ điện thoại")
                 _events.tryEmit(WsIncomingEvent.DismissRequested(parsed.messageId ?: parsed.id))
             }
+            "TV_LOCK" -> {
+                logger.info(tag, "Nhận lệnh KHÓA TV (standby=${parsed.standby == true})")
+                _events.tryEmit(
+                    WsIncomingEvent.TvLockRequested(
+                        message = parsed.lockMessage ?: parsed.text,
+                        standby = parsed.standby == true,
+                        version = parsed.lockVersion ?: System.currentTimeMillis()
+                    )
+                )
+            }
+            "TV_UNLOCK" -> {
+                logger.info(tag, "Nhận lệnh MỞ KHÓA TV từ điện thoại")
+                _events.tryEmit(
+                    WsIncomingEvent.TvUnlockRequested(
+                        version = parsed.lockVersion ?: System.currentTimeMillis()
+                    )
+                )
+            }
+            "TV_STANDBY" -> {
+                logger.info(tag, "Nhận lệnh TẮT TV (Standby) từ điện thoại")
+                _events.tryEmit(
+                    WsIncomingEvent.TvStandbyRequested(
+                        requestedAtMs = parsed.standbyRequestedAtMs ?: parsed.ts ?: System.currentTimeMillis()
+                    )
+                )
+            }
+            "TV_SET_PIN" -> {
+                val salt = parsed.pinSalt.orEmpty()
+                val hash = parsed.pinHash.orEmpty()
+                val version = parsed.pinVersion ?: System.currentTimeMillis()
+                if (salt.isNotBlank() && hash.isNotBlank()) {
+                    logger.info(tag, "Nhận cập nhật mã PIN 4 số từ điện thoại")
+                    _events.tryEmit(WsIncomingEvent.TvPinUpdated(salt, hash, version))
+                }
+            }
             "MESSAGE_NEW" -> {
                 val content = parsed.body ?: parsed.text ?: ""
                 if (content.isNotBlank() || !parsed.imageUrl.isNullOrBlank()) {
@@ -329,15 +401,34 @@ class WebSocketManager(
                         priority = priority,
                         createdAtMs = parsed.ts ?: System.currentTimeMillis(),
                         durationSeconds = parsed.durationSeconds?.coerceIn(5, 3600),
-                        turnOffTvAfter = parsed.turnOffTvAfter == true
+                        turnOffTvAfter = parsed.turnOffTvAfter == true,
+                        lockTvAfter = parsed.lockTvAfter == true
                     )
-                    logger.info(tag, "Nhận MESSAGE_NEW id=${message.id} seq=${message.serverSeq} dur=${message.durationSeconds ?: "default"}s off=${message.turnOffTvAfter}")
+                    logger.info(tag, "Nhận MESSAGE_NEW id=${message.id} seq=${message.serverSeq} dur=${message.durationSeconds ?: "default"}s off=${message.turnOffTvAfter} lock=${message.lockTvAfter}")
                     _events.tryEmit(WsIncomingEvent.MessageReceived(message))
                 }
             }
             "SYNC_RESPONSE" -> {
                 val items = parsed.messages.orEmpty()
                 logger.info(tag, "Nhận SYNC_RESPONSE (${items.size} tin)")
+                parsed.lockState?.let { ls ->
+                    if (!ls.pinSalt.isNullOrBlank() && !ls.pinHash.isNullOrBlank() && ls.pinVersion > 0L) {
+                        _events.tryEmit(WsIncomingEvent.TvPinUpdated(ls.pinSalt, ls.pinHash, ls.pinVersion))
+                    }
+                    if (ls.lockVersion > 0L) {
+                        if (ls.locked) {
+                            _events.tryEmit(
+                                WsIncomingEvent.TvLockRequested(
+                                    message = ls.lockMessage,
+                                    standby = false,
+                                    version = ls.lockVersion
+                                )
+                            )
+                        } else {
+                            _events.tryEmit(WsIncomingEvent.TvUnlockRequested(ls.lockVersion))
+                        }
+                    }
+                }
                 items.forEach { item ->
                     val content = item.body ?: item.text ?: ""
                     val priority = if (item.priority.equals("IMPORTANT", ignoreCase = true)) {
@@ -356,7 +447,8 @@ class WebSocketManager(
                                 priority = priority,
                                 createdAtMs = item.createdAtMs ?: System.currentTimeMillis(),
                                 durationSeconds = item.durationSeconds?.coerceIn(5, 3600),
-                                turnOffTvAfter = item.turnOffTvAfter == true
+                                turnOffTvAfter = item.turnOffTvAfter == true,
+                                lockTvAfter = item.lockTvAfter == true
                             )
                         )
                     )

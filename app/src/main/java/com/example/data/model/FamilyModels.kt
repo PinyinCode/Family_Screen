@@ -34,7 +34,8 @@ data class FamilyMessage(
     val displayedAtMs: Long? = null,
     val isLocalTest: Boolean = false,
     val durationSeconds: Int? = null,
-    val turnOffTvAfter: Boolean = false
+    val turnOffTvAfter: Boolean = false,
+    val lockTvAfter: Boolean = false
 )
 
 data class DiagnosticLogEntry(
@@ -51,6 +52,7 @@ enum class ConnectionMode(val labelVi: String) {
 }
 
 const val DEFAULT_SERVER_URL = ""
+const val DEFAULT_TV_LOCK_MESSAGE = "Đã hết giờ xem tivi"
 
 data class AppSettings(
     val connectionMode: ConnectionMode = ConnectionMode.LOCAL_WIFI,
@@ -65,7 +67,27 @@ data class AppSettings(
     val overlayDurationSeconds: Int = 30,
     val overlayPosition: OverlayPosition = OverlayPosition.CENTER,
     val allowFocusForImportant: Boolean = false,
-    val lastAckedSeq: Long = 0L
+    val lastAckedSeq: Long = 0L,
+    val tvLocked: Boolean = false,
+    val tvLockMessage: String = DEFAULT_TV_LOCK_MESSAGE,
+    val tvLockVersion: Long = 0L,
+    val tvLockPinSalt: String = "",
+    val tvLockPinHash: String = "",
+    val tvLockPinVersion: Long = 0L
+) {
+    val hasLockPin: Boolean
+        get() = tvLockPinSalt.isNotBlank() && tvLockPinHash.isNotBlank()
+}
+
+data class RemoteTvLockState(
+    val locked: Boolean = false,
+    val lockMessage: String = DEFAULT_TV_LOCK_MESSAGE,
+    val lockVersion: Long = 0L,
+    val pinSalt: String = "",
+    val pinHash: String = "",
+    val pinVersion: Long = 0L,
+    val hasPin: Boolean = false,
+    val standbyRequestedAtMs: Long = 0L
 )
 
 @JsonClass(generateAdapter = true)
@@ -87,8 +109,32 @@ data class WsEnvelopeDto(
     val messages: List<WsMessageItemDto>? = null,
     val durationSeconds: Int? = null,
     val turnOffTvAfter: Boolean? = null,
+    val lockTvAfter: Boolean? = null,
     val sessionStartedAtMs: Long? = null,
+    val locked: Boolean? = null,
+    val lockMessage: String? = null,
+    val lockVersion: Long? = null,
+    val standby: Boolean? = null,
+    val hasPin: Boolean? = null,
+    val pinSalt: String? = null,
+    val pinHash: String? = null,
+    val pinVersion: Long? = null,
+    val canStandby: Boolean? = null,
+    val standbyRequestedAtMs: Long? = null,
+    val lockState: WsLockStateDto? = null,
     val ts: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class WsLockStateDto(
+    val locked: Boolean = false,
+    val lockMessage: String? = null,
+    val lockVersion: Long = 0L,
+    val hasPin: Boolean = false,
+    val pinSalt: String? = null,
+    val pinHash: String? = null,
+    val pinVersion: Long = 0L,
+    val standbyRequestedAtMs: Long = 0L
 )
 
 @JsonClass(generateAdapter = true)
@@ -102,5 +148,6 @@ data class WsMessageItemDto(
     val priority: String? = null,
     val durationSeconds: Int? = null,
     val turnOffTvAfter: Boolean? = null,
+    val lockTvAfter: Boolean? = null,
     val createdAtMs: Long? = null
 )

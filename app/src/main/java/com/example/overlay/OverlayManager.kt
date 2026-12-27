@@ -40,7 +40,8 @@ data class OverlayDisplayOptions(
     val durationSeconds: Int = 30,
     val position: OverlayPosition = OverlayPosition.CENTER,
     val allowFocusForImportant: Boolean = false,
-    val turnOffTvAfter: Boolean = false
+    val turnOffTvAfter: Boolean = false,
+    val lockTvAfter: Boolean = false
 )
 
 class OverlayManager(
@@ -48,7 +49,8 @@ class OverlayManager(
     private val scope: CoroutineScope,
     private val logger: DiagnosticLogBuffer,
     private val imageLoader: ImageLoader,
-    private val onMessageDisplayed: (FamilyMessage) -> Unit
+    private val onMessageDisplayed: (FamilyMessage) -> Unit,
+    private val onLockRequestedAfterCountdown: (standby: Boolean) -> Unit = {}
 ) {
     private val tag = "FS_OVERLAY"
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -114,7 +116,7 @@ class OverlayManager(
         val safeDuration = options.durationSeconds.coerceIn(5, 3600)
         val themedContext = ContextThemeWrapper(context, R.style.Theme_MyApplication)
         val view = LayoutInflater.from(themedContext).inflate(R.layout.view_overlay_banner, null)
-        bindView(view, message, safeDuration, options.turnOffTvAfter)
+        bindView(view, message, safeDuration, options.turnOffTvAfter, options.lockTvAfter)
 
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -150,10 +152,10 @@ class OverlayManager(
             _isShowing.value = true
             logger.info(
                 tag,
-                "Đã hiển thị overlay toàn màn hình id=${message.id} (${safeDuration}s, turnOff=${options.turnOffTvAfter})"
+                "Đã hiển thị overlay toàn màn hình id=${message.id} (${safeDuration}s, turnOff=${options.turnOffTvAfter}, lock=${options.lockTvAfter})"
             )
             onMessageDisplayed(message)
-            startCountdown(view, safeDuration, options.turnOffTvAfter)
+            startCountdown(view, safeDuration, options.turnOffTvAfter, options.lockTvAfter)
         } catch (e: WindowManager.BadTokenException) {
             logger.error(tag, "Thiết bị từ chối cửa sổ overlay (BadTokenException)", e)
             currentView = null
@@ -176,7 +178,8 @@ class OverlayManager(
         view: View,
         message: FamilyMessage,
         durationSeconds: Int,
-        turnOffTvAfter: Boolean
+        turnOffTvAfter: Boolean,
+        lockTvAfter: Boolean
     ) {
         val cardView = view.findViewById<LinearLayout>(R.id.overlay_card)
         val senderText = view.findViewById<TextView>(R.id.overlay_sender)
@@ -188,7 +191,7 @@ class OverlayManager(
         val imageView = view.findViewById<ImageView>(R.id.overlay_image)
 
         cardView.setBackgroundResource(
-            if (message.priority == MessagePriority.IMPORTANT || turnOffTvAfter) {
+            if (message.priority == MessagePriority.IMPORTANT || turnOffTvAfter || lockTvAfter) {
                 R.drawable.bg_overlay_card_important
             } else {
                 R.drawable.bg_overlay_card
@@ -211,7 +214,21 @@ class OverlayManager(
         watchDurationText.text = context.getString(R.string.overlay_watch_duration_format, formattedWatch)
         bodyText.text = message.body
         badgeText.visibility = if (message.priority == MessagePriority.IMPORTANT) View.VISIBLE else View.GONE
-        turnOffNotice.visibility = if (turnOffTvAfter) View.VISIBLE else View.GONE
+        when {
+            lockTvAfter && turnOffTvAfter -> {
+                turnOffNotice.text = context.getString(R.string.overlay_lock_and_off_notice)
+                turnOffNotice.visibility = View.VISIBLE
+            }
+            lockTvAfter -> {
+                turnOffNotice.text = context.getString(R.string.overlay_lock_notice)
+                turnOffNotice.visibility = View.VISIBLE
+            }
+            turnOffTvAfter -> {
+                turnOffNotice.text = context.getString(R.string.overlay_turn_off_notice)
+                turnOffNotice.visibility = View.VISIBLE
+            }
+            else -> turnOffNotice.visibility = View.GONE
+        }
         countdownText.text = formatCountdown(durationSeconds)
 
         val imageModel: Any? = message.localDrawableRes ?: message.imageUrl
@@ -252,7 +269,7 @@ class OverlayManager(
         }
     }
 
-    private fun startCountdown(view: View, durationSeconds: Int, turnOffTvAfter: Boolean) {
+    private fun startCountdown(view: View, durationSeconds: Int, turnOffTvAfter: Boolean, lockTvAfter: Boolean) {
         val countdownText = view.findViewById<TextView>(R.id.overlay_countdown)
         autoDismissJob?.cancel()
         autoDismissJob = scope.launch {
@@ -267,7 +284,9 @@ class OverlayManager(
             mainHandler.post {
                 if (view === currentView) {
                     removeCurrentViewLocked()
-                    if (turnOffTvAfter) {
+                    if (lockTvAfter) {
+                        onLockRequestedAfterCountdown(turnOffTvAfter)
+                    } else if (turnOffTvAfter) {
                         val usedA11y = TvPowerAccessibilityService.stopTvOrGoHome(context)
                         logger.info(
                             tag,

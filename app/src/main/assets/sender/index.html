@@ -70,6 +70,57 @@
         <p id="tv-session-note" class="session-note hidden"></p>
       </section>
 
+      <section id="tv-lock-card" class="card lock-card">
+        <div class="card-head">
+          <h2>Khóa trẻ em &amp; Điều khiển TV</h2>
+          <span id="tv-lock-pill" class="pill pill-muted">Chưa rõ</span>
+        </div>
+
+        <div class="lock-btn-grid">
+          <button id="lock-tv-btn" class="btn btn-danger-soft" type="button">
+            Khóa TV ngay
+          </button>
+          <button id="unlock-tv-btn" class="btn btn-ok-soft" type="button">
+            Mở khóa TV
+          </button>
+        </div>
+
+        <div class="lock-btn-grid">
+          <button id="lock-standby-btn" class="btn btn-lock-sleep" type="button">
+            Khóa + Tắt TV
+          </button>
+          <button id="standby-tv-btn" class="btn btn-secondary" type="button">
+            Tắt TV (Standby)
+          </button>
+        </div>
+
+        <p id="tv-standby-hint" class="helper small-hint hidden">
+          TV chưa bật quyền Trợ năng — nút tắt TV sẽ đưa về màn hình chính để dừng phát.
+        </p>
+
+        <div class="pin-bar">
+          <div class="pin-bar-head">
+            <span id="tv-pin-status" class="helper">Mã PIN 4 số: Chưa đặt</span>
+            <button id="toggle-pin-form-btn" class="btn-link" type="button">Đặt mã PIN</button>
+          </div>
+          <div id="pin-form-wrap" class="pin-form hidden">
+            <input
+              id="tv-pin-input"
+              type="password"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              maxlength="4"
+              autocomplete="new-password"
+              placeholder="••••"
+              class="pin-input-sm"
+            />
+            <button id="save-pin-btn" class="btn btn-primary" type="button">Lưu mã</button>
+          </div>
+        </div>
+
+        <p id="lock-status-text" class="status-text hidden"></p>
+      </section>
+
       <section class="card">
         <div class="card-head">
           <h2>Gửi tin nhắn lên tivi</h2>
@@ -151,6 +202,14 @@
             <small class="switch-hint">Hết giờ sẽ tự dừng YouTube/FPT và tắt màn hình nếu TV hỗ trợ.</small>
           </span>
           <input id="turn-off-checkbox" type="checkbox" />
+        </label>
+
+        <label class="switch-row">
+          <span>
+            <strong>Khóa màn hình TV</strong> sau khi hết thông báo
+            <small class="switch-hint">Trẻ không thể thoát về Home hay tắt/bật lại để xem; mở bằng PIN 4 số hoặc điện thoại.</small>
+          </span>
+          <input id="lock-after-checkbox" type="checkbox" />
         </label>
 
         <button id="send-btn" class="btn btn-primary btn-block" type="button">

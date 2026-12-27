@@ -72,12 +72,19 @@ class FamilyScreenService : Service() {
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     val wokeFromStandby = WatchSessionTracker.onScreenOn()
-                    if (wokeFromStandby) {
-                        app.pendingWakeAutoHide = true
+                    serviceScope.launch {
+                        val settings = app.settingsStore.getSnapshot()
+                        if (settings.tvLocked) {
+                            app.pendingWakeAutoHide = false
+                            app.tvLockOverlay.show(settings.tvLockMessage)
+                            app.logger.info(tag, "TV bật sáng khi ĐANG KHÓA — hiện lại màn hình khóa trẻ em")
+                        } else if (wokeFromStandby) {
+                            app.pendingWakeAutoHide = true
+                        }
+                        app.logger.info(tag, "TV bật sáng màn hình (wake=$wokeFromStandby, locked=${settings.tvLocked}) — kiểm tra kết nối")
+                        app.webSocketManager.reconnectNowIfDesired("ScreenOn")
+                        syncOnceIfPaired()
                     }
-                    app.logger.info(tag, "TV bật sáng màn hình (wake=$wokeFromStandby) — kiểm tra WebSocket")
-                    app.webSocketManager.reconnectNowIfDesired("ScreenOn")
-                    serviceScope.launch { syncOnceIfPaired() }
                 }
             }
         }
@@ -92,6 +99,12 @@ class FamilyScreenService : Service() {
         observeWebSocketEvents()
         observeConnectionStatusNotification()
         startHttpSyncLoop()
+        serviceScope.launch {
+            val saved = app.settingsStore.getSnapshot()
+            if (saved.tvLocked) {
+                app.tvLockOverlay.show(saved.tvLockMessage)
+            }
+        }
         app.logger.info(tag, "FamilyScreenService đã khởi động")
     }
 
@@ -151,10 +164,24 @@ class FamilyScreenService : Service() {
                     }
                 }
             }
+            ACTION_APPLY_LOCK_STATE -> {
+                serviceScope.launch {
+                    val saved = app.settingsStore.getSnapshot()
+                    if (saved.tvLocked) {
+                        app.tvLockOverlay.show(saved.tvLockMessage)
+                    } else {
+                        app.tvLockOverlay.hide()
+                    }
+                }
+            }
             else -> {
                 userStopped = false
                 serviceScope.launch {
                     applyConnectionMode()
+                    val saved = app.settingsStore.getSnapshot()
+                    if (saved.tvLocked) {
+                        app.tvLockOverlay.show(saved.tvLockMessage)
+                    }
                 }
             }
         }
@@ -229,6 +256,23 @@ class FamilyScreenService : Service() {
                         val settings = app.settingsStore.getSnapshot()
                         app.webSocketManager.connect(settings.serverUrl, event.deviceToken)
                     }
+                    is WsIncomingEvent.TvLockRequested -> {
+                        app.lockTv(
+                            message = event.message,
+                            standby = event.standby,
+                            version = event.version,
+                            syncToCloud = false
+                        )
+                    }
+                    is WsIncomingEvent.TvUnlockRequested -> {
+                        app.unlockTv(version = event.version, syncToCloud = false)
+                    }
+                    is WsIncomingEvent.TvStandbyRequested -> {
+                        app.standbyTv(requestedAtMs = event.requestedAtMs)
+                    }
+                    is WsIncomingEvent.TvPinUpdated -> {
+                        app.updatePinHashFromRemote(event.salt, event.hash, event.version)
+                    }
                 }
             }
         }
@@ -242,11 +286,29 @@ class FamilyScreenService : Service() {
             rawServerUrl = settings.serverUrl,
             deviceToken = settings.deviceToken,
             sinceSeq = settings.lastAckedSeq,
-            sessionStartedAtMs = WatchSessionTracker.getSessionStartWallTimeMs()
+            sessionStartedAtMs = WatchSessionTracker.getSessionStartWallTimeMs(),
+            canStandby = TvPowerAccessibilityService.isConnected()
         )
-        res.onSuccess { list ->
-            for (msg in list) {
+        res.onSuccess { sync ->
+            for (msg in sync.messages) {
                 handleIncomingMessage(msg)
+            }
+            sync.lockState?.let { ls ->
+                if (ls.pinSalt.isNotBlank() && ls.pinHash.isNotBlank() && ls.pinVersion > settings.tvLockPinVersion) {
+                    app.updatePinHashFromRemote(ls.pinSalt, ls.pinHash, ls.pinVersion)
+                }
+                if (ls.lockVersion > settings.tvLockVersion) {
+                    if (ls.locked) {
+                        app.lockTv(message = ls.lockMessage, standby = false, version = ls.lockVersion, syncToCloud = false)
+                    } else {
+                        app.unlockTv(version = ls.lockVersion, syncToCloud = false)
+                    }
+                } else if (settings.tvLockVersion > ls.lockVersion || settings.tvLockPinVersion > ls.pinVersion) {
+                    app.pushTvStateToCloud(settings)
+                }
+                if (ls.standbyRequestedAtMs > 0L && System.currentTimeMillis() - ls.standbyRequestedAtMs < 60_000L) {
+                    app.standbyTv(ls.standbyRequestedAtMs)
+                }
             }
         }
     }
@@ -315,7 +377,8 @@ class FamilyScreenService : Service() {
                 durationSeconds = effectiveDuration,
                 position = settings.overlayPosition,
                 allowFocusForImportant = false,
-                turnOffTvAfter = message.turnOffTvAfter
+                turnOffTvAfter = message.turnOffTvAfter,
+                lockTvAfter = message.lockTvAfter
             )
         )
     }
@@ -460,6 +523,7 @@ class FamilyScreenService : Service() {
         const val ACTION_CANCEL_TEST_OVERLAY = "com.example.action.CANCEL_TEST_OVERLAY"
         const val ACTION_DISMISS_OVERLAY = "com.example.action.DISMISS_OVERLAY"
         const val ACTION_SEND_WS_PING = "com.example.action.SEND_WS_PING"
+        const val ACTION_APPLY_LOCK_STATE = "com.example.action.APPLY_LOCK_STATE"
 
         const val EXTRA_DELAY_SECONDS = "extra_delay_seconds"
         const val EXTRA_INCLUDE_IMAGE = "extra_include_image"

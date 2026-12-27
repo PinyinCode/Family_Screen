@@ -71,8 +71,17 @@ Mở link `https://<ten-dich-vu-cua-ban>.onrender.com/api/health` trên điện 
 ## Phần 2: Cài đặt ứng dụng trên Android TV / Android Box
 
 ### 1. Tải và cài APK
-1. **Cách 1 (qua GitHub Actions):** vào repository trên GitHub → mở tab **Actions** → chọn bản build mới nhất có dấu tick xanh → tải **`family-screen-tv-apk`**, giải nén lấy file **`app-debug.apk`**.
-2. **Cách 2 (qua Android Studio):** nếu repo không hiện tab **Actions**, tải mã nguồn dạng ZIP về máy tính, mở bằng Android Studio và build file APK rồi cài lên TV qua USB hoặc Bugjaeger.
+*(Nếu đã được chia sẻ sẵn file `app-debug.apk` thì chép vào USB hoặc gửi qua Bugjaeger / Send Files to TV để cài thẳng lên TV.)*
+
+1. **Cách 1 — Tự tạo file APK từ mã nguồn bằng Android Studio** *(khuyên dùng nếu không thấy tab Actions trên GitHub)*:
+   - Mở trang GitHub → bấm nút xanh **`<> Code`** → chọn **`Download ZIP`** → giải nén ra máy tính (ví dụ `Desktop\Family_Screen`).
+   - Tải và cài **Android Studio** miễn phí tại **https://developer.android.com/studio** (nếu máy chưa có).
+   - Mở Android Studio → chọn **`Open`** → chọn đúng thư mục vừa giải nén → đợi thanh tiến trình góc dưới phải chạy xong (*Gradle Sync*, lần đầu mất khoảng 3–10 phút để tải thư viện).
+   - Vào menu **`Build`** → **`Build Bundle(s) / APK(s)`** → **`Build APK(s)`** *(bản mới có thể ghi **`Build` → `Generate App Bundles or APKs` → `Generate APKs`**)*.
+   - Khi góc dưới phải hiện **`APK(s) generated successfully`**, bấm chữ **`locate`** để mở thư mục chứa file **`app\build\outputs\apk\debug\app-debug.apk`**, rồi chép vào **USB** hoặc gửi qua **Bugjaeger / Send Files to TV** để cài lên Android TV.
+   - *Mẹo nhỏ:* nếu lần đầu báo thiếu SDK hoặc JDK, bấm vào dòng chữ xanh Android Studio gợi ý để tự tải bổ sung rồi **`Build`** lại.
+2. **Cách 2 — Tải APK từ GitHub Actions** *(nếu repository có sẵn tab **Actions**)*:
+   - Mở tab **Actions** → chọn bản build mới nhất có dấu tick xanh → tải **`family-screen-tv-apk`**, giải nén lấy file **`app-debug.apk`** và cài lên TV.
 
 ### 2. Mở quyền hiển thị đè & chạy nền
 - **Với đa số Android TV / Google TV / Android Box quốc tế** (Sony, TCL, Philips, FPT Box, Chromecast...):
@@ -122,8 +131,10 @@ Xem thêm danh sách kiểm tra chi tiết cho TV Xiaomi tại `docs/xiaomi-tv-c
 
 ## Phần 3: Ghép nối & sử dụng hằng ngày
 
-1. **Trên TV:** mở **Family Screen** → dán **đường link máy chủ Render riêng của gia đình bạn** (`https://<ten-dich-vu-cua-ban>.onrender.com`, ô mặc định để trống) → bấm **Lấy mã 6 số** (màn hình sẽ hiện mã 6 số kèm mã QR).
-2. **Trên điện thoại bố mẹ:** quét mã QR (hoặc mở trực tiếp link Render bằng trình duyệt) → nhập tên người gửi + mã 6 số → bấm **Kết nối với tivi**. *(Có thể chọn "Thêm vào màn hình chính" để dùng như một app thật.)*
+1. **Chọn chế độ trên TV (mở Family Screen):**
+   - **Cách 1 — Wi-Fi tại nhà *(Khuyên dùng, dễ nhất)*:** giữ nguyên tab **Wi-Fi tại nhà (Dễ nhất)** — màn hình TV tự hiện **mã QR + địa chỉ `http://192.168.x.x:8080` + mã 6 số** (không cần GitHub, Render hay Neon).
+   - **Cách 2 — Từ xa 4G *(Render & Neon)*:** chuyển sang tab **Từ xa 4G (Render)** → dán **đường link Render riêng của gia đình bạn** (`https://<ten-dich-vu-cua-ban>.onrender.com`, ô mặc định để trống) → bấm **Lấy mã 6 số** để hiện mã 6 số kèm mã QR.
+2. **Trên điện thoại bố mẹ:** quét mã QR hiện trên TV (hoặc mở địa chỉ Wi-Fi / link Render bằng trình duyệt) → nhập tên người gửi + mã 6 số → bấm **Kết nối với tivi**. *(Có thể chọn "Thêm vào màn hình chính" để dùng như một app thật.)*
 3. **Gửi tin:** chọn người gửi (**Bố / Mẹ / Bố mẹ / Tự gõ tên**), gõ lời nhắn (hoặc chọn câu nhắc nhanh), có thể chụp/chọn ảnh, chọn thời gian hiển thị (**15 giây / 30 giây / 1 phút / 3 phút / 5 phút**), tích **Quan trọng** nếu muốn viền vàng nổi bật hoặc tích **Tự động tắt tivi sau khi hết thông báo** khi muốn hẹn tắt → bấm **Gửi lên tivi**.
 4. **Quản lý & kiểm tra nhanh:**
    - Ngay phía trên khung gửi tin trên điện thoại luôn hiển thị **Thời gian mở** (giờ:phút TV bắt đầu phiên xem) và **Thời gian đã xem** tính đến hiện tại.
@@ -131,7 +142,9 @@ Xem thêm danh sách kiểm tra chi tiết cho TV Xiaomi tại `docs/xiaomi-tv-c
    - Link `.../api/health`: thấy `"onlineTvs": 1` là TV đang bật & trực tuyến; `"0"` là TV đang tắt/ngủ (tin đã gửi sẽ tự hiện khi TV bật lại).
 
 ### Dùng chung cho cả Bố và Mẹ (nhiều điện thoại cùng theo dõi 1 TV)
-- **Cách thêm điện thoại thứ 2:** Mở **Family Screen** trên TV → bấm **Lấy mã 6 số** để tạo một mã mới → mở đường link Render trên điện thoại thứ 2 (hoặc quét mã QR) rồi nhập mã mới đó. Máy thứ nhất **vẫn giữ kết nối bình thường**.
+- **Cách thêm điện thoại thứ 2:**
+  - *Chế độ Wi-Fi tại nhà:* lấy điện thoại thứ 2 quét lại đúng **mã QR** đang hiện trên TV và nhập **mã 6 số**.
+  - *Chế độ Từ xa 4G:* mở **Family Screen** trên TV → bấm **Lấy mã 6 số** mới → mở link Render trên điện thoại thứ 2 (hoặc quét mã QR) rồi nhập mã mới đó. Máy thứ nhất **vẫn giữ kết nối bình thường**.
 - **Theo dõi đồng bộ:** Cả hai máy đều thấy chung trạng thái **TV đang mở**, **Thời gian mở**, **Thời gian đã xem**, và cùng xem được danh sách **Tin đã gửi gần đây** (ghi rõ người gửi là *Bố* hay *Mẹ*).
 - **Tự nhớ tên riêng từng máy:** Điện thoại bố chọn sẵn **Bố**, điện thoại mẹ chọn sẵn **Mẹ** — mỗi máy tự lưu lựa chọn riêng trên trình duyệt của mình.
 - **Lưu ý nhỏ:** Nút **Xóa / Xóa tất cả** và **Đóng trên TV** sẽ áp dụng chung cho danh sách của chiếc TV đó trên cả hai máy.

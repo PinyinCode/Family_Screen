@@ -23,6 +23,31 @@
     <string name="overlay_countdown_clock_format">Tự tắt sau %1$s</string>
     <string name="overlay_watch_duration_format">Thời gian đã xem tivi lần này: %1$s</string>
     <string name="overlay_turn_off_notice">Hết giờ thông báo, tivi sẽ tự dừng và tắt màn hình</string>
+    <string name="overlay_lock_notice">Hết giờ thông báo, tivi sẽ tự khóa màn hình</string>
+    <string name="overlay_lock_and_off_notice">Hết giờ thông báo, tivi sẽ tự khóa và tắt màn hình</string>
     <string name="accessibility_service_label">Family Screen (Hỗ trợ tắt tivi)</string>
     <string name="accessibility_service_desc">Chỉ dùng để về màn hình chính và đưa tivi vào chế độ ngủ khi bố mẹ tích chọn Tự động tắt tivi. Không đọc nội dung màn hình hay phím bấm.</string>
+
+    <!-- Child Lock Screen -->
+    <string name="tv_lock_icon_cd">Biểu tượng khóa tivi</string>
+    <string name="tv_lock_default_title">Đã hết giờ xem tivi</string>
+    <string name="tv_lock_subtitle_with_pin">Nhập mã PIN 4 số của bố mẹ để mở lại,\nhoặc mở khóa từ xa trên điện thoại.</string>
+    <string name="tv_lock_subtitle_no_pin">Tivi đang tạm khóa.\nHãy mở khóa từ điện thoại của bố mẹ nhé!</string>
+    <string name="tv_lock_phone_hint">Bố mẹ có thể bấm “Mở khóa TV” trên điện thoại bất cứ lúc nào.</string>
+    <string name="tv_lock_pin_prompt">Nhập mã PIN 4 số</string>
+    <string name="tv_lock_watch_duration_format">Thời gian đã xem lần này: %1$s</string>
+    <string name="tv_lock_wrong_pin">Mã PIN chưa đúng (%1$d/5)</string>
+    <string name="tv_lock_cooldown">Nhập sai quá 5 lần. Thử lại sau %1$ds</string>
+    <string name="pin_digit_0">Số 0</string>
+    <string name="pin_digit_1">Số 1</string>
+    <string name="pin_digit_2">Số 2</string>
+    <string name="pin_digit_3">Số 3</string>
+    <string name="pin_digit_4">Số 4</string>
+    <string name="pin_digit_5">Số 5</string>
+    <string name="pin_digit_6">Số 6</string>
+    <string name="pin_digit_7">Số 7</string>
+    <string name="pin_digit_8">Số 8</string>
+    <string name="pin_digit_9">Số 9</string>
+    <string name="pin_clear_cd">Xóa số</string>
+    <string name="pin_ok_cd">Xác nhận mã PIN</string>
 </resources>

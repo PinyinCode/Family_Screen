@@ -55,6 +55,31 @@ class TvPowerAccessibilityService : AccessibilityService() {
             return runCatching { svc.performGlobalAction(GLOBAL_ACTION_HOME) }.getOrDefault(false)
         }
 
+        fun goHomeOrIntent(context: Context): Boolean {
+            if (goHomeIfConnected()) return true
+            return runCatching {
+                val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                }
+                context.startActivity(homeIntent)
+                true
+            }.getOrDefault(false)
+        }
+
+        fun sleepOnlyIfConnected(delayMs: Long = 0L): Boolean {
+            val svc = instance ?: return false
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+            if (delayMs > 0L) {
+                Handler(Looper.getMainLooper()).postDelayed({
+                    runCatching { svc.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) }
+                }, delayMs)
+            } else {
+                runCatching { svc.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) }
+            }
+            return true
+        }
+
         /**
          * Returns true if AccessibilityService executed Home + Lock Screen,
          * or false if fallback HOME intent was used because Accessibility is disabled.

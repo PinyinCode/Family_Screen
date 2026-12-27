@@ -20,6 +20,7 @@
     removePhotoBtn: document.getElementById("remove-photo-btn"),
     importantCheckbox: document.getElementById("important-checkbox"),
     turnOffCheckbox: document.getElementById("turn-off-checkbox"),
+    lockAfterCheckbox: document.getElementById("lock-after-checkbox"),
     customSenderInput: document.getElementById("custom-sender-input"),
     sendBtn: document.getElementById("send-btn"),
     composeStatus: document.getElementById("compose-status"),
@@ -30,6 +31,19 @@
     tvOpenedAtValue: document.getElementById("tv-opened-at-value"),
     tvWatchedValue: document.getElementById("tv-watched-value"),
     tvSessionNote: document.getElementById("tv-session-note"),
+    tvLockCard: document.getElementById("tv-lock-card"),
+    tvLockPill: document.getElementById("tv-lock-pill"),
+    lockTvBtn: document.getElementById("lock-tv-btn"),
+    unlockTvBtn: document.getElementById("unlock-tv-btn"),
+    lockStandbyBtn: document.getElementById("lock-standby-btn"),
+    standbyTvBtn: document.getElementById("standby-tv-btn"),
+    tvStandbyHint: document.getElementById("tv-standby-hint"),
+    tvPinStatus: document.getElementById("tv-pin-status"),
+    togglePinFormBtn: document.getElementById("toggle-pin-form-btn"),
+    pinFormWrap: document.getElementById("pin-form-wrap"),
+    tvPinInput: document.getElementById("tv-pin-input"),
+    savePinBtn: document.getElementById("save-pin-btn"),
+    lockStatusText: document.getElementById("lock-status-text"),
     historyList: document.getElementById("history-list")
   };
 
@@ -45,6 +59,9 @@
   let sessionTickTimer = null;
   let lastTvOnline = false;
   let lastTvSessionStartedAtMs = null;
+  let lastTvLocked = false;
+  let lastTvHasPin = false;
+  let lastTvCanStandby = true;
 
   function applySenderChoice(choice) {
     selectedSenderChoice = choice;
@@ -202,7 +219,37 @@
     }
   }
 
-  function updateTvPill(online, sessionStartedAtMs = undefined) {
+  function setLockStatus(text, isError = false) {
+    if (!text) {
+      el.lockStatusText.classList.add("hidden");
+      el.lockStatusText.textContent = "";
+      return;
+    }
+    el.lockStatusText.textContent = text;
+    el.lockStatusText.className = isError ? "error-text" : "status-text";
+  }
+
+  function renderLockCard(data) {
+    if (!el.tvLockCard) return;
+    if (data && typeof data.tvLocked === "boolean") {
+      lastTvLocked = data.tvLocked;
+    }
+    if (data && typeof data.tvHasPin === "boolean") {
+      lastTvHasPin = data.tvHasPin;
+    }
+    if (data && typeof data.tvCanStandby === "boolean") {
+      lastTvCanStandby = data.tvCanStandby;
+    }
+
+    el.tvLockCard.classList.toggle("is-locked", lastTvLocked);
+    el.tvLockPill.textContent = lastTvLocked ? "Đang khóa" : "Đang mở";
+    el.tvLockPill.className = lastTvLocked ? "pill pill-danger" : "pill pill-ok";
+    el.tvPinStatus.textContent = lastTvHasPin ? "Mã PIN 4 số: Đã đặt" : "Mã PIN 4 số: Chưa đặt";
+    el.togglePinFormBtn.textContent = lastTvHasPin ? "Đổi mã PIN" : "Đặt mã PIN";
+    el.tvStandbyHint.classList.toggle("hidden", !lastTvOnline || lastTvCanStandby);
+  }
+
+  function updateTvPill(online, sessionStartedAtMs = undefined, lockData = null) {
     lastTvOnline = Boolean(online);
     if (sessionStartedAtMs !== undefined) {
       lastTvSessionStartedAtMs = Number(sessionStartedAtMs) > 0 ? Number(sessionStartedAtMs) : null;
@@ -210,6 +257,7 @@
     el.tvStatusPill.textContent = online ? "TV đang mở" : "TV chưa mở";
     el.tvStatusPill.className = online ? "pill pill-ok" : "pill pill-warn";
     renderTvSessionBanner();
+    renderLockCard(lockData);
   }
 
   async function apiFetch(path, options = {}) {
@@ -321,6 +369,7 @@
       }
       const chosenSenderName = resolveSenderName();
       const willTurnOff = Boolean(el.turnOffCheckbox.checked);
+      const willLock = Boolean(el.lockAfterCheckbox?.checked);
       const res = await apiFetch("/api/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -331,26 +380,113 @@
           mediaId,
           priority: el.importantCheckbox.checked ? "IMPORTANT" : "NORMAL",
           durationSeconds: selectedDuration,
-          turnOffTvAfter: willTurnOff
+          turnOffTvAfter: willTurnOff,
+          lockTvAfter: willLock
         })
       });
       el.messageInput.value = "";
       el.importantCheckbox.checked = false;
       el.turnOffCheckbox.checked = false;
+      if (el.lockAfterCheckbox) el.lockAfterCheckbox.checked = false;
       clearSelectedPhoto();
-      updateTvPill(Boolean(res.tvOnline), res.tvSessionStartedAtMs);
-      setStatus(
-        res.tvOnline
-          ? (willTurnOff
-              ? "Đã gửi! Hết giờ thông báo TV sẽ tự dừng & tắt."
-              : "Đã gửi! Tin nhắn đang hiện trên tivi.")
-          : "Đã lưu! Tin sẽ tự hiện ngay khi tivi bật lại."
-      );
+      updateTvPill(Boolean(res.tvOnline), res.tvSessionStartedAtMs, res);
+      let okText = "Đã gửi! Tin nhắn đang hiện trên tivi.";
+      if (!res.tvOnline) {
+        okText = "Đã lưu! Tin sẽ tự hiện ngay khi tivi bật lại.";
+      } else if (willLock && willTurnOff) {
+        okText = "Đã gửi! Hết giờ thông báo TV sẽ tự khóa & tắt.";
+      } else if (willLock) {
+        okText = "Đã gửi! Hết giờ thông báo TV sẽ tự khóa màn hình.";
+      } else if (willTurnOff) {
+        okText = "Đã gửi! Hết giờ thông báo TV sẽ tự dừng & tắt.";
+      }
+      setStatus(okText);
       fetchHistory();
     } catch (err) {
       setStatus(err.message, true);
     } finally {
       el.sendBtn.disabled = false;
+    }
+  }
+
+  async function handleLockTv(standby = false) {
+    setLockStatus(standby ? "Đang gửi lệnh khóa & tắt TV..." : "Đang gửi lệnh khóa TV...");
+    el.lockTvBtn.disabled = true;
+    el.lockStandbyBtn.disabled = true;
+    try {
+      const res = await apiFetch("/api/tv/lock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ standby })
+      });
+      updateTvPill(Boolean(res.tvOnline), undefined, res);
+      setLockStatus(
+        standby
+          ? "Đã khóa TV & gửi lệnh Standby. Bật lại vẫn đòi mở khóa."
+          : "Đã khóa màn hình TV. Chỉ mở được bằng điện thoại hoặc PIN 4 số."
+      );
+    } catch (err) {
+      setLockStatus(err.message, true);
+    } finally {
+      el.lockTvBtn.disabled = false;
+      el.lockStandbyBtn.disabled = false;
+    }
+  }
+
+  async function handleUnlockTv() {
+    setLockStatus("Đang gửi lệnh mở khóa TV...");
+    el.unlockTvBtn.disabled = true;
+    try {
+      const res = await apiFetch("/api/tv/unlock", { method: "POST" });
+      updateTvPill(Boolean(res.tvOnline), undefined, res);
+      setLockStatus("Đã mở khóa TV! Cả nhà xem lại bình thường.");
+    } catch (err) {
+      setLockStatus(err.message, true);
+    } finally {
+      el.unlockTvBtn.disabled = false;
+    }
+  }
+
+  async function handleStandbyTv() {
+    setLockStatus("Đang gửi lệnh tắt TV (Standby)...");
+    el.standbyTvBtn.disabled = true;
+    try {
+      const res = await apiFetch("/api/tv/standby", { method: "POST" });
+      updateTvPill(Boolean(res.tvOnline), undefined, res);
+      setLockStatus(
+        res.tvCanStandby
+          ? "Đã gửi lệnh tắt màn hình TV (Standby)."
+          : "Đã gửi lệnh dừng phát & về màn hình chính (bật Trợ năng trên TV để tắt đen màn hình)."
+      );
+    } catch (err) {
+      setLockStatus(err.message, true);
+    } finally {
+      el.standbyTvBtn.disabled = false;
+    }
+  }
+
+  async function handleSavePin() {
+    const pin = (el.tvPinInput.value || "").replace(/\D/g, "").trim();
+    if (pin.length !== 4) {
+      setLockStatus("Mã PIN phải gồm đúng 4 chữ số.", true);
+      return;
+    }
+    el.savePinBtn.disabled = true;
+    setLockStatus("Đang cập nhật mã PIN 4 số...");
+    try {
+      const res = await apiFetch("/api/tv/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin })
+      });
+      el.tvPinInput.value = "";
+      el.pinFormWrap.classList.add("hidden");
+      updateTvPill(Boolean(res.tvOnline), undefined, res);
+      setLockStatus("Đã lưu mã PIN 4 số mới cho tivi!");
+    } catch (err) {
+      setLockStatus(err.message, true);
+    } finally {
+      el.savePinBtn.disabled = false;
     }
   }
 
@@ -407,7 +543,7 @@
     if (!session?.senderToken) return;
     try {
       const data = await apiFetch("/api/messages?sinceSeq=0");
-      updateTvPill(Boolean(data.tvOnline), data.tvSessionStartedAtMs);
+      updateTvPill(Boolean(data.tvOnline), data.tvSessionStartedAtMs, data);
       const items = data.messages || [];
       el.clearHistoryBtn.classList.toggle("hidden", items.length === 0);
       if (items.length === 0) {
@@ -423,8 +559,11 @@
         const meta = document.createElement("div");
         meta.className = "history-meta";
         const time = document.createElement("span");
-        const offNote = msg.turnOffTvAfter ? " • Tắt TV" : "";
-        time.textContent = `${msg.senderName} • ${formatTime(msg.createdAtMs)} • ${formatDurationLabel(msg.durationSeconds)}${offNote}`;
+        const extraNotes = [];
+        if (msg.lockTvAfter) extraNotes.push("Khóa TV");
+        if (msg.turnOffTvAfter) extraNotes.push("Tắt TV");
+        const suffix = extraNotes.length ? ` • ${extraNotes.join(" + ")}` : "";
+        time.textContent = `${msg.senderName} • ${formatTime(msg.createdAtMs)} • ${formatDurationLabel(msg.durationSeconds)}${suffix}`;
         const badge = document.createElement("span");
         badge.className = `pill ${st.cls}`;
         badge.textContent = st.label;
@@ -483,6 +622,19 @@
   el.galleryInput.addEventListener("change", (e) => handlePickedFile(e.target.files?.[0]));
   el.removePhotoBtn.addEventListener("click", clearSelectedPhoto);
   el.sendBtn.addEventListener("click", handleSend);
+  el.lockTvBtn?.addEventListener("click", () => handleLockTv(false));
+  el.lockStandbyBtn?.addEventListener("click", () => handleLockTv(true));
+  el.unlockTvBtn?.addEventListener("click", handleUnlockTv);
+  el.standbyTvBtn?.addEventListener("click", handleStandbyTv);
+  el.togglePinFormBtn?.addEventListener("click", () => {
+    const willOpen = el.pinFormWrap.classList.contains("hidden");
+    el.pinFormWrap.classList.toggle("hidden", !willOpen);
+    if (willOpen) el.tvPinInput.focus();
+  });
+  el.savePinBtn?.addEventListener("click", handleSavePin);
+  el.tvPinInput?.addEventListener("input", () => {
+    el.tvPinInput.value = el.tvPinInput.value.replace(/\D/g, "").slice(0, 4);
+  });
   el.refreshHistoryBtn.addEventListener("click", fetchHistory);
   el.clearHistoryBtn.addEventListener("click", clearAllMessages);
   document.querySelectorAll("[data-quick]").forEach((btn) => {

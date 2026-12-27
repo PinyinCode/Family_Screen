@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.FamilyScreenApp
+import com.example.data.local.PinSecurity
 import com.example.data.model.AppSettings
 import com.example.data.model.ConnectionMode
 import com.example.data.model.ConnectionState
@@ -254,6 +255,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearAllMessages() {
         viewModelScope.launch { app.database.messageDao().clearAll() }
+    }
+
+    fun setLockPinFromTv(
+        currentPin: String,
+        newPin: String,
+        onResult: (ok: Boolean, errorMsg: String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            val saved = app.settingsStore.getSnapshot()
+            val cleanNew = newPin.trim()
+            if (!PinSecurity.isValidPin(cleanNew)) {
+                onResult(false, "Mã PIN mới phải gồm đúng 4 chữ số.")
+                return@launch
+            }
+            if (saved.hasLockPin) {
+                val ok = PinSecurity.verifyPin(
+                    pin = currentPin.trim(),
+                    salt = saved.tvLockPinSalt,
+                    expectedHashHex = saved.tvLockPinHash
+                )
+                if (!ok) {
+                    onResult(false, "Mã PIN hiện tại chưa đúng.")
+                    return@launch
+                }
+            }
+            app.updatePinFromTv(cleanNew)
+            onResult(true, null)
+        }
+    }
+
+    fun lockTvNow(standby: Boolean = false) {
+        viewModelScope.launch {
+            app.lockTv(
+                message = null,
+                standby = standby,
+                version = System.currentTimeMillis(),
+                syncToCloud = true
+            )
+        }
+    }
+
+    fun unlockTvNow() {
+        viewModelScope.launch {
+            app.unlockTv(version = System.currentTimeMillis(), syncToCloud = true)
+        }
     }
 
     fun clearLogs() {

@@ -10,6 +10,8 @@ import com.example.localserver.LocalHttpServer
 import com.example.localserver.LocalSenderStore
 import com.example.localserver.LocalServerStatus
 import com.example.overlay.OverlayManager
+import com.example.overlay.TvLockOverlay
+import com.example.service.TvPowerAccessibilityService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +35,8 @@ class FamilyScreenApp : Application() {
         private set
     lateinit var overlayManager: OverlayManager
         private set
+    lateinit var tvLockOverlay: TvLockOverlay
+        private set
 
     lateinit var cloudClient: com.example.data.remote.CloudPairingClient
         private set
@@ -52,6 +56,9 @@ class FamilyScreenApp : Application() {
     @Volatile
     var pendingWakeAutoHide: Boolean = false
 
+    @Volatile
+    private var lastExecutedStandbyAtMs: Long = 0L
+
     override fun onCreate() {
         super.onCreate()
         logger = DiagnosticLogBuffer()
@@ -64,7 +71,19 @@ class FamilyScreenApp : Application() {
         webSocketManager = WebSocketManager(
             scope = appScope,
             logger = logger,
-            sinceSeqProvider = { settingsStore.getSnapshot().lastAckedSeq }
+            sinceSeqProvider = { settingsStore.getSnapshot().lastAckedSeq },
+            canStandbyProvider = { TvPowerAccessibilityService.isConnected() }
+        )
+        tvLockOverlay = TvLockOverlay(
+            context = this,
+            scope = appScope,
+            logger = logger,
+            settingsProvider = { settingsStore.getSnapshot() },
+            onUnlockedByPin = {
+                appScope.launch {
+                    unlockTv(version = System.currentTimeMillis(), syncToCloud = true)
+                }
+            }
         )
         overlayManager = OverlayManager(
             context = this,
@@ -79,6 +98,16 @@ class FamilyScreenApp : Application() {
                         val s = settingsStore.getSnapshot()
                         cloudClient.sendMessageAck(s.serverUrl, s.deviceToken, msg.id, "DISPLAYED")
                     }
+                }
+            },
+            onLockRequestedAfterCountdown = { standbyAfter ->
+                appScope.launch {
+                    lockTv(
+                        message = null,
+                        standby = standbyAfter,
+                        version = System.currentTimeMillis(),
+                        syncToCloud = true
+                    )
                 }
             }
         )
@@ -99,7 +128,8 @@ class FamilyScreenApp : Application() {
                         durationSeconds = effectiveDuration,
                         position = settings.overlayPosition,
                         allowFocusForImportant = false,
-                        turnOffTvAfter = msg.turnOffTvAfter
+                        turnOffTvAfter = msg.turnOffTvAfter,
+                        lockTvAfter = msg.lockTvAfter
                     )
                 )
             },
@@ -118,11 +148,112 @@ class FamilyScreenApp : Application() {
             onClearAllMessages = {
                 database.messageDao().clearAll()
             },
+            onLockTvRequested = { msg, standby ->
+                lockTv(message = msg, standby = standby, version = System.currentTimeMillis(), syncToCloud = false)
+            },
+            onUnlockTvRequested = {
+                unlockTv(version = System.currentTimeMillis(), syncToCloud = false)
+            },
+            onStandbyTvRequested = {
+                standbyTv()
+            },
+            onPinUpdatedLocally = {
+                tvLockOverlay.refreshContent()
+            },
             onStatusChanged = { status ->
                 _localServerStatus.value = status
             }
         )
         logger.info("FS_APP", "Khởi tạo Family Screen TV Receiver (Wi-Fi nội bộ + Cloud tùy chọn, không GMS/FCM)")
+    }
+
+    suspend fun lockTv(
+        message: String? = null,
+        standby: Boolean = false,
+        version: Long = System.currentTimeMillis(),
+        syncToCloud: Boolean = true
+    ) {
+        val prev = settingsStore.getSnapshot()
+        if (version < prev.tvLockVersion) return
+        val updated = settingsStore.setTvLocked(locked = true, message = message, version = version)
+        overlayManager.clearAll()
+        TvPowerAccessibilityService.goHomeOrIntent(this)
+        tvLockOverlay.show(updated.tvLockMessage)
+        if (standby) {
+            val slept = TvPowerAccessibilityService.sleepOnlyIfConnected(delayMs = 450L)
+            logger.info(
+                "FS_LOCK",
+                if (slept) "Đã khóa TV và đưa về chế độ ngủ (Standby)"
+                else "Đã khóa TV (chưa bật quyền Trợ năng nên chưa tắt đen màn hình)"
+            )
+        }
+        if (syncToCloud) {
+            pushTvStateToCloud(updated)
+        }
+    }
+
+    suspend fun unlockTv(
+        version: Long = System.currentTimeMillis(),
+        syncToCloud: Boolean = true
+    ) {
+        val prev = settingsStore.getSnapshot()
+        if (version < prev.tvLockVersion) return
+        val updated = settingsStore.setTvLocked(locked = false, message = null, version = version)
+        tvLockOverlay.hide()
+        if (syncToCloud) {
+            pushTvStateToCloud(updated)
+        }
+    }
+
+    fun standbyTv(requestedAtMs: Long = 0L) {
+        if (requestedAtMs > 0L && requestedAtMs <= lastExecutedStandbyAtMs) return
+        if (requestedAtMs > 0L) lastExecutedStandbyAtMs = requestedAtMs
+        val usedA11y = TvPowerAccessibilityService.stopTvOrGoHome(this)
+        logger.info(
+            "FS_LOCK",
+            if (usedA11y) "Đã thực hiện lệnh tắt TV (Standby) từ xa"
+            else "Chưa bật Trợ năng — đã đưa TV về màn hình chính để dừng phát"
+        )
+    }
+
+    suspend fun updatePinFromTv(pin: String) {
+        val updated = settingsStore.setLockPin(pin, version = System.currentTimeMillis())
+        tvLockOverlay.refreshContent()
+        pushTvStateToCloud(updated)
+    }
+
+    suspend fun updatePinHashFromRemote(salt: String, hash: String, version: Long) {
+        settingsStore.setLockPinHash(salt, hash, version)
+        tvLockOverlay.refreshContent()
+    }
+
+    suspend fun pushTvStateToCloud(settingsOverride: com.example.data.model.AppSettings? = null) {
+        val s = settingsOverride ?: settingsStore.getSnapshot()
+        if (s.connectionMode != com.example.data.model.ConnectionMode.CLOUD_REMOTE) return
+        if (s.serverUrl.isBlank() || s.deviceToken.isBlank()) return
+        val canStandby = TvPowerAccessibilityService.isConnected()
+        webSocketManager.sendTvState(
+            locked = s.tvLocked,
+            lockMessage = s.tvLockMessage,
+            lockVersion = s.tvLockVersion,
+            hasPin = s.hasLockPin,
+            pinSalt = s.tvLockPinSalt,
+            pinHash = s.tvLockPinHash,
+            pinVersion = s.tvLockPinVersion,
+            canStandby = canStandby
+        )
+        cloudClient.postTvState(
+            rawServerUrl = s.serverUrl,
+            deviceToken = s.deviceToken,
+            locked = s.tvLocked,
+            lockMessage = s.tvLockMessage,
+            lockVersion = s.tvLockVersion,
+            hasPin = s.hasLockPin,
+            pinSalt = s.tvLockPinSalt,
+            pinHash = s.tvLockPinHash,
+            pinVersion = s.tvLockPinVersion,
+            canStandby = canStandby
+        )
     }
 
     fun refreshLocalServerStatus() {

@@ -1,7 +1,9 @@
 package com.example.data.remote
 
+import com.example.data.model.DEFAULT_TV_LOCK_MESSAGE
 import com.example.data.model.FamilyMessage
 import com.example.data.model.MessagePriority
+import com.example.data.model.RemoteTvLockState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionSpec
@@ -24,6 +26,11 @@ data class PairPollResult(
     val status: String,
     val deviceId: String? = null,
     val deviceToken: String? = null
+)
+
+data class TvSyncResult(
+    val messages: List<FamilyMessage>,
+    val lockState: RemoteTvLockState? = null
 )
 
 object ServerUrlNormalizer {
@@ -141,24 +148,39 @@ class CloudPairingClient {
         rawServerUrl: String,
         deviceToken: String,
         sinceSeq: Long,
-        sessionStartedAtMs: Long = 0L
-    ): Result<List<FamilyMessage>> = withContext(Dispatchers.IO) {
+        sessionStartedAtMs: Long = 0L,
+        canStandby: Boolean = false
+    ): Result<TvSyncResult> = withContext(Dispatchers.IO) {
         val httpBase = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
         if (httpBase.isBlank() || deviceToken.isBlank()) {
-            return@withContext Result.success(emptyList())
+            return@withContext Result.success(TvSyncResult(emptyList(), null))
         }
         runCatching {
             val sessionParam = if (sessionStartedAtMs > 0L) "&sessionStartedAtMs=$sessionStartedAtMs" else ""
+            val standbyParam = "&canStandby=${if (canStandby) 1 else 0}"
             val req = Request.Builder()
-                .url("$httpBase/api/messages?sinceSeq=$sinceSeq&token=${java.net.URLEncoder.encode(deviceToken, "UTF-8")}$sessionParam")
+                .url("$httpBase/api/messages?sinceSeq=$sinceSeq&token=${java.net.URLEncoder.encode(deviceToken, "UTF-8")}$sessionParam$standbyParam")
                 .addHeader("Authorization", "Bearer $deviceToken")
                 .get()
                 .build()
             syncClient.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) error("HTTP ${res.code}")
                 val json = JSONObject(res.body?.string().orEmpty().ifBlank { "{}" })
-                val arr = json.optJSONArray("messages") ?: return@use emptyList()
-                buildList {
+                val lockObj = json.optJSONObject("lockState")
+                val lockState = lockObj?.let { obj ->
+                    RemoteTvLockState(
+                        locked = obj.optBoolean("locked", false),
+                        lockMessage = obj.optString("lockMessage").ifBlank { DEFAULT_TV_LOCK_MESSAGE },
+                        lockVersion = obj.optLong("lockVersion", 0L),
+                        pinSalt = obj.optString("pinSalt").takeUnless { it == "null" }.orEmpty(),
+                        pinHash = obj.optString("pinHash").takeUnless { it == "null" }.orEmpty(),
+                        pinVersion = obj.optLong("pinVersion", 0L),
+                        hasPin = obj.optBoolean("hasPin", false),
+                        standbyRequestedAtMs = obj.optLong("standbyRequestedAtMs", 0L)
+                    )
+                }
+                val arr = json.optJSONArray("messages")
+                val list = if (arr == null) emptyList() else buildList {
                     for (i in 0 until arr.length()) {
                         val obj = arr.getJSONObject(i)
                         val priority = if (obj.optString("priority").equals("IMPORTANT", true)) {
@@ -179,12 +201,48 @@ class CloudPairingClient {
                                 priority = priority,
                                 createdAtMs = obj.optLong("createdAtMs", System.currentTimeMillis()),
                                 durationSeconds = duration,
-                                turnOffTvAfter = obj.optBoolean("turnOffTvAfter", false)
+                                turnOffTvAfter = obj.optBoolean("turnOffTvAfter", false),
+                                lockTvAfter = obj.optBoolean("lockTvAfter", false)
                             )
                         )
                     }
                 }
+                TvSyncResult(messages = list, lockState = lockState)
             }
+        }
+    }
+
+    suspend fun postTvState(
+        rawServerUrl: String,
+        deviceToken: String,
+        locked: Boolean,
+        lockMessage: String,
+        lockVersion: Long,
+        hasPin: Boolean,
+        pinSalt: String,
+        pinHash: String,
+        pinVersion: Long,
+        canStandby: Boolean
+    ) = withContext(Dispatchers.IO) {
+        val httpBase = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
+        if (httpBase.isBlank() || deviceToken.isBlank()) return@withContext
+        runCatching {
+            val payload = JSONObject()
+                .put("locked", locked)
+                .put("lockMessage", lockMessage)
+                .put("lockVersion", lockVersion)
+                .put("hasPin", hasPin)
+                .put("pinSalt", pinSalt)
+                .put("pinHash", pinHash)
+                .put("pinVersion", pinVersion)
+                .put("canStandby", canStandby)
+                .toString()
+            val req = Request.Builder()
+                .url("$httpBase/api/tv/state")
+                .addHeader("Authorization", "Bearer $deviceToken")
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            syncClient.newCall(req).execute().use { _ -> }
         }
     }
 
