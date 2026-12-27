@@ -6,12 +6,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.FamilyScreenApp
 import com.example.data.model.AppSettings
+import com.example.data.model.ConnectionMode
 import com.example.data.model.ConnectionState
 import com.example.data.model.DiagnosticLogEntry
 import com.example.data.model.FamilyMessage
 import com.example.data.model.OverlayPosition
 import com.example.data.remote.CloudPairingClient
 import com.example.data.remote.PairCreateResult
+import com.example.localserver.LocalServerStatus
 import com.example.service.FamilyScreenService
 import com.example.service.PermissionHelper
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +52,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val connectionState: StateFlow<ConnectionState> = app.webSocketManager.connectionState
+    val localServerStatus: StateFlow<LocalServerStatus> = app.localServerStatus
     val lastWsError: StateFlow<String?> = app.webSocketManager.lastError
     val reconnectAttempt: StateFlow<Int> = app.webSocketManager.reconnectAttempt
     val logs: StateFlow<List<DiagnosticLogEntry>> = app.logger.entries
@@ -70,21 +73,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _pairLoading = MutableStateFlow(false)
     val pairLoading: StateFlow<Boolean> = _pairLoading
 
-    val qrPayload: StateFlow<String> = combine(settings, systemStatus, _activePair) { s, sys, pair ->
-        if (pair != null && pair.pairUrl.isNotBlank()) {
-            pair.pairUrl
-        } else {
-            val deviceId = s.deviceId.ifBlank { "TV-UNASSIGNED" }
-            val server = s.serverUrl.ifBlank { "pending-cloud" }
-            "familyscreen://pair?deviceId=$deviceId&name=${java.net.URLEncoder.encode(s.deviceName, "UTF-8")}&model=${sys.deviceModel}&server=${java.net.URLEncoder.encode(server, "UTF-8")}"
+    val qrPayload: StateFlow<String> = combine(
+        settings,
+        localServerStatus,
+        _activePair
+    ) { s, localStatus, pair ->
+        when {
+            s.connectionMode == ConnectionMode.LOCAL_WIFI -> {
+                if (localStatus.baseUrl.isNotBlank() && s.localPairCode.length == 6) {
+                    "${localStatus.baseUrl}/?code=${s.localPairCode}"
+                } else {
+                    localStatus.baseUrl
+                }
+            }
+            pair != null && pair.pairUrl.isNotBlank() -> pair.pairUrl
+            else -> ""
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     init {
         viewModelScope.launch {
             app.settingsStore.ensureDeviceId()
+            app.settingsStore.ensureLocalPairCode()
             val saved = app.settingsStore.getSnapshot()
-            if (saved.serverUrl.isNotBlank() && saved.deviceToken.isNotBlank()) {
+            if (saved.connectionMode == ConnectionMode.LOCAL_WIFI) {
+                FamilyScreenService.start(app, FamilyScreenService.ACTION_APPLY_CONNECTION_MODE)
+            } else if (saved.serverUrl.isNotBlank() && saved.deviceToken.isNotBlank()) {
                 FamilyScreenService.start(app, FamilyScreenService.ACTION_START_OR_SYNC)
             }
         }
@@ -181,6 +195,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissOverlayNow() {
         FamilyScreenService.start(app, FamilyScreenService.ACTION_DISMISS_OVERLAY)
+    }
+
+    fun setConnectionMode(mode: ConnectionMode) {
+        viewModelScope.launch {
+            _pairError.value = null
+            _activePair.value = null
+            app.settingsStore.updateConnectionMode(mode)
+            if (mode == ConnectionMode.LOCAL_WIFI) {
+                app.settingsStore.ensureLocalPairCode()
+            }
+            FamilyScreenService.start(app, FamilyScreenService.ACTION_APPLY_CONNECTION_MODE)
+        }
+    }
+
+    fun regenerateLocalPairCode() {
+        viewModelScope.launch {
+            app.settingsStore.regenerateLocalPairCode()
+            app.refreshLocalServerStatus()
+        }
+    }
+
+    fun refreshLocalServerStatus() {
+        FamilyScreenService.start(app, FamilyScreenService.ACTION_REFRESH_LOCAL_SERVER)
     }
 
     fun updateServerUrl(url: String) {

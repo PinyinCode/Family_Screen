@@ -23,6 +23,7 @@ import com.example.FamilyScreenApp
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.MessageEntity
+import com.example.data.model.ConnectionMode
 import com.example.data.model.ConnectionState
 import com.example.data.model.FamilyMessage
 import com.example.data.model.MessagePriority
@@ -136,22 +137,59 @@ class FamilyScreenService : Service() {
             ACTION_SEND_WS_PING -> {
                 app.webSocketManager.sendPing()
             }
+            ACTION_APPLY_CONNECTION_MODE -> {
+                userStopped = false
+                serviceScope.launch { applyConnectionMode() }
+            }
+            ACTION_REFRESH_LOCAL_SERVER -> {
+                serviceScope.launch {
+                    val settings = app.settingsStore.getSnapshot()
+                    if (settings.connectionMode == ConnectionMode.LOCAL_WIFI) {
+                        app.settingsStore.ensureLocalPairCode()
+                        app.localHttpServer.start(settings.localServerPort)
+                        app.refreshLocalServerStatus()
+                    }
+                }
+            }
             else -> {
                 userStopped = false
                 serviceScope.launch {
-                    val settings = app.settingsStore.getSnapshot()
-                    val state = app.webSocketManager.connectionState.value
-                    if (settings.serverUrl.isNotBlank() && settings.deviceToken.isNotBlank()) {
-                        ServiceWatchdogReceiver.schedule(this@FamilyScreenService)
-                        if (state != ConnectionState.CONNECTED && state != ConnectionState.CONNECTING) {
-                            app.webSocketManager.connect(settings.serverUrl, settings.deviceToken)
-                        }
-                        syncOnceIfPaired()
-                    }
+                    applyConnectionMode()
                 }
             }
         }
         return START_STICKY
+    }
+
+    private suspend fun applyConnectionMode() {
+        val settings = app.settingsStore.getSnapshot()
+        if (settings.connectionMode == ConnectionMode.LOCAL_WIFI) {
+            app.settingsStore.ensureDeviceId()
+            app.settingsStore.ensureLocalPairCode()
+            app.webSocketManager.disconnect("Đang dùng chế độ Wi-Fi tại nhà")
+            app.localHttpServer.start(settings.localServerPort)
+            app.refreshLocalServerStatus()
+            if (app.localSenderStore.hasPairedSender()) {
+                ServiceWatchdogReceiver.schedule(this@FamilyScreenService)
+            }
+            val status = app.localHttpServer.currentStatus()
+            val text = if (status.running && status.baseUrl.isNotBlank()) {
+                "Wi-Fi tại nhà đang bật (${status.baseUrl})"
+            } else {
+                "Wi-Fi tại nhà đang bật"
+            }
+            getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification(text))
+        } else {
+            app.localHttpServer.stop()
+            val state = app.webSocketManager.connectionState.value
+            if (settings.serverUrl.isNotBlank() && settings.deviceToken.isNotBlank()) {
+                ServiceWatchdogReceiver.schedule(this@FamilyScreenService)
+                if (state != ConnectionState.CONNECTED && state != ConnectionState.CONNECTING) {
+                    app.webSocketManager.connect(settings.serverUrl, settings.deviceToken)
+                }
+                syncOnceIfPaired()
+            }
+        }
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -169,6 +207,7 @@ class FamilyScreenService : Service() {
             ServiceWatchdogReceiver.schedule(applicationContext, 3_000L)
         }
         unregisterHooks()
+        app.localHttpServer.stop()
         serviceScope.cancel()
         app.logger.warn(tag, "FamilyScreenService đã dừng")
         super.onDestroy()
@@ -197,6 +236,7 @@ class FamilyScreenService : Service() {
 
     private suspend fun syncOnceIfPaired() {
         val settings = app.settingsStore.getSnapshot()
+        if (settings.connectionMode != ConnectionMode.CLOUD_REMOTE) return
         if (settings.serverUrl.isBlank() || settings.deviceToken.isBlank()) return
         val res = app.cloudClient.fetchMissedMessages(
             rawServerUrl = settings.serverUrl,
@@ -214,7 +254,26 @@ class FamilyScreenService : Service() {
     private fun startHttpSyncLoop() {
         serviceScope.launch {
             while (true) {
-                syncOnceIfPaired()
+                runCatching {
+                    val settings = app.settingsStore.getSnapshot()
+                    if (settings.connectionMode == ConnectionMode.CLOUD_REMOTE &&
+                        settings.serverUrl.isNotBlank() &&
+                        settings.deviceToken.isNotBlank()
+                    ) {
+                        val state = app.webSocketManager.connectionState.value
+                        if (state != ConnectionState.CONNECTED && state != ConnectionState.CONNECTING) {
+                            app.webSocketManager.reconnectNowIfDesired("HttpSyncLoop")
+                        }
+                        syncOnceIfPaired()
+                    } else if (settings.connectionMode == ConnectionMode.LOCAL_WIFI) {
+                        if (!app.localHttpServer.isRunning()) {
+                            app.localHttpServer.start(settings.localServerPort)
+                        }
+                        app.refreshLocalServerStatus()
+                    }
+                }.onFailure { err ->
+                    app.logger.warn(tag, "Lỗi vòng lặp đồng bộ: ${err.message}")
+                }
                 delay(8_000L)
             }
         }
@@ -223,6 +282,8 @@ class FamilyScreenService : Service() {
     private fun observeConnectionStatusNotification() {
         serviceScope.launch {
             app.webSocketManager.connectionState.collectLatest { state ->
+                val settings = app.settingsStore.getSnapshot()
+                if (settings.connectionMode == ConnectionMode.LOCAL_WIFI) return@collectLatest
                 val text = when (state) {
                     ConnectionState.CONNECTED -> getString(R.string.service_status_connected)
                     ConnectionState.CONNECTING -> getString(R.string.service_status_connecting)
@@ -390,6 +451,8 @@ class FamilyScreenService : Service() {
         private const val NOTIFICATION_ID = 1001
 
         const val ACTION_START_OR_SYNC = "com.example.action.START_OR_SYNC"
+        const val ACTION_APPLY_CONNECTION_MODE = "com.example.action.APPLY_CONNECTION_MODE"
+        const val ACTION_REFRESH_LOCAL_SERVER = "com.example.action.REFRESH_LOCAL_SERVER"
         const val ACTION_CONNECT_WS = "com.example.action.CONNECT_WS"
         const val ACTION_CONNECT_PAIRING = "com.example.action.CONNECT_PAIRING"
         const val ACTION_DISCONNECT_WS = "com.example.action.DISCONNECT_WS"

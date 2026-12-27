@@ -26,7 +26,11 @@ class ServiceWatchdogReceiver : BroadcastReceiver() {
             try {
                 val app = context.applicationContext as FamilyScreenApp
                 val settings = app.settingsStore.getSnapshot()
-                if (settings.serverUrl.isBlank() || settings.deviceToken.isBlank()) {
+                val readyLocal = settings.connectionMode == com.example.data.model.ConnectionMode.LOCAL_WIFI &&
+                    app.localSenderStore.hasPairedSender()
+                val readyCloud = settings.connectionMode == com.example.data.model.ConnectionMode.CLOUD_REMOTE &&
+                    settings.serverUrl.isNotBlank() && settings.deviceToken.isNotBlank()
+                if (!readyLocal && !readyCloud) {
                     return@launch
                 }
                 schedule(context.applicationContext, DEFAULT_INTERVAL_MS)
@@ -46,7 +50,7 @@ class ServiceWatchdogReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_WATCHDOG_CHECK = "com.example.action.WATCHDOG_CHECK"
-        const val DEFAULT_INTERVAL_MS = 30_000L
+        const val DEFAULT_INTERVAL_MS = 20_000L
         private const val REQUEST_CODE = 2002
 
         private fun buildPendingIntent(context: Context): PendingIntent {

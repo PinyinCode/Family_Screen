@@ -20,19 +20,30 @@
 
 ---
 
-## Cách hệ thống hoạt động
+## 2 chế độ dùng linh hoạt (chọn ngay trên màn hình TV)
+
+### 1. Chế độ **Wi-Fi tại nhà (Mặc định — dễ nhất, không cần GitHub/Render/Neon!)**
+Chỉ cần **cài duy nhất 1 file APK lên TV**:
+1. Mở **Family Screen** trên TV → giữ nguyên tab **Wi-Fi tại nhà (Dễ nhất)**.
+2. TV tự bật máy chủ mini nội bộ và hiện **mã QR + địa chỉ `http://192.168.x.x:8080` + mã 6 số**.
+3. Dùng điện thoại (cùng Wi-Fi nhà) **quét mã QR**, nhập 6 số là **gửi tin, gửi ảnh, xem thời gian mở, hẹn tắt TV** dùng ngay lập tức!
+- **Ưu điểm:** 0 đồng, không giới hạn dung lượng, không phải đăng ký tài khoản nào, không bao giờ chờ máy chủ ngủ.
+- **Lưu ý:** điện thoại cần bắt chung Wi-Fi với TV.
+
+### 2. Chế độ **Từ xa 4G (Tùy chọn nâng cao — Render & Neon)**
+Dành cho bố mẹ muốn gửi tin khi đang đi làm ngoài đường bằng 4G:
 - **GitHub:** nơi cất mã nguồn và (nếu có sẵn thư mục `.github/workflows/`) tự đóng gói file cài **APK** cho TV ở mục **Actions**.
 - **Render (gói Free):** "bưu điện trung gian" giúp điện thoại gửi tin qua 4G tới TV đang dùng Wi-Fi ở nhà.
 - **Neon (PostgreSQL Free):** "cuốn sổ danh bạ vĩnh viễn" giúp Render nhớ mãi điện thoại nào đã kết nối với TV nào, cùng lịch sử tin nhắn và ảnh.
 
-> **⚠️ Quan trọng cho mỗi gia đình khi cài dùng:**
-> Ứng dụng **không gắn sẵn máy chủ chung**. Mỗi gia đình **cần tự đăng ký tài khoản Render và Neon miễn phí của riêng mình** rồi dán đường link Render đó vào ứng dụng trên TV.
+> **⚠️ Quan trọng khi chọn chế độ Từ xa 4G:**
+> Ứng dụng **không gắn sẵn máy chủ chung**. Mỗi gia đình muốn dùng 4G từ xa **cần tự đăng ký tài khoản Render và Neon miễn phí của riêng mình** rồi dán đường link Render đó vào ứng dụng trên TV.
 > - **Vì sao phải dùng riêng?** Cả Render và Neon đều miễn phí nhưng có **giới hạn dung lượng lưu trữ, băng thông và thời gian chạy mỗi tháng**. Nếu nhiều nhà dùng chung 1 máy chủ sẽ rất nhanh hết hạn mức, bị gián đoạn khi đang dùng, và dữ liệu tin nhắn/ảnh cũng nên để riêng tư cho từng nhà.
-> - **Chỉ mất khoảng 10 phút làm 1 lần duy nhất**, sau đó dùng hoàn toàn miễn phí, ổn định lâu dài và hoàn toàn riêng tư cho gia đình bạn.
+> - Nếu chỉ dùng trong nhà cùng Wi-Fi thì **không cần làm Phần 1 bên dưới** — cứ chọn **Wi-Fi tại nhà** là dùng ngay!
 
 ---
 
-## Phần 1: Tự tạo kho lưu trữ (Neon) & máy chủ riêng (Render) cho gia đình bạn — *Chỉ làm 1 lần, 0 đồng*
+## Phần 1 *(Chỉ dành cho chế độ Từ xa 4G)*: Tự tạo kho lưu trữ (Neon) & máy chủ riêng (Render) — *0 đồng*
 
 ### Bước 1: Tạo kho dữ liệu miễn phí tại Neon
 1. Truy cập **https://neon.tech** → đăng nhập miễn phí bằng Google hoặc GitHub.

@@ -45,9 +45,17 @@ data class DiagnosticLogEntry(
     val message: String
 )
 
+enum class ConnectionMode(val labelVi: String) {
+    LOCAL_WIFI("Wi-Fi tại nhà"),
+    CLOUD_REMOTE("Từ xa 4G")
+}
+
 const val DEFAULT_SERVER_URL = ""
 
 data class AppSettings(
+    val connectionMode: ConnectionMode = ConnectionMode.LOCAL_WIFI,
+    val localPairCode: String = "",
+    val localServerPort: Int = 8080,
     val serverUrl: String = DEFAULT_SERVER_URL,
     val deviceId: String = "",
     val deviceToken: String = "",

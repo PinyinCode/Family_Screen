@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppSettings
+import com.example.data.model.ConnectionMode
 import com.example.data.model.DEFAULT_SERVER_URL
 import com.example.data.model.OverlayPosition
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +21,8 @@ private val Context.settingsDataStore by preferencesDataStore(name = "family_scr
 class SettingsStore(private val context: Context) {
 
     private object Keys {
+        val CONNECTION_MODE = stringPreferencesKey("connection_mode")
+        val LOCAL_PAIR_CODE = stringPreferencesKey("local_pair_code")
         val SERVER_URL = stringPreferencesKey("server_url")
         val DEVICE_ID = stringPreferencesKey("device_id")
         val DEVICE_TOKEN = stringPreferencesKey("device_token")
@@ -33,10 +36,23 @@ class SettingsStore(private val context: Context) {
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
+        val savedServerUrl = prefs[Keys.SERVER_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_SERVER_URL
+        val savedToken = prefs[Keys.DEVICE_TOKEN] ?: ""
+        val savedModeRaw = prefs[Keys.CONNECTION_MODE]
+        val resolvedMode = if (savedModeRaw != null) {
+            runCatching { ConnectionMode.valueOf(savedModeRaw) }.getOrDefault(ConnectionMode.LOCAL_WIFI)
+        } else if (savedServerUrl.isNotBlank() && savedToken.isNotBlank()) {
+            // Preserve existing Render/4G installs on upgrade without interrupting them
+            ConnectionMode.CLOUD_REMOTE
+        } else {
+            ConnectionMode.LOCAL_WIFI
+        }
         AppSettings(
-            serverUrl = prefs[Keys.SERVER_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_SERVER_URL,
+            connectionMode = resolvedMode,
+            localPairCode = prefs[Keys.LOCAL_PAIR_CODE] ?: "",
+            serverUrl = savedServerUrl,
             deviceId = prefs[Keys.DEVICE_ID] ?: "",
-            deviceToken = prefs[Keys.DEVICE_TOKEN] ?: "",
+            deviceToken = savedToken,
             deviceName = prefs[Keys.DEVICE_NAME] ?: "Xiaomi TV Phòng Khách",
             autoStartOnBoot = prefs[Keys.AUTO_START_ON_BOOT] ?: true,
             autoHideOnBootLaunch = prefs[Keys.AUTO_HIDE_ON_BOOT_LAUNCH] ?: true,
@@ -57,6 +73,22 @@ class SettingsStore(private val context: Context) {
         val generated = "TV-${UUID.randomUUID().toString().take(8).uppercase()}"
         context.settingsDataStore.edit { it[Keys.DEVICE_ID] = generated }
         return generated
+    }
+
+    suspend fun ensureLocalPairCode(): String {
+        val current = context.settingsDataStore.data.first()[Keys.LOCAL_PAIR_CODE]
+        if (!current.isNullOrBlank() && current.length == 6) return current
+        return regenerateLocalPairCode()
+    }
+
+    suspend fun regenerateLocalPairCode(): String {
+        val code = (100000..999999).random().toString()
+        context.settingsDataStore.edit { it[Keys.LOCAL_PAIR_CODE] = code }
+        return code
+    }
+
+    suspend fun updateConnectionMode(mode: ConnectionMode) {
+        context.settingsDataStore.edit { it[Keys.CONNECTION_MODE] = mode.name }
     }
 
     suspend fun updateServerUrl(url: String) {

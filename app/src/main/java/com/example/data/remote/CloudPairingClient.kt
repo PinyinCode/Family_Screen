@@ -64,6 +64,13 @@ class CloudPairingClient {
         .retryOnConnectionFailure(true)
         .build()
 
+    // Dedicated fast client for periodic background sync so one stalled request never blocks heartbeats > 12s
+    private val syncClient = client.newBuilder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(12, TimeUnit.SECONDS)
+        .build()
+
     suspend fun requestPairCode(
         rawServerUrl: String,
         deviceId: String,
@@ -147,7 +154,7 @@ class CloudPairingClient {
                 .addHeader("Authorization", "Bearer $deviceToken")
                 .get()
                 .build()
-            client.newCall(req).execute().use { res ->
+            syncClient.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) error("HTTP ${res.code}")
                 val json = JSONObject(res.body?.string().orEmpty().ifBlank { "{}" })
                 val arr = json.optJSONArray("messages") ?: return@use emptyList()

@@ -92,7 +92,11 @@ class MainActivity : ComponentActivity() {
         autoHideJob?.cancel()
         lifecycleScope.launch {
             val saved = app.settingsStore.getSnapshot()
-            val isPaired = saved.serverUrl.isNotBlank() && saved.deviceToken.isNotBlank()
+            val isPairedLocal = saved.connectionMode == com.example.data.model.ConnectionMode.LOCAL_WIFI &&
+                app.localSenderStore.hasPairedSender()
+            val isPairedCloud = saved.connectionMode == com.example.data.model.ConnectionMode.CLOUD_REMOTE &&
+                saved.serverUrl.isNotBlank() && saved.deviceToken.isNotBlank()
+            val isPaired = isPairedLocal || isPairedCloud
             val withinBootWindow = SystemClock.elapsedRealtime() < BOOT_AUTO_HIDE_WINDOW_MS
             val shouldHideForColdBoot = withinBootWindow && !app.bootAutoHideConsumed
             val shouldHideForWake = app.pendingWakeAutoHide
@@ -231,6 +235,7 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val systemStatus by viewModel.systemStatus.collectAsStateWithLifecycle()
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
+    val localServerStatus by viewModel.localServerStatus.collectAsStateWithLifecycle()
     val lastWsError by viewModel.lastWsError.collectAsStateWithLifecycle()
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val overlayShowing by viewModel.overlayShowing.collectAsStateWithLifecycle()
@@ -259,6 +264,7 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                     settings = settings,
                     systemStatus = systemStatus,
                     connectionState = connectionState,
+                    localServerStatus = localServerStatus,
                     lastWsError = lastWsError,
                     qrPayload = qrPayload,
                     activePair = activePair,
@@ -268,6 +274,9 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                     overlayShowing = overlayShowing,
                     testCountdown = testCountdown,
                     onRefreshStatus = { viewModel.refreshSystemStatus() },
+                    onChangeConnectionMode = { viewModel.setConnectionMode(it) },
+                    onRegenerateLocalCode = { viewModel.regenerateLocalPairCode() },
+                    onRefreshLocalServer = { viewModel.refreshLocalServerStatus() },
                     onRequestPairCode = { viewModel.requestPairingCode(it) },
                     onScheduleTestOverlay = { delay, img, imp ->
                         viewModel.scheduleTestOverlay(delay, img, imp)

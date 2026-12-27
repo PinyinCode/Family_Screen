@@ -156,7 +156,7 @@ const upload = multer({
 function isDeviceOnline(deviceId) {
   if ((tvSockets.get(deviceId)?.size || 0) > 0) return true;
   const dev = getState().devices.find((d) => d.deviceId === deviceId && !d.revoked);
-  return Boolean(dev && Date.now() - (dev.lastSeenMs || 0) < 35_000);
+  return Boolean(dev && Date.now() - (dev.lastSeenMs || 0) < 75_000);
 }
 
 function recordDeviceSessionStart(device, rawMs) {
@@ -539,9 +539,13 @@ app.get("/api/messages", (req, res) => {
   if (!sender && !device) return res.status(401).json({ error: "Chưa xác thực thiết bị." });
 
   if (device) {
-    device.lastSeenMs = Date.now();
-    recordDeviceSessionStart(device, req.query.sessionStartedAtMs);
-    saveState();
+    const now = Date.now();
+    const prevSeen = Number(device.lastSeenMs || 0);
+    const sessionChanged = recordDeviceSessionStart(device, req.query.sessionStartedAtMs);
+    device.lastSeenMs = now;
+    if (sessionChanged || now - prevSeen > 25_000) {
+      saveState();
+    }
   }
 
   const deviceId = sender ? sender.deviceId : device.deviceId;
@@ -717,6 +721,12 @@ wss.on("connection", (ws, req) => {
   ws.isAlive = true;
   ws.on("pong", () => {
     ws.isAlive = true;
+    const now = Date.now();
+    const prevSeen = Number(device.lastSeenMs || 0);
+    device.lastSeenMs = now;
+    if (now - prevSeen > 25_000) {
+      saveState();
+    }
   });
 
   ws.on("close", () => {

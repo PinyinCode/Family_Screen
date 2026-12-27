@@ -11,6 +11,12 @@ interface MessageDao {
     @Query("SELECT * FROM messages ORDER BY createdAtMs DESC LIMIT 200")
     fun observeMessages(): Flow<List<MessageEntity>>
 
+    @Query("SELECT * FROM messages ORDER BY createdAtMs DESC LIMIT 50")
+    suspend fun getRecentMessages(): List<MessageEntity>
+
+    @Query("SELECT * FROM messages WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): MessageEntity?
+
     @Query("SELECT COUNT(*) FROM messages WHERE id = :id")
     suspend fun existsById(id: String): Int
 
