@@ -13,6 +13,7 @@
 - **Nhiều người cùng theo dõi chung 1 TV:** cả bố, mẹ (hoặc ông bà) đều kết nối song song được vào cùng 1 chiếc TV — không làm ngắt kết nối của máy đã ghép trước đó.
 - **Chọn nhanh người gửi trên điện thoại:** có sẵn các nút **Bố**, **Mẹ**, **Bố mẹ** và **Tự gõ tên** — tự động ghi nhớ riêng trên từng máy cho lần gửi tiếp theo.
 - **Tùy chọn "Tự động tắt tivi sau khi hết thông báo":** mặc định không tích và tự bỏ tích sau mỗi lần gửi để tránh bấm nhầm. Khi có tích, TV sẽ chờ hết giờ hiển thị rồi tự về màn hình chính để dừng YouTube/FPT Play và gửi lệnh tắt màn hình (chỉ khi thông báo tự hết giờ; bấm đóng sớm từ điện thoại thì TV không tắt).
+- **Khóa trẻ em, mã PIN 4 số & nút Tắt TV (Standby) từ xa:** khóa kín màn hình TV từ điện thoại (hoặc hẹn tự khóa sau khi hết thông báo), chặn nút Home/Back/chuyển app, **tắt đi bật lại vẫn giữ nguyên màn hình khóa**. Bố mẹ mở khóa bằng 1 chạm trên điện thoại hoặc nhập **mã PIN 4 số** riêng ngay trên TV (mất Wi-Fi vẫn mở được).
 - **Tự chọn thời gian hiển thị:** bố mẹ chọn trực tiếp trên điện thoại (`15 giây`, `30 giây`, `1 phút`, `3 phút`, `5 phút`), hết giờ tự tắt; không chặn nút Quay lại trên remote TV và có thể bấm **Đóng trên TV** từ xa bất cứ lúc nào.
 - **Tự chạy nền & tự ẩn gọn gàng khi mới bật TV:** kết hợp kết nối thời gian thực (WebSocket) + tự kiểm tra tin mỗi 8 giây + cơ chế tự bật lại (`ServiceWatchdogReceiver`). Khi TV đã ghép nối và tự khởi chạy lúc mới bật (ví dụ qua **Clean TV**), app tự bật dịch vụ nền rồi quay về màn hình Home ngay lập tức.
 - **An toàn quyền riêng tư:** dịch vụ **Trợ năng** dùng cho tính năng tắt TV được cấu hình tối giản nhất — **không đọc nội dung màn hình, không theo dõi phím bấm**.
@@ -135,7 +136,7 @@ Xem thêm danh sách kiểm tra chi tiết cho TV Xiaomi tại `docs/xiaomi-tv-c
    - **Cách 1 — Wi-Fi tại nhà *(Khuyên dùng, dễ nhất)*:** giữ nguyên tab **Wi-Fi tại nhà (Dễ nhất)** — màn hình TV tự hiện **mã QR + địa chỉ `http://192.168.x.x:8080` + mã 6 số** (không cần GitHub, Render hay Neon).
    - **Cách 2 — Từ xa 4G *(Render & Neon)*:** chuyển sang tab **Từ xa 4G (Render)** → dán **đường link Render riêng của gia đình bạn** (`https://<ten-dich-vu-cua-ban>.onrender.com`, ô mặc định để trống) → bấm **Lấy mã 6 số** để hiện mã 6 số kèm mã QR.
 2. **Trên điện thoại bố mẹ:** quét mã QR hiện trên TV (hoặc mở địa chỉ Wi-Fi / link Render bằng trình duyệt) → nhập tên người gửi + mã 6 số → bấm **Kết nối với tivi**. *(Có thể chọn "Thêm vào màn hình chính" để dùng như một app thật.)*
-3. **Gửi tin:** chọn người gửi (**Bố / Mẹ / Bố mẹ / Tự gõ tên**), gõ lời nhắn (hoặc chọn câu nhắc nhanh), có thể chụp/chọn ảnh, chọn thời gian hiển thị (**15 giây / 30 giây / 1 phút / 3 phút / 5 phút**), tích **Quan trọng** nếu muốn viền vàng nổi bật hoặc tích **Tự động tắt tivi sau khi hết thông báo** khi muốn hẹn tắt → bấm **Gửi lên tivi**.
+3. **Gửi tin:** chọn người gửi (**Bố / Mẹ / Bố mẹ / Tự gõ tên**), gõ lời nhắn (hoặc chọn câu nhắc nhanh), có thể chụp/chọn ảnh, chọn thời gian hiển thị (**15 giây / 30 giây / 1 phút / 3 phút / 5 phút**), tích **Quan trọng** nếu muốn viền vàng nổi bật, tích **Tự động tắt tivi** hoặc **Khóa màn hình TV sau khi hết thông báo** khi muốn hẹn giờ → bấm **Gửi lên tivi**.
 4. **Quản lý & kiểm tra nhanh:**
    - Ngay phía trên khung gửi tin trên điện thoại luôn hiển thị **Thời gian mở** (giờ:phút TV bắt đầu phiên xem) và **Thời gian đã xem** tính đến hiện tại.
    - Trong mục **Tin đã gửi gần đây** trên điện thoại, bạn có thể bấm **Đóng trên TV** từ xa, bấm **Xóa** từng tin hoặc **Xóa tất cả** (có hỏi xác nhận trước khi xóa).
@@ -148,6 +149,48 @@ Xem thêm danh sách kiểm tra chi tiết cho TV Xiaomi tại `docs/xiaomi-tv-c
 - **Theo dõi đồng bộ:** Cả hai máy đều thấy chung trạng thái **TV đang mở**, **Thời gian mở**, **Thời gian đã xem**, và cùng xem được danh sách **Tin đã gửi gần đây** (ghi rõ người gửi là *Bố* hay *Mẹ*).
 - **Tự nhớ tên riêng từng máy:** Điện thoại bố chọn sẵn **Bố**, điện thoại mẹ chọn sẵn **Mẹ** — mỗi máy tự lưu lựa chọn riêng trên trình duyệt của mình.
 - **Lưu ý nhỏ:** Nút **Xóa / Xóa tất cả** và **Đóng trên TV** sẽ áp dụng chung cho danh sách của chiếc TV đó trên cả hai máy.
+
+---
+
+## Phần 4: Khóa trẻ em, Tắt TV (Standby) từ xa & Cài đặt mã PIN 4 số
+
+Tính năng này hoạt động trên cả **Wi-Fi tại nhà** lẫn **Từ xa 4G**, giúp bố mẹ kiểm soát giờ xem tivi an toàn mà không lo trẻ tự mở lại.
+
+### 1. Cài đặt & đổi mã PIN 4 số của bố mẹ
+Ứng dụng **không đặt sẵn mã mặc định dễ đoán** (như `0000` hay `1234`) để tránh trẻ em bấm mò được. Sau khi cài bản mới, bố mẹ tự đặt mã riêng theo 1 trong 2 cách:
+- **Cách 1 — Đặt ngay trên điện thoại (nhanh nhất):**
+  1. Mở giao diện gửi tin trên điện thoại → tìm thẻ **Khóa trẻ em & Điều khiển TV**.
+  2. Bấm **Đặt mã PIN** (hoặc **Đổi mã PIN** nếu đã có).
+  3. Nhập **4 chữ số** riêng của bố mẹ → bấm **Lưu mã**.
+- **Cách 2 — Đặt trực tiếp trên TV:**
+  1. Mở **Family Screen** trên TV → vào tab **Cài đặt**.
+  2. Ở mục **Khóa trẻ em & Mã PIN 4 số**, bấm **Đặt mã PIN 4 số** (hoặc **Đổi mã PIN 4 số**).
+  3. Nhập mã mới 2 lần để xác nhận → bấm **Lưu mã PIN**.
+  4. *(Có thể bấm nút **Thử khóa** ngay bên cạnh để kiểm tra màn hình khóa trước khi dùng thật.)*
+
+> **Bảo mật & chống bấm mò:**
+> - Nếu nghi bị con nhìn thấy hoặc phát hiện mã, bố mẹ chỉ cần bấm **Đổi mã PIN** ngay trên điện thoại (mã cũ lập tức hết hiệu lực; quên mã trên TV cũng có thể đặt lại từ điện thoại đã ghép nối).
+> - Mã PIN luôn được lưu dưới dạng **đã mã hóa**, không hiện số thô trên màn hình hay trong cơ sở dữ liệu.
+> - Nếu nhập sai **5 lần liên tiếp** trên TV, bàn phím sẽ tự **tạm nghỉ 30 giây** rồi mới cho nhập tiếp.
+
+### 2. Các nút điều khiển trong thẻ “Khóa trẻ em & Điều khiển TV” trên điện thoại
+Ngay phía dưới khung thời gian đã xem trên điện thoại có nhãn trạng thái (**Đang mở** / **Đang khóa**) và 4 nút bấm nhanh:
+- **Khóa TV ngay:** dừng ứng dụng đang phát (YouTube, FPT Play…), phủ kín màn hình TV bằng **màn hình khóa đen** kèm ổ khóa và bàn phím mã PIN 4 số.
+- **Mở khóa TV:** mở lại TV ngay lập tức từ xa bằng 1 chạm (dù TV đang ở trong nhà hay ngoài đường qua 4G).
+- **Khóa + Tắt TV:** vừa **khóa trẻ em** vừa đưa TV vào chế độ ngủ (**Standby**) cho tiết kiệm điện. Nếu trẻ lén bấm nút nguồn trên remote bật TV lên, **màn hình khóa vẫn hiện ngay** và đòi mã PIN 4 số (hoặc mở từ điện thoại).
+- **Tắt TV (Standby):** chỉ tắt màn hình / dừng ứng dụng đang phát mà **không khóa** — lần sau bật lên xem lại bình thường.
+
+*(Ngoài ra, trong khung gửi tin nhắn còn có ô tích **“Khóa màn hình TV sau khi hết thông báo”** — mặc định không tích và tự bỏ tích sau mỗi lần gửi. Có thể tích đồng thời với **“Tự động tắt tivi”** để hết giờ thông báo TV tự khóa và tắt màn hình.)*
+
+### 3. Hai cách mở khóa an toàn (không lo mất Wi-Fi bị khóa luôn TV)
+- **Mở từ xa bằng điện thoại:** bấm **Mở khóa TV** (dùng qua Wi-Fi tại nhà hoặc 4G).
+- **Mở trực tiếp bằng điều khiển TV:** trên màn hình khóa, dùng phím mũi tên/OK (hoặc phím số trên remote) nhập đúng **mã PIN 4 số** của bố mẹ. Cách này **không cần mạng Wi-Fi** vẫn mở được bình thường.
+
+### 4. Lưu ý nhỏ khi sử dụng tính năng khóa & Standby
+- **Về nút Tắt màn hình (Standby):** cần bật quyền **Trợ năng** cho **Family Screen** (xem mục 3 ở **Phần 2**) để TV tắt đen màn hình hẳn. Nếu chưa bật Trợ năng, TV vẫn tự quay về màn hình chính để ngắt phim/âm thanh và vẫn giữ chặt màn hình khóa.
+- **Khi tắt nguồn hoặc rút điện bật lại:** trạng thái *đang khóa* được lưu cứng trong TV. Khi bật lại (hoặc qua trình tự chạy nền như **Clean TV**), app sẽ **tự bật lại màn hình khóa ngay**, không tự ẩn về màn hình chính như lúc bình thường.
+- **Phạm vi khóa trẻ em:** khóa phần mềm này chặn kín mọi thao tác hằng ngày của trẻ nhỏ (bấm **Home**, **Back**, chuyển ứng dụng, tắt/bật nguồn). Chỉ trường hợp người lớn am hiểu kỹ thuật dùng máy tính/khôi phục cài đặt gốc để gỡ ứng dụng thì không app thông thường nào trên Android TV chặn được nếu không reset gốc máy.
+- **Cập nhật khi dùng chế độ Từ xa 4G:** **không cần chỉnh sửa gì ở Neon hay Render** — chỉ cần đẩy mã nguồn mới lên GitHub là Render tự cập nhật, toàn bộ trạng thái khóa và mã PIN đã mã hóa tự động lưu chung trong dữ liệu hiện có của Neon.
 
 ---
 
