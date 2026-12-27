@@ -16,7 +16,7 @@
 - **Khóa trẻ em, mã PIN 4 số & nút Tắt TV (Standby) từ xa:** khóa kín màn hình TV từ điện thoại (hoặc hẹn tự khóa sau khi hết thông báo), chặn nút Home/Back/chuyển app, **tắt đi bật lại vẫn giữ nguyên màn hình khóa**. Bố mẹ mở khóa bằng 1 chạm trên điện thoại hoặc nhập **mã PIN 4 số** riêng ngay trên TV (mất Wi-Fi vẫn mở được).
 - **Tự chọn thời gian hiển thị:** bố mẹ chọn trực tiếp trên điện thoại (`15 giây`, `30 giây`, `1 phút`, `3 phút`, `5 phút`), hết giờ tự tắt; không chặn nút Quay lại trên remote TV và có thể bấm **Đóng trên TV** từ xa bất cứ lúc nào.
 - **Tự chạy nền & tự ẩn gọn gàng khi mới bật TV:** kết hợp kết nối thời gian thực (WebSocket) + tự kiểm tra tin mỗi 8 giây + cơ chế tự bật lại (`ServiceWatchdogReceiver`). Khi TV đã ghép nối và tự khởi chạy lúc mới bật (ví dụ qua **Clean TV**), app tự bật dịch vụ nền rồi quay về màn hình Home ngay lập tức.
-- **An toàn quyền riêng tư:** dịch vụ **Trợ năng** dùng cho tính năng tắt TV được cấu hình tối giản nhất — **không đọc nội dung màn hình, không theo dõi phím bấm**.
+- **An toàn quyền riêng tư:** dịch vụ **Trợ năng** được cấu hình tối giản — **không đọc nội dung màn hình**, chỉ hỗ trợ tắt màn hình (Standby) và chặn phím điều khiển khi bố mẹ đang bật **Khóa trẻ em**.
 - **Miễn phí 0 đồng & lưu kết nối vĩnh viễn:** tắt TV qua đêm, mất điện hay cập nhật code đều **không bị mất ghép nối**.
 
 ---
@@ -29,6 +29,7 @@ Chỉ cần **cài duy nhất 1 file APK lên TV**:
 2. TV tự bật máy chủ mini nội bộ và hiện **mã QR + địa chỉ `http://192.168.x.x:8080` + mã 6 số**.
 3. Dùng điện thoại (cùng Wi-Fi nhà) **quét mã QR**, nhập 6 số là **gửi tin, gửi ảnh, xem thời gian mở, hẹn tắt TV** dùng ngay lập tức!
 - **Ưu điểm:** 0 đồng, không giới hạn dung lượng, không phải đăng ký tài khoản nào, không bao giờ chờ máy chủ ngủ.
+- **Đồng bộ trải nghiệm với chế độ Render:** tự kích hoạt cơ chế canh dịch vụ (`ServiceWatchdogReceiver`) ngay sau khi ghép nối để TV không tắt ngầm máy chủ, hỗ trợ gửi tin & tải ảnh ổn định qua `http://` (hỗ trợ dữ liệu HTTP `chunked`, `Expect: 100-continue` và nén ảnh dự phòng trên trình duyệt điện thoại), tự đánh thức màn hình khi có tin mới, tự báo **TV chưa mở** trên điện thoại khi mất kết nối, và hiển thị đúng trạng thái **Wi-Fi tại nhà** (IP, mã 6 số, số máy đang nối) trong mục **Cài đặt** trên TV.
 - **Lưu ý:** điện thoại cần bắt chung Wi-Fi với TV.
 
 ### 2. Chế độ **Từ xa 4G (Tùy chọn nâng cao — Render & Neon)**
@@ -84,47 +85,94 @@ Mở link `https://<ten-dich-vu-cua-ban>.onrender.com/api/health` trên điện 
 2. **Cách 2 — Tải APK từ GitHub Actions** *(nếu repository có sẵn tab **Actions**)*:
    - Mở tab **Actions** → chọn bản build mới nhất có dấu tick xanh → tải **`family-screen-tv-apk`**, giải nén lấy file **`app-debug.apk`** và cài lên TV.
 
-### 2. Mở quyền hiển thị đè & chạy nền
+### 2. Hướng dẫn dòng lệnh ADB dành riêng cho TV Xiaomi *(đặc biệt bản nội địa Trung Quốc)*
 - **Với đa số Android TV / Google TV / Android Box quốc tế** (Sony, TCL, Philips, FPT Box, Chromecast...):
-  - **Không cần gõ câu lệnh nào.** Chỉ cần mở **Family Screen** → bấm **Bật cho phép ngay** → gạt bật quyền *Hiển thị trên ứng dụng khác*.
-- **Với TV Xiaomi bản nội địa Trung Quốc** (bị hãng ẩn nút bật quyền trong Cài đặt):
-  1. Bật **Gỡ lỗi USB / Gỡ lỗi mạng (ADB)** trong *Cài đặt TV → Tùy chọn nhà phát triển*.
-  2. Cài ứng dụng **Bugjaeger** trên điện thoại Android (cùng Wi-Fi với TV), kết nối tới địa chỉ IP của TV.
-  3. Mở tab gõ lệnh trên Bugjaeger, dán và gửi **từng dòng một** *(không dán kèm chữ `baymax:/ $`)*:
-     ```text
-     cmd appops set com.aistudio.familyscreen.tvkxmz SYSTEM_ALERT_WINDOW allow
-     ```
-     ```text
-     dumpsys deviceidle whitelist +com.aistudio.familyscreen.tvkxmz
-     ```
-     ```text
-     cmd appops set com.aistudio.familyscreen.tvkxmz RUN_IN_BACKGROUND allow
-     ```
-     ```text
-     cmd appops set com.aistudio.familyscreen.tvkxmz RUN_ANY_IN_BACKGROUND allow
-     ```
-     ```text
-     cmd appops set com.aistudio.familyscreen.tvkxmz WAKE_LOCK allow
-     ```
-  *(Nếu gõ từ máy tính qua ADB thay vì Bugjaeger, thêm `adb shell ` vào trước mỗi dòng.)*
+  - **Không cần gõ câu lệnh nào.** Chỉ cần mở **Family Screen** → bấm **Bật cho phép ngay** → gạt bật quyền *Hiển thị trên ứng dụng khác* và bật *Trợ năng* trong Cài đặt.
+- **Với TV Xiaomi bản nội địa Trung Quốc** (ví dụ `MiTV-MTEQ0`):
+  - ROM Xiaomi thường ẩn nút bật quyền trong Cài đặt và **tự đưa quyền Trợ năng về `OFF` sau khi tắt/mở TV hoặc dọn RAM**.
+  - Bản **Family Screen** mới đã tích hợp sẵn **cơ chế tự khôi phục Trợ năng**: chỉ cần cấp quyền `WRITE_SECURE_SETTINGS` **1 lần duy nhất qua ADB**, mỗi khi Xiaomi reset Trợ năng về `OFF`, ứng dụng sẽ **tự động bật lại**.
 
-### 3. Bật quyền tắt TV tự động (tùy chọn — chỉ cần nếu dùng ô "Tự động tắt tivi")
-- Mở **Family Screen** trên TV → **Cài đặt** → bấm **Mở cài đặt Trợ năng** → bật **Family Screen**.
-- Nếu TV Xiaomi ẩn mục Trợ năng, có thể bật bằng Bugjaeger *(lưu ý: nếu TV đang bật sẵn dịch vụ Trợ năng khác như Clean TV, nên nối thêm bằng dấu `:` thay vì ghi đè)*:
-  ```text
-  settings put secure enabled_accessibility_services com.aistudio.familyscreen.tvkxmz/com.example.service.TvPowerAccessibilityService
+#### Bước chuẩn bị trên TV Xiaomi
+1. Cài **bản APK Family Screen mới nhất** lên TV.
+2. Vào **Cài đặt TV → Giới thiệu (About)** → bấm **OK liên tiếp 7 lần** vào mục *Số bản dựng / Build* để mở *Tùy chọn nhà phát triển*.
+3. Vào **Tùy chọn nhà phát triển** → bật **Gỡ lỗi ADB (ADB Debugging)** / **Gỡ lỗi USB & Gỡ lỗi mạng**.
+4. Ghi lại **địa chỉ IP Wi-Fi của TV** (có thể xem ngay trên màn hình chính ứng dụng **Family Screen** ở chế độ *Wi-Fi tại nhà*, ví dụ `192.168.1.25`).
+
+#### Cách A — Chạy từ máy tính bằng ADB *(khuyên dùng, chỉ cần làm 1 lần)*
+Mở **Command Prompt / PowerShell** (Windows) hoặc **Terminal** (macOS/Linux), thay `<IP_TIVI>` bằng IP thật của TV rồi chạy lần lượt:
+
+```bash
+adb connect <IP_TIVI>:5555
+adb shell pm grant com.aistudio.familyscreen.tvkxmz android.permission.WRITE_SECURE_SETTINGS
+adb shell appops set com.aistudio.familyscreen.tvkxmz SYSTEM_ALERT_WINDOW allow
+adb shell dumpsys deviceidle whitelist +com.aistudio.familyscreen.tvkxmz
+adb shell appops set com.aistudio.familyscreen.tvkxmz RUN_IN_BACKGROUND allow
+adb shell appops set com.aistudio.familyscreen.tvkxmz RUN_ANY_IN_BACKGROUND allow
+adb shell settings put secure enabled_accessibility_services com.aistudio.familyscreen.tvkxmz/com.example.service.TvPowerAccessibilityService
+adb shell settings put secure accessibility_enabled 1
+```
+
+> **Lưu ý quan trọng khi chạy lệnh:**
+> - Khi chạy dòng `adb connect <IP_TIVI>:5555` lần đầu, nhìn lên màn hình TV và bấm **Cho phép (Allow)** *(có thể tích "Luôn cho phép từ máy tính này")*.
+> - **Nếu TV đang bật sẵn dịch vụ Trợ năng khác** (ví dụ *Clean TV*): hãy chạy trước `adb shell settings get secure enabled_accessibility_services` để lấy danh sách hiện có, rồi **nối thêm** bằng dấu `:` thay vì ghi đè:
+>   ```bash
+>   adb shell settings put secure enabled_accessibility_services "<DICH_VU_CU>:com.aistudio.familyscreen.tvkxmz/com.example.service.TvPowerAccessibilityService"
+>   ```
+> - Sau khi cấp quyền thành công, mở **Family Screen → Cài đặt** trên TV sẽ thấy dòng xác nhận: ***Tự khôi phục Trợ năng khi TV Xiaomi reset: Đã cấp quyền (ADB).***
+
+#### Cách B — Chạy từ điện thoại Android bằng Bugjaeger *(nếu không có máy tính)*
+1. Cài **Bugjaeger** trên điện thoại Android (cùng Wi-Fi với TV) và kết nối tới `<IP_TIVI>:5555`.
+2. Mở tab gõ lệnh trên Bugjaeger, dán và gửi **từng dòng một** *(không có tiền tố `adb shell ` và không dán kèm chữ `baymax:/ $`)*:
+   ```text
+   pm grant com.aistudio.familyscreen.tvkxmz android.permission.WRITE_SECURE_SETTINGS
+   ```
+   ```text
+   cmd appops set com.aistudio.familyscreen.tvkxmz SYSTEM_ALERT_WINDOW allow
+   ```
+   ```text
+   dumpsys deviceidle whitelist +com.aistudio.familyscreen.tvkxmz
+   ```
+   ```text
+   cmd appops set com.aistudio.familyscreen.tvkxmz RUN_IN_BACKGROUND allow
+   ```
+   ```text
+   cmd appops set com.aistudio.familyscreen.tvkxmz RUN_ANY_IN_BACKGROUND allow
+   ```
+   ```text
+   cmd appops set com.aistudio.familyscreen.tvkxmz WAKE_LOCK allow
+   ```
+   ```text
+   settings put secure enabled_accessibility_services com.aistudio.familyscreen.tvkxmz/com.example.service.TvPowerAccessibilityService
+   ```
+   ```text
+   settings put secure accessibility_enabled 1
+   ```
+
+#### Lệnh kiểm tra nhanh khi cần gỡ lỗi trên TV Xiaomi
+- **Kiểm tra trạng thái các quyền AppOps:**
+  ```bash
+  adb shell cmd appops get com.aistudio.familyscreen.tvkxmz
   ```
-  *(Bạn có thể kiểm tra các dịch vụ đang bật trước bằng lệnh `settings get secure enabled_accessibility_services`.)*
+- **Kiểm tra danh sách dịch vụ Trợ năng đang bật:**
+  ```bash
+  adb shell settings get secure enabled_accessibility_services
+  ```
+- **Kiểm tra dịch vụ chạy nền có đang sống không** *(khi đang mở YouTube)*:
+  ```bash
+  adb shell dumpsys activity services com.aistudio.familyscreen.tvkxmz
+  ```
+- **Kiểm tra đã cấp quyền `WRITE_SECURE_SETTINGS` chưa:**
+  ```bash
+  adb shell dumpsys package com.aistudio.familyscreen.tvkxmz | grep WRITE_SECURE_SETTINGS
+  ```
 
-  **Lệnh kiểm tra khi cần gỡ lỗi trên TV Xiaomi:**
-  - Xem quyền đã bật đủ chưa:
-    ```text
-    cmd appops get com.aistudio.familyscreen.tvkxmz
-    ```
-  - Xem dịch vụ chạy nền có đang sống không (khi đang mở YouTube):
-    ```text
-    dumpsys activity services com.aistudio.familyscreen.tvkxmz
-    ```
+*(Nếu dùng Bugjaeger thì bỏ chữ `adb shell ` ở đầu mỗi dòng kiểm tra.)*
+
+### 3. Ghi chú khi bật quyền tắt màn hình (Standby) & khóa phím điều khiển
+- Mở **Family Screen** trên TV → **Cài đặt** → bấm **Mở cài đặt Trợ năng** → bật **Family Screen** (hoặc dùng dòng lệnh ADB ở mục 2 trên TV Xiaomi).
+- Sau khi bật Trợ năng:
+  - Chức năng **Tắt màn hình (Standby)** có thể tắt đen màn hình TV (tự dùng lớp phủ đen dự phòng trên dòng TV Xiaomi không hỗ trợ lệnh khóa hệ thống).
+  - Khi bật **Khóa trẻ em**, toàn bộ phím điều khiển từ xa (**Home, Back, Menu, Settings, Voice, phím ứng dụng, âm lượng…**) đều bị chặn cho tới khi mở khóa bằng điện thoại hoặc nhập đúng **mã PIN 4 số** (phím nguồn vẫn hoạt động bình thường).
 
 Xem thêm danh sách kiểm tra chi tiết cho TV Xiaomi tại `docs/xiaomi-tv-checklist.md`.
 
