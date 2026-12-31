@@ -3,7 +3,7 @@ const crypto = require("crypto");
 function registerTelegram(app, deps) {
   const token = String(process.env.TELEGRAM_BOT_TOKEN || "").trim();
   const secret = String(process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
-  const base = String(process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
+  const base = String(process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/+$/, "");
   const targetDeviceId = String(process.env.TELEGRAM_FAMILY_SCREEN_DEVICE_ID || "").trim();
   const allowed = new Set(String(process.env.TELEGRAM_ALLOWED_USER_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
   if (!token || !secret || !base || !allowed.size) {
@@ -162,7 +162,7 @@ function registerTelegram(app, deps) {
     const cb = update.callback_query;
     const userId = String((msg && msg.from && msg.from.id) || (cb && cb.from && cb.from.id) || "");
     const chat = (msg && msg.chat) || (cb && cb.message && cb.message.chat);
-    if (!allowed.has(userId) || !chat || (msg && chat.type !== "private")) {
+    if (!allowed.has(userId) || !chat || (chat.type !== "private")) {
       processed.add(id);
       return res.sendStatus(200);
     }
