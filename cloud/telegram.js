@@ -4,15 +4,15 @@ function registerTelegram(app, deps) {
   const token = String(process.env.TELEGRAM_BOT_TOKEN || "").trim();
   const secret = String(process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
   const base = String(process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
-  const senderToken = String(process.env.TELEGRAM_FAMILY_SCREEN_SENDER_TOKEN || "").trim();
+  const targetDeviceId = String(process.env.TELEGRAM_FAMILY_SCREEN_DEVICE_ID || "").trim();
   const allowed = new Set(String(process.env.TELEGRAM_ALLOWED_USER_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
-  if (!token || !secret || !base || !senderToken || !allowed.size) {
-    console.log("[Telegram] Chưa bật: cần TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, TELEGRAM_ALLOWED_USER_IDS, TELEGRAM_FAMILY_SCREEN_SENDER_TOKEN và PUBLIC_BASE_URL.");
+  if (!token || !secret || !base || !allowed.size) {
+    console.log("[Telegram] Chưa bật: cần TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, TELEGRAM_ALLOWED_USER_IDS và PUBLIC_BASE_URL.");
     return;
   }
-  const sender = deps.findSender(senderToken);
-  if (!sender) {
-    console.error("[Telegram] Sender token không hợp lệ/đã thu hồi; Bot không được bật.");
+  const sender = deps.getState().senders.find(s => !s.revoked && (!targetDeviceId || s.deviceId === targetDeviceId));
+  if (!sender || !deps.getState().devices.some(d => d.deviceId === sender.deviceId && !d.revoked)) {
+    console.error("[Telegram] Không tìm thấy sender/TV đang ghép nối. Bot chưa được bật.");
     return;
   }
   const api = "https://api.telegram.org/bot" + token;
@@ -156,7 +156,8 @@ function registerTelegram(app, deps) {
     const update = req.body || {};
     const id = Number(update.update_id);
     if (!Number.isSafeInteger(id)) return res.sendStatus(400);
-    if (processed.has(id)) return res.sendStatus(200);
+    const savedIds = Array.isArray(deps.getState().telegramProcessedUpdateIds) ? deps.getState().telegramProcessedUpdateIds : [];
+    if (processed.has(id) || savedIds.includes(id)) return res.sendStatus(200);
     const msg = update.message;
     const cb = update.callback_query;
     const userId = String((msg && msg.from && msg.from.id) || (cb && cb.from && cb.from.id) || "");
@@ -169,6 +170,9 @@ function registerTelegram(app, deps) {
       if (cb) await callbackHandler(cb);
       else if (msg && msg.text) await textHandler(chat.id, msg.text, id);
       processed.add(id);
+      const state = deps.getState();
+      state.telegramProcessedUpdateIds = savedIds.concat(id).slice(-2000);
+      await deps.saveStateNow();
       if (processed.size > 2000) processed.delete(processed.values().next().value);
       return res.sendStatus(200);
     } catch (error) {
