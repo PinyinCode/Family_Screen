@@ -18,6 +18,7 @@
 - **Tự chạy nền & tự ẩn gọn gàng khi mới bật TV:** kết hợp kết nối thời gian thực (WebSocket) + tự kiểm tra tin mỗi 8 giây + cơ chế tự bật lại (`ServiceWatchdogReceiver`). Khi TV đã ghép nối và tự khởi chạy lúc mới bật (ví dụ qua **Clean TV**), app tự bật dịch vụ nền rồi quay về màn hình Home ngay lập tức.
 - **An toàn quyền riêng tư:** dịch vụ **Trợ năng** được cấu hình tối giản — **không đọc nội dung màn hình**, chỉ hỗ trợ tắt màn hình (Standby) và chặn phím điều khiển khi bố mẹ đang bật **Khóa trẻ em**.
 - **Miễn phí 0 đồng & lưu kết nối vĩnh viễn:** tắt TV qua đêm, mất điện hay cập nhật code đều **không bị mất ghép nối**.
+- **Điều khiển qua Telegram (tùy chọn):** dùng menu nút bấm hoặc gửi lệnh/tin nhắn riêng để xem trạng thái TV, gửi lời nhắn, khóa/mở khóa và Standby. Cấu hình tại [docs/telegram-bot.md](docs/telegram-bot.md); tính năng web và APK hiện có được giữ nguyên.
 
 ---
 
