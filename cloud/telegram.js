@@ -216,8 +216,8 @@ function registerTelegram(app, deps) {
     secret_token: secret,
     allowed_updates: ["message", "callback_query"],
     drop_pending_updates: false
-  }).then(() => console.log("[Telegram] Webhook registered."))
-    .catch(error => console.error("[Telegram] Webhook setup failed:", error.message));
+  }).then(() => console.log("[Telegram] Webhook registered:", base + "/api/telegram/webhook"))
+    .catch(error => console.error("[Telegram] Webhook setup failed for " + new URL(base).hostname + ":", error.message));
   console.log("[Telegram] Bot enabled for " + allowed.size + " authorized account(s).");
 }
 
