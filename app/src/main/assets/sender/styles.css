@@ -640,7 +640,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
   height: var(--tabbar-h);
   padding: 4px max(8px, calc((100% - 560px) / 2)) env(safe-area-inset-bottom);
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   background: var(--surface-soft);
   border-top: 1px solid var(--border);
 }
@@ -660,13 +660,4 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 }
 .tab svg { width: 24px; height: 24px; }
 .tab.active { color: var(--primary); }
-#main-view:has(.lock-card.is-locked) .tab[data-tab="control"]::after {
-  content: "";
-  position: absolute;
-  top: 8px;
-  left: calc(50% + 12px);
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--danger);
-}
+
