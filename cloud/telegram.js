@@ -6,7 +6,7 @@ function registerTelegram(app, deps) {
   const base = String(process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/+$/, "");
   const targetDeviceId = String(process.env.TELEGRAM_FAMILY_SCREEN_DEVICE_ID || "").trim();
   const allowed = new Set(String(process.env.TELEGRAM_ALLOWED_USER_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
-  if (!token || !secret || !base || !allowed.size) {
+  if (!token || !secret || !base) {
     console.log("[Telegram] Chưa bật: cần TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, TELEGRAM_ALLOWED_USER_IDS và PUBLIC_BASE_URL.");
     return;
   }
