@@ -81,7 +81,7 @@ function registerTelegram(app, deps) {
     if (!device()) throw new Error("Không tìm thấy TV đã ghép nối.");
     state.lastSeq += 1;
     const msg = {
-      id: "msg-" + crypto.randomUUID().slice(0, 10), seq: state.lastSeq, deviceId: sender.deviceId,
+      id: "msg-" + crypto.randomUUID().slice(0, 10), seq: state.lastSeq, deviceId: activeSender.deviceId,
       senderId: activeSender.senderId, senderName: activeSender.senderName + " (Telegram)", clientMsgId,
       text: body, mediaId: null, priority: "NORMAL", durationSeconds: 30,
       turnOffTvAfter: false, lockTvAfter: false, status: "QUEUED",
