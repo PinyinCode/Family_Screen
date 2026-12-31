@@ -56,6 +56,7 @@
   let compressedBlob = null;
   let previewObjectUrl = null;
   let pollTimer = null;
+  let toastTimer = null;
   let sessionTickTimer = null;
   let lastTvOnline = false;
   let lastTvSessionStartedAtMs = null;
@@ -137,6 +138,8 @@
     el.composeStatus.textContent = text;
     el.composeStatus.classList.remove("hidden");
     el.composeStatus.className = isError ? "error-text" : "status-text";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.composeStatus.classList.add("hidden"), 4500);
   }
 
   function renderView() {
@@ -368,6 +371,7 @@
         body: JSON.stringify({ pairCode, senderName })
       });
       saveSession(data);
+      showTab("compose");
       renderView();
     } catch (err) {
       showError(el.pairError, err.message);
@@ -642,7 +646,22 @@
     }
   }
 
+  function showTab(name) {
+    document.querySelectorAll("[data-tab]").forEach((btn) => {
+      const active = btn.getAttribute("data-tab") === name;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-current", active ? "page" : "false");
+    });
+    document.querySelectorAll("[data-panel]").forEach((panel) => {
+      panel.classList.toggle("active", panel.getAttribute("data-panel") === name);
+    });
+    window.scrollTo(0, 0);
+  }
+
   // Event listeners
+  document.querySelectorAll("[data-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => showTab(btn.getAttribute("data-tab")));
+  });
   el.pairSubmitBtn.addEventListener("click", handlePair);
   el.unpairBtn.addEventListener("click", () => {
     if (confirm("Ngắt kết nối điện thoại khỏi tivi này?")) {
