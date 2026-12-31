@@ -162,7 +162,14 @@ function registerTelegram(app, deps) {
     const cb = update.callback_query;
     const userId = String((msg && msg.from && msg.from.id) || (cb && cb.from && cb.from.id) || "");
     const chat = (msg && msg.chat) || (cb && cb.message && cb.message.chat);
-    if (!allowed.has(userId) || !chat || (chat.type !== "private")) {
+    if (!chat || chat.type !== "private") {
+      processed.add(id);
+      return res.sendStatus(200);
+    }
+    if (!allowed.has(userId)) {
+      if (msg) {
+        await send(chat.id, "Bot chưa được cấp quyền cho tài khoản này. Telegram user ID của bạn: " + userId + "\nHãy thêm ID này vào TELEGRAM_ALLOWED_USER_IDS trên Render.");
+      }
       processed.add(id);
       return res.sendStatus(200);
     }
