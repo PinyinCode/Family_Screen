@@ -22,7 +22,7 @@ Add these variables to the existing Render Web Service. Do not paste bot tokens 
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | Yes | Token issued for your Telegram bot. |
 | `TELEGRAM_WEBHOOK_SECRET` | Yes | Random secret containing only letters, digits, underscore, and hyphen; use at least 32 characters. |
-| `TELEGRAM_ALLOWED_USER_IDS` | Yes | Comma-separated numeric Telegram user IDs allowed to control the TV. |
+| `TELEGRAM_ALLOWED_USER_IDS` | Yes for control | Comma-separated numeric Telegram user IDs allowed to control the TV. Can be empty during first-run ID discovery; no one is authorized until IDs are added. |
 | `TELEGRAM_FAMILY_SCREEN_DEVICE_ID` | No | Device ID to target when more than one paired TV/sender exists. If omitted, the first active paired sender is used. |
 
 Render provides `RENDER_EXTERNAL_URL`; the bot uses it to register its HTTPS webhook automatically on startup. If you use a custom public domain, set `PUBLIC_BASE_URL` to that HTTPS origin.
@@ -30,7 +30,7 @@ Render provides `RENDER_EXTERNAL_URL`; the bot uses it to register its HTTPS web
 ## Setup
 
 1. Create a Telegram bot and copy its token into the Render environment variable `TELEGRAM_BOT_TOKEN`.
-2. Find the numeric Telegram user ID for each parent who should be allowed to control Family Screen. Put those IDs in `TELEGRAM_ALLOWED_USER_IDS`, separated by commas.
+2. Initially leave `TELEGRAM_ALLOWED_USER_IDS` empty. Open a private chat with the bot and send `/start`; the bot replies with your numeric Telegram user ID but does not allow commands yet. Add the ID(s) of the parent account(s) to `TELEGRAM_ALLOWED_USER_IDS`, separated by commas, then redeploy.
 3. Generate a long random value for `TELEGRAM_WEBHOOK_SECRET`. Use only A–Z, a–z, 0–9, underscore, and hyphen.
 4. If the account has more than one active TV, set `TELEGRAM_FAMILY_SCREEN_DEVICE_ID` to the intended TV's device ID. For a single TV, leave it blank.
 5. Save the Render environment changes and redeploy. On startup, the server restores its database first, finds the existing paired sender, then registers the Telegram webhook.
