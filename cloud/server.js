@@ -230,19 +230,6 @@ function hashPinWithSalt(pin, salt) {
   return crypto.createHash("sha256").update(`${salt}:${pin}`).digest("hex");
 }
 
-// Telegram is an optional control channel; existing web/TV flows remain independent.
-registerTelegram(app, {
-  findSender,
-  getState,
-  ensureDeviceLock,
-  isDeviceOnline,
-  sendToTv,
-  toWireMessage,
-  saveState,
-  saveStateNow,
-  addAudit,
-  maxMessagesHistory: MAX_MESSAGES_HISTORY
-});
 
 // ---- Health ----
 app.get("/api/health", (_req, res) => {
@@ -1009,6 +996,19 @@ async function startServer() {
     console.error("[DB] Khởi tạo PostgreSQL thất bại, dừng server để kiểm tra DATABASE_URL:", err.message);
     process.exit(1);
   }
+  // Register after storage restoration so Telegram can resolve the paired TV/sender.
+  registerTelegram(app, {
+    findSender,
+    getState,
+    ensureDeviceLock,
+    isDeviceOnline,
+    sendToTv,
+    toWireMessage,
+    saveState,
+    saveStateNow,
+    addAudit,
+    maxMessagesHistory: MAX_MESSAGES_HISTORY
+  });
   server.listen(PORT, "0.0.0.0", () => {
     console.log("");
     console.log("==================================================");
