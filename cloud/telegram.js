@@ -3,7 +3,19 @@ const crypto = require("crypto");
 function registerTelegram(app, deps) {
   const token = String(process.env.TELEGRAM_BOT_TOKEN || "").trim();
   const secret = String(process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
-  const base = String(process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/+$/, "");
+  const configuredBase = String(process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL || "").trim();
+  let base = "";
+  try {
+    if (configuredBase) {
+      const normalizedBase = /^https?:\/\//i.test(configuredBase) ? configuredBase : "https://" + configuredBase;
+      const parsedBase = new URL(normalizedBase);
+      if (parsedBase.protocol !== "https:") throw new Error("Webhook URL phải dùng HTTPS.");
+      base = parsedBase.origin;
+    }
+  } catch (error) {
+    console.error("[Telegram] URL webhook không hợp lệ:", error.message);
+    return;
+  }
   const targetDeviceId = String(process.env.TELEGRAM_FAMILY_SCREEN_DEVICE_ID || "").trim();
   const allowed = new Set(String(process.env.TELEGRAM_ALLOWED_USER_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
   if (!token || !secret || !base) {
