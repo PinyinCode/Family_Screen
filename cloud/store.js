@@ -18,7 +18,8 @@ function defaultState() {
     pairSessions: [], // { pairCode, pairToken, deviceId, deviceName, deviceModel, expiresAtMs, claimedBy }
     messages: [],     // { id, seq, deviceId, senderId, senderName, clientMsgId, text, mediaId, priority, durationSeconds, status, createdAtMs, displayedAtMs }
     media: [],        // { mediaId, filename, mimeType, sizeBytes, deviceId, createdAtMs }
-    audit: []         // { id, ts, type, detail }
+    audit: [],        // { id, ts, type, detail }
+    telegramProcessedUpdateIds: []
   };
 }
 
