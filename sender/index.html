@@ -175,61 +175,6 @@
       </section>
       </div>
 
-      <div class="tab-panel" data-panel="control">
-      <section id="tv-lock-card" class="card lock-card">
-        <div class="card-head">
-          <h2>Khóa trẻ em &amp; Điều khiển TV</h2>
-          <span id="tv-lock-pill" class="pill pill-muted">Chưa rõ</span>
-        </div>
-
-        <div class="lock-btn-grid">
-          <button id="lock-tv-btn" class="btn btn-danger-soft" type="button">
-            Khóa TV ngay
-          </button>
-          <button id="unlock-tv-btn" class="btn btn-ok-soft" type="button">
-            Mở khóa TV
-          </button>
-        </div>
-
-        <div class="lock-btn-grid">
-          <button id="lock-standby-btn" class="btn btn-lock-sleep" type="button">
-            Khóa + Tắt TV
-          </button>
-          <button id="standby-tv-btn" class="btn btn-secondary" type="button">
-            Tắt TV (Standby)
-          </button>
-        </div>
-
-        <p id="tv-standby-hint" class="helper small-hint hidden">
-          TV chưa bật quyền Trợ năng — nút tắt TV sẽ đưa về màn hình chính để dừng phát.
-        </p>
-
-        <div class="pin-bar">
-          <div class="pin-bar-head">
-            <span id="tv-pin-status" class="helper">Mã PIN 4 số: Chưa đặt</span>
-            <button id="toggle-pin-form-btn" class="btn-link" type="button">Đặt mã PIN</button>
-          </div>
-          <div id="pin-form-wrap" class="pin-form hidden">
-            <input
-              id="tv-pin-input"
-              type="password"
-              inputmode="numeric"
-              pattern="[0-9]*"
-              maxlength="4"
-              autocomplete="new-password"
-              placeholder="••••"
-              class="pin-input-sm"
-            />
-            <button id="save-pin-btn" class="btn btn-primary" type="button">Lưu mã</button>
-          </div>
-        </div>
-
-        <p id="lock-status-text" class="status-text hidden"></p>
-      </section>
-
-      <button id="unpair-btn" class="btn btn-ghost btn-block" type="button">Đổi tivi</button>
-      </div>
-
       <div class="tab-panel" data-panel="history">
       <section class="card">
         <div class="card-head">
@@ -243,13 +188,13 @@
           <p class="helper">Chưa có tin nhắn nào.</p>
         </div>
       </section>
+      <button id="unpair-btn" class="btn btn-ghost btn-block" type="button">Đổi tivi</button>
       </div>
 
       <p id="compose-status" class="status-text hidden" role="status"></p>
 
       <nav class="tabbar" aria-label="Chức năng">
         <button class="tab active" type="button" data-tab="compose"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.8A8.4 8.4 0 1 1 21 11.5z"/></svg><span>Nhắn tin</span></button>
-        <button class="tab" type="button" data-tab="control"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Điều khiển</span></button>
         <button class="tab" type="button" data-tab="history"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Lịch sử</span></button>
       </nav>
     </main>
