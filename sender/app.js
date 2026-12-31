@@ -647,20 +647,31 @@
   }
 
   function showTab(name) {
-    document.querySelectorAll("[data-tab]").forEach((btn) => {
+    const targetPanel = document.querySelector(`[data-panel="${name}"]`);
+    if (!targetPanel) return;
+    document.querySelectorAll(".tabbar [data-tab]").forEach((btn) => {
       const active = btn.getAttribute("data-tab") === name;
       btn.classList.toggle("active", active);
-      btn.setAttribute("aria-current", active ? "page" : "false");
+      if (active) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
     });
-    document.querySelectorAll("[data-panel]").forEach((panel) => {
-      panel.classList.toggle("active", panel.getAttribute("data-panel") === name);
+    document.querySelectorAll(".tab-panel[data-panel]").forEach((panel) => {
+      const active = panel === targetPanel;
+      panel.classList.toggle("active", active);
+      panel.setAttribute("aria-hidden", active ? "false" : "true");
     });
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: "auto" });
   }
 
-  // Event listeners
-  document.querySelectorAll("[data-tab]").forEach((btn) => {
-    btn.addEventListener("click", () => showTab(btn.getAttribute("data-tab")));
+  // Tab navigation: delegate clicks from the fixed bottom bar so taps
+  // on the icon, label, or button surface all switch the requested panel.
+  const tabbar = document.querySelector(".tabbar");
+  tabbar?.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target.closest("[data-tab]") : null;
+    if (!target || !tabbar.contains(target)) return;
+    event.preventDefault();
+    const name = target.getAttribute("data-tab");
+    if (name) showTab(name);
   });
   el.pairSubmitBtn.addEventListener("click", handlePair);
   el.unpairBtn.addEventListener("click", () => {
