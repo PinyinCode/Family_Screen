@@ -7,13 +7,18 @@ function registerTelegram(app, deps) {
   const targetDeviceId = String(process.env.TELEGRAM_FAMILY_SCREEN_DEVICE_ID || "").trim();
   const allowed = new Set(String(process.env.TELEGRAM_ALLOWED_USER_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
   if (!token || !secret || !base) {
-    console.log("[Telegram] Chưa bật: cần TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, TELEGRAM_ALLOWED_USER_IDS và PUBLIC_BASE_URL.");
+    console.log("[Telegram] Chưa bật: cần TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET và URL HTTPS công khai (RENDER_EXTERNAL_URL hoặc PUBLIC_BASE_URL).");
     return;
   }
-  const sender = deps.getState().senders.find(s => !s.revoked && (!targetDeviceId || s.deviceId === targetDeviceId));
-  if (!sender || !deps.getState().devices.some(d => d.deviceId === sender.deviceId && !d.revoked)) {
-    console.error("[Telegram] Không tìm thấy sender/TV đang ghép nối. Bot chưa được bật.");
-    return;
+  // Resolve the paired sender dynamically. The webhook and /start must work
+  // even when no TV is paired yet or the TV is temporarily offline.
+  function getSender() {
+    const state = deps.getState();
+    const active = (state.senders || []).find(s =>
+      !s.revoked && (!targetDeviceId || s.deviceId === targetDeviceId) &&
+      (state.devices || []).some(d => d.deviceId === s.deviceId && !d.revoked)
+    );
+    return active || null;
   }
   const api = "https://api.telegram.org/bot" + token;
   const processed = new Set();
@@ -36,7 +41,9 @@ function registerTelegram(app, deps) {
     [{ text: "🕘 Tin nhắn", callback_data: "history" }, { text: "📋 Nhật ký", callback_data: "audit" }]
   ] };
   function device() {
-    return deps.getState().devices.find(d => d.deviceId === sender.deviceId && !d.revoked) || null;
+    const activeSender = getSender();
+    if (!activeSender) return null;
+    return deps.getState().devices.find(d => d.deviceId === activeSender.deviceId && !d.revoked) || null;
   }
   function isOnline(d) { return Boolean(d && deps.isDeviceOnline(d.deviceId)); }
   function status() {
@@ -52,7 +59,9 @@ function registerTelegram(app, deps) {
       "\nHoạt động gần nhất: " + seen;
   }
   function history() {
-    const rows = deps.getState().messages.filter(m => m.deviceId === sender.deviceId).slice(0, 10);
+    const activeSender = getSender();
+    if (!activeSender) return "Chưa có TV ghép nối.";
+    const rows = deps.getState().messages.filter(m => m.deviceId === activeSender.deviceId).slice(0, 10);
     return rows.length ? rows.map(m => "#" + m.seq + " · " + new Date(m.createdAtMs).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) +
       "\n" + m.senderName + ": " + m.text + "\nTrạng thái: " + (m.status || "QUEUED")).join("\n\n").slice(0, 3900) : "Chưa có tin nhắn.";
   }
@@ -63,15 +72,17 @@ function registerTelegram(app, deps) {
   async function sendMessage(text, updateId) {
     const body = String(text || "").trim().slice(0, 500);
     if (!body) throw new Error("Bạn chưa nhập nội dung.");
+    const activeSender = getSender();
+    if (!activeSender) throw new Error("Chưa có TV ghép nối với Family Screen. Hãy ghép nối TV trước.");
     const state = deps.getState();
     const clientMsgId = "tg-" + updateId;
-    const duplicate = state.messages.find(m => m.senderId === sender.senderId && m.clientMsgId === clientMsgId);
+    const duplicate = state.messages.find(m => m.senderId === activeSender.senderId && m.clientMsgId === clientMsgId);
     if (duplicate) return duplicate;
     if (!device()) throw new Error("Không tìm thấy TV đã ghép nối.");
     state.lastSeq += 1;
     const msg = {
       id: "msg-" + crypto.randomUUID().slice(0, 10), seq: state.lastSeq, deviceId: sender.deviceId,
-      senderId: sender.senderId, senderName: sender.senderName + " (Telegram)", clientMsgId,
+      senderId: activeSender.senderId, senderName: activeSender.senderName + " (Telegram)", clientMsgId,
       text: body, mediaId: null, priority: "NORMAL", durationSeconds: 30,
       turnOffTvAfter: false, lockTvAfter: false, status: "QUEUED",
       createdAtMs: Date.now(), displayedAtMs: null
@@ -79,7 +90,7 @@ function registerTelegram(app, deps) {
     state.messages.unshift(msg);
     if (state.messages.length > deps.maxMessagesHistory) state.messages.length = deps.maxMessagesHistory;
     await deps.saveStateNow();
-    const pushed = deps.sendToTv(sender.deviceId, deps.toWireMessage(msg, base));
+    const pushed = deps.sendToTv(activeSender.deviceId, deps.toWireMessage(msg, base));
     if (pushed) { msg.status = "SENT"; deps.saveState(); }
     deps.addAudit("MESSAGE_NEW", msg.senderName + " gửi tin #" + msg.seq + " qua Telegram");
     return msg;
