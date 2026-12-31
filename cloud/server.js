@@ -5,6 +5,7 @@ const http = require("http");
 const multer = require("multer");
 const path = require("path");
 const { WebSocketServer, WebSocket } = require("ws");
+const { registerTelegram } = require("./telegram");
 const {
   UPLOADS_DIR,
   initStore,
@@ -228,6 +229,20 @@ function lockStateForTv(device) {
 function hashPinWithSalt(pin, salt) {
   return crypto.createHash("sha256").update(`${salt}:${pin}`).digest("hex");
 }
+
+// Telegram is an optional control channel; existing web/TV flows remain independent.
+registerTelegram(app, {
+  findSender,
+  getState,
+  ensureDeviceLock,
+  isDeviceOnline,
+  sendToTv,
+  toWireMessage,
+  saveState,
+  saveStateNow,
+  addAudit,
+  maxMessagesHistory: MAX_MESSAGES_HISTORY
+});
 
 // ---- Health ----
 app.get("/api/health", (_req, res) => {
