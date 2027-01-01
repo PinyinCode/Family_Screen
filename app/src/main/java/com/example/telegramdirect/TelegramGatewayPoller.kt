@@ -99,43 +99,20 @@ class TelegramGatewayPoller(
             prefs.edit().putLong("announced_bot_id", botId).apply()
         }
 
-        // Cache each authorized user's Render TV selection before Render can go offline.
-        for (userId in allowedUsers) {
-            val devices = fetchDevices(settings.serverUrl, userId) ?: continue
-            for (i in 0 until devices.length()) {
-                val device = devices.optJSONObject(i) ?: continue
-                if (device.optBoolean("selected")) {
-                    val selectedId = device.optString("deviceId")
-                    if (selectedId.matches(Regex("TV-[A-Z0-9]{8}"))) {
-                        prefs.edit().putString("target_$userId", selectedId).apply()
-                    }
-                    break
-                }
-            }
-        }
-
-        // Delete the Render webhook before long polling. Render observes the lease below
-        // and will not reclaim it while this Gateway is alive.
-        lease(settings.serverUrl, "acquire", botToken)
+        // Standalone Redirect: no Render device lookup, lease, or heartbeat.
+        // The Gateway owns its target list locally and polls Telegram directly.
         api("deleteWebhook", JSONObject().put("drop_pending_updates", false))
         var offset = prefs.getLong("update_offset", 0L)
-        var lastHeartbeat = 0L
 
         while (scope.isActive && !stopping) {
-            val now = System.currentTimeMillis()
-            if (now - lastHeartbeat > 25_000L) {
-                runCatching { lease(settings.serverUrl, "heartbeat", botToken) }
-                lastHeartbeat = now
-            }
             val updates = try {
                 api("getUpdates", JSONObject()
                     .put("offset", offset)
                     .put("timeout", 25)
                     .put("allowed_updates", JSONArray().put("message").put("callback_query")))
             } catch (error: Exception) {
-                app.logger.warn("FS_TG_GATEWAY", "Polling lỗi, sẽ thử nhận lại webhook: ${error.message}")
+                app.logger.warn("FS_TG_GATEWAY", "Polling Telegram lỗi, sẽ tự kết nối lại: ${error.message}")
                 delay(5_000L)
-                runCatching { lease(settings.serverUrl, "acquire", botToken) }
                 runCatching { api("deleteWebhook", JSONObject().put("drop_pending_updates", false)) }
                 continue
             }
@@ -157,7 +134,7 @@ class TelegramGatewayPoller(
         }
     }
 
-    private suspend fun handleMessage(message: JSONObject, groupId: Long, allowedUsers: Set<Long>, serverUrl: String) {
+    private suspend fun handleMessage(message: JSONObject, groupId: Long, allowedUsers: Set<Long>) {
         val userId = message.optJSONObject("from")?.optLong("id") ?: return
         val chat = message.optJSONObject("chat") ?: return
         val chatId = chat.optLong("id")
@@ -178,7 +155,15 @@ class TelegramGatewayPoller(
         val command = raw.replace(Regex("^/([a-zA-Z0-9_]+)@[^\\s]+"), "/$1")
         when {
             command == "/status" -> relayAction("status", targetId, groupId, chatId, "")
-            command == "/tv" -> showDevicePicker(chatId, userId, serverUrl)
+            command == "/tv" -> showDevicePicker(chatId, userId)
+            command.startsWith("/tv ") -> {
+                val selected = command.removePrefix("/tv ").trim().uppercase()
+                if (selected.matches(Regex("TV-[A-Z0-9]{8}"))) {
+                    prefs.edit().putString("target_$userId", selected).apply()
+                    rememberKnownTv(selected)
+                    sendMessage(chatId, "Đã chọn TV $selected cho tài khoản này.")
+                } else sendMessage(chatId, "Cú pháp: /tv TV-XXXXXXXX")
+            }
             command == "/settings" -> showSettings(chatId)
             command == "/mode" -> showMode(chatId)
             command == "/menu" || command == "/start" -> showMainMenu(chatId)
@@ -215,43 +200,32 @@ class TelegramGatewayPoller(
             .onFailure { sendMessage(replyChat, "Không gửi được tin nhắn: ${it.message}") }
     }
 
-    private suspend fun showDevicePicker(chatId: Long, userId: Long, serverUrl: String) {
-        val devices = fetchDevices(serverUrl, userId)
-        val rows = JSONArray()
-        if (devices != null) {
-            for (i in 0 until devices.length()) {
-                val device = devices.optJSONObject(i) ?: continue
-                val id = device.optString("deviceId")
-                if (!id.matches(Regex("TV-[A-Z0-9]{8}"))) continue
-                if (device.optBoolean("selected")) prefs.edit().putString("target_$userId", id).apply()
-                val name = device.optString("deviceName", id)
-                val state = if (device.optBoolean("online")) " · Online" else " · Offline"
-                val selected = if (device.optBoolean("selected")) " ✓" else ""
-                rows.put(JSONArray().put(JSONObject().put("text", (name + state + selected).take(60)).put("callback_data", "tv:$id")))
-            }
-        }
-        if (rows.length() == 0) {
-            val ownId = app.settingsStore.getSnapshot().deviceId
-            rows.put(JSONArray().put(JSONObject().put("text", "Gateway hiện tại · $ownId").put("callback_data", "tv:$ownId")))
-        }
-        sendMessage(chatId, "Chọn TV đích cho các nút điều khiển Telegram:", JSONObject().put("inline_keyboard", rows))
+    private fun rememberKnownTv(deviceId: String) {
+        if (!deviceId.matches(Regex("TV-[A-Z0-9]{8}"))) return
+        val ids = prefs.getString("known_tv_ids", "").orEmpty()
+            .split(",").filter { it.matches(Regex("TV-[A-Z0-9]{8}")) }.toMutableSet()
+        ids.add(deviceId)
+        prefs.edit().putString("known_tv_ids", ids.joinToString(",")).apply()
     }
 
-    private suspend fun fetchDevices(serverUrl: String, userId: Long): JSONArray? {
-        val base = serverUrl.trim().trimEnd('/')
-        if (!base.startsWith("https://")) return null
-        val body = JSONObject().put("userId", userId.toString()).toString().toRequestBody(jsonType)
-        val request = Request.Builder()
-            .url("$base/api/telegram/gateway/devices")
-            .header("X-FS-Gateway-Secret", sha256(botToken))
-            .post(body)
-            .build()
-        return runCatching {
-            http.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use null
-                JSONObject(response.body?.string().orEmpty()).optJSONArray("devices")
-            }
-        }.getOrNull()
+    private suspend fun showDevicePicker(chatId: Long, userId: Long) {
+        val ownId = app.settingsStore.getSnapshot().deviceId
+        rememberKnownTv(ownId)
+        val ids = (prefs.getString("known_tv_ids", "").orEmpty().split(",") +
+            ownId + prefs.getString("target_$userId", "").orEmpty())
+            .filter { it.matches(Regex("TV-[A-Z0-9]{8}")) }.distinct()
+        val rows = JSONArray()
+        for (id in ids) {
+            val selected = if (prefs.getString("target_$userId", ownId) == id) " ✓" else ""
+            val label = if (id == ownId) "Gateway · $id" else id
+            rows.put(JSONArray().put(JSONObject()
+                .put("text", (label + selected).take(60))
+                .put("callback_data", "tv:$id")))
+        }
+        rows.put(JSONArray().put(JSONObject().put("text", "➕ Nhập mã TV").put("callback_data", "tvmanual")))
+        sendMessage(chatId,
+            "Chọn TV đã lưu hoặc gửi /tv TV-XXXXXXXX để thêm TV khác. Danh sách này được lưu ngay trên Gateway, không cần Render.",
+            JSONObject().put("inline_keyboard", rows))
     }
 
     private suspend fun showMainMenu(chatId: Long) {
@@ -289,8 +263,7 @@ class TelegramGatewayPoller(
     private suspend fun handleCallback(
         callback: JSONObject,
         groupId: Long,
-        allowedUsers: Set<Long>,
-        serverUrl: String
+        allowedUsers: Set<Long>
     ) {
         val userId = callback.optJSONObject("from")?.optLong("id") ?: return
         val callbackId = callback.optString("id")
@@ -316,6 +289,7 @@ class TelegramGatewayPoller(
                     answerCallback(callbackId, "TV không hợp lệ.")
                 } else {
                     prefs.edit().putString(targetKey, selected).apply()
+                    rememberKnownTv(selected)
                     answerCallback(callbackId, "Đã chọn $selected.")
                 }
             }
@@ -352,10 +326,14 @@ class TelegramGatewayPoller(
             data == "settings" -> { answerCallback(callbackId, "Cài đặt"); showSettings(chatId) }
             data == "controlmode" -> { answerCallback(callbackId, "Chế độ điều khiển"); showMode(chatId) }
             data == "mainmenu" -> { answerCallback(callbackId, "Menu chính"); showMainMenu(chatId) }
-            data == "picktv" -> { answerCallback(callbackId, "Danh sách TV"); showDevicePicker(chatId, userId, serverUrl) }
+            data == "picktv" -> { answerCallback(callbackId, "Danh sách TV"); showDevicePicker(chatId, userId) }
+            data == "tvmanual" -> {
+                answerCallback(callbackId, "Nhập mã TV")
+                sendMessage(chatId, "Gửi /tv TV-XXXXXXXX để thêm/chọn TV. Mã TV xem trong Cài đặt trên TV.")
+            }
             data == "gatewaypick" -> {
-                answerCallback(callbackId, "Đổi Gateway cần Render")
-                sendMessage(chatId, "Để đổi Gateway, chuyển về Render trước. Sau đó chọn Gateway mới trong Cài đặt → Chế độ điều khiển.", renderKeyboard())
+                answerCallback(callbackId, "Đổi Gateway trực tiếp trên TV")
+                sendMessage(chatId, "Để đổi Gateway không cần Render: trên TV muốn làm Gateway, mở Cài đặt → Telegram Direct, nhập cùng Bot Token và bật Gateway. Khi Gateway mới nhận polling thành công, tắt Gateway cũ. Telegram chỉ cho một Gateway polling Bot tại một thời điểm.")
             }
             data == "history" || data == "audit" -> {
                 answerCallback(callbackId, "Cần Render")
@@ -367,8 +345,7 @@ class TelegramGatewayPoller(
             }
             data == "mode:render" -> {
                 answerCallback(callbackId, "Đang chuyển về Render…")
-                restoreWebhook(serverUrl)
-                runCatching { lease(serverUrl, "release", botToken) }
+                restoreWebhook(app.settingsStore.getSnapshot().serverUrl)
                 prefs.edit().putBoolean("enabled", false).apply()
                 stopping = true
                 app.logger.info("FS_TG_GATEWAY", "Đã nhường quyền nhận callback về Render.")
@@ -476,20 +453,6 @@ class TelegramGatewayPoller(
             .put("secret_token", secret)
             .put("allowed_updates", JSONArray().put("message").put("callback_query"))
             .put("drop_pending_updates", false))
-    }
-
-    private suspend fun lease(serverUrl: String, action: String, token: String) {
-        val base = serverUrl.trim().trimEnd('/')
-        if (!base.startsWith("https://")) return
-        val body = JSONObject().put("action", action)
-        val request = Request.Builder()
-            .url("$base/api/telegram/gateway/lease")
-            .header("X-FS-Gateway-Secret", sha256(token))
-            .post(body.toString().toRequestBody(jsonType))
-            .build()
-        http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException("Gateway lease HTTP ${response.code}")
-        }
     }
 
     private suspend fun api(method: String, body: JSONObject): Any {
