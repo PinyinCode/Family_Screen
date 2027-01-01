@@ -149,6 +149,9 @@ class TelegramGatewayPoller(
         val chatId = chat.optLong("id")
         val type = chat.optString("type")
         if (type != "private" && chatId != groupId) return
+        val messageDate = message.optLong("date", 0L)
+        val nowSeconds = System.currentTimeMillis() / 1000L
+        if (messageDate <= 0L || messageDate > nowSeconds + 30L || nowSeconds - messageDate > 120L) return
         val raw = message.optString("text").trim()
         if (raw.isBlank()) return
         val targetId = prefs.getString("target_$userId", null) ?: app.settingsStore.getSnapshot().deviceId
@@ -200,6 +203,7 @@ class TelegramGatewayPoller(
                 val device = devices.optJSONObject(i) ?: continue
                 val id = device.optString("deviceId")
                 if (!id.matches(Regex("TV-[A-Z0-9]{8}"))) continue
+                if (device.optBoolean("selected")) prefs.edit().putString("target_$userId", id).apply()
                 val name = device.optString("deviceName", id)
                 val state = if (device.optBoolean("online")) " · Online" else " · Offline"
                 val selected = if (device.optBoolean("selected")) " ✓" else ""
