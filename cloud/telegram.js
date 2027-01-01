@@ -17,9 +17,10 @@ function registerTelegram(app, deps) {
     console.error("[Telegram] URL webhook không hợp lệ:", error.message);
     return;
   }
+  const gatewaySecret = crypto.createHash("sha256").update(token).digest("hex");
   const allowed = new Set(String(process.env.TELEGRAM_ALLOWED_USER_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
   const allowedChatIds = new Set(String(process.env.TELEGRAM_ALLOWED_CHAT_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
-  if (!token || !secret || !base) {
+  if (!token || !base) {
     console.log("[Telegram] Chưa bật: cần TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET và URL HTTPS công khai (RENDER_EXTERNAL_URL hoặc PUBLIC_BASE_URL).");
     return;
   }
@@ -395,9 +396,65 @@ function registerTelegram(app, deps) {
     return (chat.type === "group" || chat.type === "supergroup") && allowedChatIds.has(String(chat.id));
   }
 
+  function safeSecretEqual(incoming, expected) {
+    const a = Buffer.from(String(incoming || ""));
+    const b = Buffer.from(String(expected || ""));
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+
+  async function registerRenderWebhook() {
+    await call("setWebhook", {
+      url: base + "/api/telegram/webhook",
+      secret_token: gatewaySecret,
+      allowed_updates: ["message", "callback_query"],
+      drop_pending_updates: false
+    });
+    console.log("[Telegram] Render webhook registered:", base + "/api/telegram/webhook");
+  }
+
+  async function reconcileWebhookOwnership() {
+    const state = deps.getState();
+    const owner = String(state.telegramUpdateOwner || "RENDER");
+    const heartbeat = Number(state.telegramGatewayHeartbeatAtMs || 0);
+    if (owner === "GATEWAY" && Date.now() - heartbeat < 90_000) return;
+    if (owner === "GATEWAY") {
+      state.telegramUpdateOwner = "RENDER";
+      state.telegramGatewayHeartbeatAtMs = 0;
+      await deps.saveStateNow();
+      deps.addAudit("TELEGRAM_GATEWAY_TIMEOUT", "Gateway mất heartbeat; Render tự nhận lại webhook.");
+    }
+    try { await registerRenderWebhook(); }
+    catch (error) { console.error("[Telegram] Webhook setup failed for " + new URL(base).hostname + ":", error.message); }
+  }
+
+  app.post("/api/telegram/gateway/lease", async (req, res) => {
+    const incoming = String(req.headers["x-fs-gateway-secret"] || "");
+    if (!safeSecretEqual(incoming, gatewaySecret)) return res.sendStatus(401);
+    const action = String((req.body && req.body.action) || "");
+    const state = deps.getState();
+    if (action === "acquire" || action === "heartbeat") {
+      state.telegramUpdateOwner = "GATEWAY";
+      state.telegramGatewayHeartbeatAtMs = Date.now();
+      await deps.saveStateNow();
+      return res.json({ ok: true, owner: "GATEWAY", heartbeatAtMs: state.telegramGatewayHeartbeatAtMs });
+    }
+    if (action === "release") {
+      state.telegramUpdateOwner = "RENDER";
+      state.telegramGatewayHeartbeatAtMs = 0;
+      await deps.saveStateNow();
+      try {
+        await registerRenderWebhook();
+        return res.json({ ok: true, owner: "RENDER" });
+      } catch (error) {
+        return res.status(502).json({ ok: false, error: error.message });
+      }
+    }
+    return res.status(400).json({ ok: false, error: "Invalid lease action." });
+  });
+
   app.post("/api/telegram/webhook", async (req, res) => {
     const incoming = String(req.headers["x-telegram-bot-api-secret-token"] || "");
-    if (incoming.length !== secret.length || !crypto.timingSafeEqual(Buffer.from(incoming), Buffer.from(secret))) return res.sendStatus(401);
+    if (!safeSecretEqual(incoming, secret) && !safeSecretEqual(incoming, gatewaySecret)) return res.sendStatus(401);
     const update = req.body || {};
     const id = Number(update.update_id);
     if (!Number.isSafeInteger(id)) return res.sendStatus(400);
@@ -440,13 +497,9 @@ function registerTelegram(app, deps) {
     }
   });
 
-  call("setWebhook", {
-    url: base + "/api/telegram/webhook",
-    secret_token: secret,
-    allowed_updates: ["message", "callback_query"],
-    drop_pending_updates: false
-  }).then(() => console.log("[Telegram] Webhook registered:", base + "/api/telegram/webhook"))
-    .catch(error => console.error("[Telegram] Webhook setup failed for " + new URL(base).hostname + ":", error.message));
+  reconcileWebhookOwnership();
+  const ownershipTimer = setInterval(reconcileWebhookOwnership, 30_000);
+  if (ownershipTimer && typeof ownershipTimer.unref === "function") ownershipTimer.unref();
   async function notifyPinUnlock(device, eventId) {
     const chats = Array.from(allowedChatIds);
     if (!chats.length) return false;
