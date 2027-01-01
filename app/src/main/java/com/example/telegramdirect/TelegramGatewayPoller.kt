@@ -78,7 +78,7 @@ class TelegramGatewayPoller(
             .mapNotNull { it.trim().toLongOrNull() }.toSet()
         require(allowedUsers.isNotEmpty()) { "Chưa cấu hình Telegram User ID được phép." }
 
-        val me = api("getMe", JSONObject())
+        val me = api("getMe", JSONObject()) as? JSONObject ?: error("Telegram không trả thông tin Bot.")
         botId = me.optLong("id")
         require(botId > 0L && me.optBoolean("is_bot")) { "Không xác minh được Bot ID." }
         app.settingsStore.updateTelegramDirectAuthorization(
