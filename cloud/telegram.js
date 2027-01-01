@@ -60,6 +60,7 @@ function registerTelegram(app, deps) {
       tvName + " mở khóa\n" +
       tvName + " nhắn nội dung tin nhắn\n" +
       tvName + " đóng thông báo\n\n" +
+      tvName + " đổi tên Tên mới\\n" +
       "Tên TV phải khớp với tên trong ứng dụng. Nếu dùng nhiều TV trong cùng nhóm, hãy đặt tên riêng cho từng TV.\n" +
       "TV cần đăng nhập Telegram Direct và cấp quyền cho nhóm cùng thành viên trong ứng dụng TV.";
   }
