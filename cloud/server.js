@@ -909,6 +909,22 @@ app.get("/api/tv/pin-reset-status", (req, res) => {
   return res.json({ status: "PENDING", expiresAtMs: request.expiresAtMs });
 });
 
+app.post("/api/tv/name", async (req, res) => {
+  const device = findDevice(extractBearer(req));
+  if (!device) return res.status(401).json({ error: "Chưa xác thực tivi." });
+  const deviceName = String(req.body?.deviceName || "").trim();
+  if (!deviceName || deviceName.length > 60) {
+    return res.status(400).json({ error: "Tên TV phải có từ 1 đến 60 ký tự." });
+  }
+  const previousName = String(device.deviceName || device.deviceId);
+  if (previousName === deviceName) return res.json({ ok: true, deviceName, unchanged: true });
+  device.deviceName = deviceName;
+  device.nameUpdatedAtMs = Date.now();
+  await saveStateNow();
+  addAudit("TV_RENAME", "Đổi tên " + previousName + " thành " + deviceName + " (" + device.deviceId + ")");
+  res.json({ ok: true, deviceName });
+});
+
 app.post("/api/tv/state", (req, res) => {
   const device = findDevice(extractBearer(req));
   if (!device) return res.status(401).json({ error: "Chưa xác thực tivi." });
