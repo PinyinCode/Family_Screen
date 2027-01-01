@@ -159,11 +159,16 @@ class TelegramGatewayPoller(
 
     private suspend fun handleMessage(message: JSONObject, groupId: Long, allowedUsers: Set<Long>, serverUrl: String) {
         val userId = message.optJSONObject("from")?.optLong("id") ?: return
-        if (userId !in allowedUsers) return
         val chat = message.optJSONObject("chat") ?: return
         val chatId = chat.optLong("id")
         val type = chat.optString("type")
         if (type != "private" && chatId != groupId) return
+        // The TV's TDLib account replies in the family group. Forward a matching
+        // pending status reply to the Bot chat that initiated the request.
+        if (userId !in allowedUsers) {
+            if (type == "group" || type == "supergroup") relayTvStatusReply(message, groupId)
+            return
+        }
         val messageDate = message.optLong("date", 0L)
         val nowSeconds = System.currentTimeMillis() / 1000L
         if (messageDate <= 0L || messageDate > nowSeconds + 30L || nowSeconds - messageDate > 120L) return
@@ -390,16 +395,42 @@ class TelegramGatewayPoller(
             }
         }
         runCatching {
+            if (action == "status") {
+                prefs.edit()
+                    .putLong("status_chat_$targetId", replyChat)
+                    .putLong("status_requested_$targetId", System.currentTimeMillis())
+                    .apply()
+            }
             commands.forEach { command ->
                 sendMessage(groupId, "/fs $command $targetId")
                 if (command == "off") delay(1_200L)
             }
         }.onSuccess {
-            answerCallback(callbackId, "Đã chuyển lệnh đến $targetId.")
+            answerCallback(callbackId, if (action == "status") "Đã hỏi trực tiếp TV $targetId." else "Đã chuyển lệnh đến $targetId.")
+            if (action == "status") sendMessage(replyChat, "Đã gửi yêu cầu đến TV $targetId. Đang chờ chính TV phản hồi trạng thái…")
             if (action == "lockstandby") sendMessage(replyChat, "Đã gửi lệnh khóa. Muốn tắt màn hình, gửi tiếp lệnh Standby.")
         }.onFailure {
             answerCallback(callbackId, "Không gửi được lệnh: ${it.message}")
         }
+    }
+
+    private suspend fun relayTvStatusReply(message: JSONObject, groupId: Long) {
+        val chat = message.optJSONObject("chat") ?: return
+        if (chat.optLong("id") != groupId) return
+        val text = message.optString("text").trim()
+        if (!text.startsWith("TV:")) return
+        val targetId = Regex("\\((TV-[A-Z0-9]{8})\\)").find(text)?.groupValues?.getOrNull(1) ?: return
+        val requestedAt = prefs.getLong("status_requested_$targetId", 0L)
+        val replyChat = prefs.getLong("status_chat_$targetId", 0L)
+        val now = System.currentTimeMillis()
+        val messageAt = message.optLong("date", 0L) * 1000L
+        if (requestedAt <= 0L || replyChat == 0L || now - requestedAt > 45_000L ||
+            messageAt < requestedAt - 2_000L || messageAt > now + 30_000L) return
+        prefs.edit()
+            .remove("status_requested_$targetId")
+            .remove("status_chat_$targetId")
+            .apply()
+        sendMessage(replyChat, "📺 Trạng thái phản hồi trực tiếp từ TV $targetId:\\n$text")
     }
 
     private fun actionLabel(action: String) = when (action) {
