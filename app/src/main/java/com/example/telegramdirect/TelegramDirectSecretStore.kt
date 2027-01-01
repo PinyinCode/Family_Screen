@@ -1,0 +1,93 @@
+package com.example.telegramdirect
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Keeps Telegram API credentials encrypted at rest with an Android Keystore AES-GCM key.
+ * The API hash is never returned to the UI after saving; callers retrieve it only when
+ * initializing the Telegram client.
+ */
+class TelegramDirectSecretStore(context: Context) {
+    private val preferences = context.getSharedPreferences("telegram_direct_secrets", Context.MODE_PRIVATE)
+
+    @Synchronized
+    fun saveApiCredentials(apiId: String, apiHash: String) {
+        val cleanId = apiId.trim()
+        val cleanHash = apiHash.trim()
+        require(cleanId.matches(Regex("[1-9][0-9]{3,9}"))) { "API ID phải là số hợp lệ." }
+        require(cleanHash.matches(Regex("[a-fA-F0-9]{20,64}"))) { "API Hash không đúng định dạng." }
+        val encrypted = encrypt(cleanHash)
+        check(preferences.edit()
+            .putString(KEY_API_ID, cleanId)
+            .putString(KEY_API_HASH, encrypted)
+            .commit()) { "Không lưu được thông tin Telegram." }
+    }
+
+    @Synchronized
+    fun getApiCredentials(): ApiCredentials? {
+        val id = preferences.getString(KEY_API_ID, null) ?: return null
+        val encrypted = preferences.getString(KEY_API_HASH, null) ?: return null
+        val hash = runCatching { decrypt(encrypted) }.getOrNull() ?: return null
+        return ApiCredentials(id.toIntOrNull() ?: return null, hash)
+    }
+
+    @Synchronized
+    fun hasApiCredentials(): Boolean = getApiCredentials() != null
+
+    @Synchronized
+    fun clear() {
+        preferences.edit().clear().commit()
+    }
+
+    private fun encrypt(value: String): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+    }
+
+    private fun decrypt(value: String): String {
+        val packed = Base64.decode(value, Base64.NO_WRAP)
+        require(packed.size > IV_SIZE)
+        val iv = packed.copyOfRange(0, IV_SIZE)
+        val encrypted = packed.copyOfRange(IV_SIZE, packed.size)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+        return cipher.doFinal(encrypted).toString(Charsets.UTF_8)
+    }
+
+    private fun getOrCreateKey(): java.security.Key {
+        val keyStore = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
+        keyStore.getKey(KEY_ALIAS, null)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEY_STORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    data class ApiCredentials(val apiId: Int, val apiHash: String)
+
+    private companion object {
+        const val ANDROID_KEY_STORE = "AndroidKeyStore"
+        const val KEY_ALIAS = "family_screen_telegram_api_key"
+        const val KEY_API_ID = "api_id"
+        const val KEY_API_HASH = "api_hash"
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val IV_SIZE = 12
+    }
+}
