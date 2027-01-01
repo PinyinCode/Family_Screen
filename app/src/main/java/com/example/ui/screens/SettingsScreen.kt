@@ -724,7 +724,7 @@ fun SettingsScreen(
                             else -> Unit
                         }
                         Text(
-                            "Lưu ý: cấu hình này chưa kết nối Telegram và chưa nhận lệnh. Wi-Fi và Render vẫn hoạt động độc lập như trước.",
+                            "Telegram Direct nhận lệnh từ nhóm gia đình khi TV đã đăng nhập. Kết nối này độc lập; Wi-Fi và Render vẫn được giữ nguyên.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
