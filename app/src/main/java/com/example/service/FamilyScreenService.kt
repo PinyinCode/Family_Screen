@@ -193,6 +193,10 @@ class FamilyScreenService : Service() {
             ACTION_SEND_WS_PING -> {
                 app.webSocketManager.sendPing()
             }
+            ACTION_START_TELEGRAM_DIRECT -> {
+                userStopped = false
+                app.appScope.launch { app.telegramDirectClient.start() }
+            }
             ACTION_APPLY_CONNECTION_MODE -> {
                 userStopped = false
                 serviceScope.launch { applyConnectionMode() }
@@ -632,6 +636,7 @@ class FamilyScreenService : Service() {
         private const val NOTIFICATION_ID = 1001
 
         const val ACTION_START_OR_SYNC = "com.example.action.START_OR_SYNC"
+        const val ACTION_START_TELEGRAM_DIRECT = "com.example.action.START_TELEGRAM_DIRECT"
         const val ACTION_APPLY_CONNECTION_MODE = "com.example.action.APPLY_CONNECTION_MODE"
         const val ACTION_REFRESH_LOCAL_SERVER = "com.example.action.REFRESH_LOCAL_SERVER"
         const val ACTION_CONNECT_WS = "com.example.action.CONNECT_WS"
