@@ -224,7 +224,8 @@ function lockStateForTv(device) {
     pinSalt: ls?.pinSalt || "",
     pinHash: ls?.pinHash || "",
     pinVersion: Number(ls?.pinVersion || 0),
-    standbyRequestedAtMs: Number(ls?.standbyRequestedAtMs || 0)
+    standbyRequestedAtMs: Number(ls?.standbyRequestedAtMs || 0),
+    updateRequestedAtMs: Number(ls?.updateRequestedAtMs || 0)
   };
 }
 
@@ -644,7 +645,12 @@ app.post("/api/tv/usage", (req, res) => {
   const now = Date.now();
   device.lastSeenMs = now;
   device.usageReportedAtMs = now;
-  const changed = mergeUsageSessions(device, req.body?.sessions);
+  let changed = mergeUsageSessions(device, req.body?.sessions);
+  const appVersion = String(req.body?.appVersion || "").slice(0, 20);
+  const updateStatus = String(req.body?.updateStatus || "").slice(0, 200);
+  if (device.appVersion !== appVersion || device.updateStatus !== updateStatus) changed = true;
+  device.appVersion = appVersion;
+  device.updateStatus = updateStatus;
   // Heartbeats only move timestamps: persist them at most once a minute.
   if (changed || now - Number(device.usageSavedAtMs || 0) > 60_000) {
     device.usageSavedAtMs = now;
@@ -659,6 +665,17 @@ app.get("/api/tv/usage", (req, res) => {
   const device = getState().devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
   if (!device) return res.status(404).json({ error: "Không tìm thấy tivi." });
   res.json(buildUsageResponse(device, Date.now()));
+});
+
+app.post("/api/tv/update", (req, res) => {
+  const sender = findSender(extractBearer(req));
+  if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
+  const device = getState().devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
+  if (!device) return res.status(404).json({ error: "Không tìm thấy tivi." });
+  ensureDeviceLock(device).updateRequestedAtMs = Date.now();
+  saveState();
+  addAudit("TV_UPDATE", `${sender.senderName} yêu cầu TV cập nhật ứng dụng`);
+  res.json({ ok: true });
 });
 
 app.post("/api/tv/lock", (req, res) => {

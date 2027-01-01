@@ -51,7 +51,10 @@
     usageStateText: document.getElementById("usage-state-text"),
     usageTodayTotal: document.getElementById("usage-today-total"),
     usageList: document.getElementById("usage-list"),
-    refreshUsageBtn: document.getElementById("refresh-usage-btn")
+    refreshUsageBtn: document.getElementById("refresh-usage-btn"),
+    updateTvBtn: document.getElementById("update-tv-btn"),
+    tvVersionText: document.getElementById("tv-version-text"),
+    tvUpdateStatus: document.getElementById("tv-update-status")
   };
 
   const USAGE_KEY = "family_screen_usage_v1";
@@ -405,6 +408,26 @@
     });
   }
 
+  function renderUpdateCard() {
+    el.tvVersionText.textContent = tvUsage?.appVersion
+      ? `Phiên bản trên TV: ${tvUsage.appVersion}`
+      : "Chưa rõ phiên bản. TV cần được cài bản mới bằng tay một lần.";
+    el.tvUpdateStatus.textContent = tvUsage?.updateStatus || "";
+  }
+
+  async function handleUpdateTv() {
+    if (!confirm("Tải và cài bản mới nhất lên TV? Ứng dụng trên TV sẽ khởi động lại.")) return;
+    el.updateTvBtn.disabled = true;
+    try {
+      await apiFetch("/api/tv/update", { method: "POST" });
+      el.tvUpdateStatus.textContent = "Đã gửi lệnh cập nhật. Chờ TV phản hồi...";
+    } catch (err) {
+      el.tvUpdateStatus.textContent = err.message;
+    } finally {
+      el.updateTvBtn.disabled = false;
+    }
+  }
+
   async function fetchUsage() {
     if (!session?.senderToken) return;
     try {
@@ -416,6 +439,7 @@
       // Old server or TV unreachable: keep the cached history.
     }
     renderTvStatus();
+    renderUpdateCard();
   }
 
   function showHistoryFilter(name) {
@@ -863,6 +887,7 @@
   el.tvPinInput?.addEventListener("input", () => {
     el.tvPinInput.value = el.tvPinInput.value.replace(/\D/g, "").slice(0, 4);
   });
+  el.updateTvBtn.addEventListener("click", handleUpdateTv);
   el.refreshUsageBtn.addEventListener("click", fetchHistory);
   document.querySelectorAll("[data-history-filter]").forEach((btn) => {
     btn.addEventListener("click", () => showHistoryFilter(btn.getAttribute("data-history-filter")));

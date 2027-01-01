@@ -40,6 +40,8 @@ function buildUsageResponse(device, now) {
     // null: tivi chưa từng gửi lịch sử (APK cũ)
     tvScreenOn: last ? last.offAtMs === null : null,
     serverNowMs: now,
+    appVersion: device.appVersion || "",
+    updateStatus: device.updateStatus || "",
     device: { deviceName: device.deviceName, deviceModel: device.deviceModel },
     sessions: sessions.slice(-100)
   };

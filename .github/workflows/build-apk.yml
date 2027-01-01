@@ -5,9 +5,14 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      HAS_FIXED_KEY: ${{ secrets.DEBUG_KEYSTORE_BASE64 != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,6 +41,9 @@ jobs:
             echo "No DEBUG_KEYSTORE_BASE64 secret set; generated temporary debug.keystore."
           fi
 
+      - name: Set version
+        run: echo "VERSION_CODE=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
@@ -44,3 +52,17 @@ jobs:
         with:
           name: family-screen-tv-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      # Only publish when signed with the fixed key; otherwise TVs could not install the update.
+      - name: Publish release for remote update
+        if: env.HAS_FIXED_KEY == 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk family-screen-tv.apk
+          gh release create "v1.0.$VERSION_CODE" family-screen-tv.apk \
+            --title "Family Screen TV 1.0.$VERSION_CODE" --generate-notes --target "$GITHUB_SHA"
+
+      - name: Explain missing signing key
+        if: env.HAS_FIXED_KEY != 'true'
+        run: echo "::warning::Chua co secret DEBUG_KEYSTORE_BASE64 nen khong tao Release."

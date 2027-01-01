@@ -87,7 +87,8 @@ data class RemoteTvLockState(
     val pinHash: String = "",
     val pinVersion: Long = 0L,
     val hasPin: Boolean = false,
-    val standbyRequestedAtMs: Long = 0L
+    val standbyRequestedAtMs: Long = 0L,
+    val updateRequestedAtMs: Long = 0L
 )
 
 @JsonClass(generateAdapter = true)

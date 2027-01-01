@@ -17,8 +17,10 @@ android {
     applicationId = "com.aistudio.familyscreen.tvkxmz"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    // CI sets VERSION_CODE so every GitHub Release can update the previous one.
+    val ciVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
+    versionCode = ciVersionCode
+    versionName = "1.0.$ciVersionCode"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

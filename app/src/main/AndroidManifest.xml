@@ -20,6 +20,10 @@
     <!-- Optional notification permission on Android 13+ (ignored on Android 10) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Remote self-update from GitHub Releases -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <!-- Optional ADB-granted permission so Xiaomi China ROM TVs that auto-disable
          Accessibility on standby/reboot can automatically restore TvPowerAccessibilityService.
          Never granted automatically; only active if the user runs `adb shell pm grant`. -->
@@ -92,6 +96,10 @@
                 <action android:name="com.example.action.WATCHDOG_CHECK" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".service.UpdateInstallReceiver"
+            android:exported="false" />
 
         <service
             android:name=".service.TvPowerAccessibilityService"

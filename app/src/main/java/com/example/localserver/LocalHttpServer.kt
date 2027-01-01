@@ -2,6 +2,8 @@ package com.example.localserver
 
 import android.content.Context
 import android.os.Build
+import com.example.BuildConfig
+import com.example.service.UpdateManager
 import com.example.data.local.DiagnosticLogBuffer
 import com.example.data.local.SettingsStore
 import com.example.data.model.FamilyMessage
@@ -55,6 +57,7 @@ class LocalHttpServer(
     private val onUnlockTvRequested: suspend () -> Unit = {},
     private val onStandbyTvRequested: () -> Unit = {},
     private val onPinUpdatedLocally: () -> Unit = {},
+    private val onUpdateRequested: () -> Unit = {},
     private val onStatusChanged: (LocalServerStatus) -> Unit
 ) {
     private val tag = "FS_LOCAL"
@@ -262,6 +265,15 @@ class LocalHttpServer(
 
             method == "GET" && path == "/api/tv/usage" -> handleUsage(headers, query, out)
 
+            method == "POST" && path == "/api/tv/update" -> {
+                if (authenticateSender(headers, query) == null) {
+                    writeJson(out, 401, JSONObject().put("error", "Chưa xác thực điện thoại."))
+                    return
+                }
+                onUpdateRequested()
+                writeJson(out, 200, JSONObject().put("ok", true))
+            }
+
             method == "POST" && path == "/api/tv/lock" -> handleLockTv(headers, body, out)
 
             method == "POST" && path == "/api/tv/unlock" -> handleUnlockTv(headers, out)
@@ -433,6 +445,8 @@ class LocalHttpServer(
             200,
             JSONObject()
                 .put("tvScreenOn", screenOn)
+                .put("appVersion", BuildConfig.VERSION_NAME)
+                .put("updateStatus", UpdateManager.status)
                 .put("serverNowMs", System.currentTimeMillis())
                 .put(
                     "device",

@@ -148,11 +148,17 @@ class CloudPairingClient {
     suspend fun reportUsage(
         rawServerUrl: String,
         deviceToken: String,
-        sessions: org.json.JSONArray
+        sessions: org.json.JSONArray,
+        appVersion: String,
+        updateStatus: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val httpBase = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
         runCatching {
-            val payload = JSONObject().put("sessions", sessions).toString()
+            val payload = JSONObject()
+                .put("sessions", sessions)
+                .put("appVersion", appVersion)
+                .put("updateStatus", updateStatus)
+                .toString()
             val req = Request.Builder()
                 .url("$httpBase/api/tv/usage")
                 .addHeader("Authorization", "Bearer $deviceToken")
@@ -196,7 +202,8 @@ class CloudPairingClient {
                         pinHash = obj.optString("pinHash").takeUnless { it == "null" }.orEmpty(),
                         pinVersion = obj.optLong("pinVersion", 0L),
                         hasPin = obj.optBoolean("hasPin", false),
-                        standbyRequestedAtMs = obj.optLong("standbyRequestedAtMs", 0L)
+                        standbyRequestedAtMs = obj.optLong("standbyRequestedAtMs", 0L),
+                        updateRequestedAtMs = obj.optLong("updateRequestedAtMs", 0L)
                     )
                 }
                 val arr = json.optJSONArray("messages")

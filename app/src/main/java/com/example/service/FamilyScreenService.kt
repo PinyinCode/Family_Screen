@@ -24,6 +24,7 @@ import android.os.PowerManager
 import android.view.Display
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.example.BuildConfig
 import com.example.FamilyScreenApp
 import com.example.MainActivity
 import com.example.R
@@ -335,14 +336,18 @@ class FamilyScreenService : Service() {
         if (settings.serverUrl.isBlank() || settings.deviceToken.isBlank()) return
         val sessions = WatchSessionTracker.getUsageSessions()
         val last = sessions.lastOrNull() ?: return
-        val signature = "${settings.deviceToken}:${sessions.size}:${last.id}:${last.offAtMs}"
+        val updateStatus = UpdateManager.status
+        val signature = "${settings.deviceToken}:${sessions.size}:${last.id}:${last.offAtMs}:" +
+            "${BuildConfig.VERSION_CODE}:$updateStatus"
         val now = SystemClock.elapsedRealtime()
         val heartbeatDue = last.offAtMs == null && now - lastUsageReportElapsedMs >= 30_000L
         if (signature == lastUsageSignature && !heartbeatDue) return
         app.cloudClient.reportUsage(
             settings.serverUrl,
             settings.deviceToken,
-            WatchSessionTracker.getUsageSessionsJson()
+            WatchSessionTracker.getUsageSessionsJson(),
+            BuildConfig.VERSION_NAME,
+            updateStatus
         ).onSuccess {
             lastUsageSignature = signature
             lastUsageReportElapsedMs = now
@@ -379,6 +384,9 @@ class FamilyScreenService : Service() {
                 }
                 if (ls.standbyRequestedAtMs > 0L && System.currentTimeMillis() - ls.standbyRequestedAtMs < 60_000L) {
                     app.standbyTv(ls.standbyRequestedAtMs)
+                }
+                if (ls.updateRequestedAtMs > 0L && System.currentTimeMillis() - ls.updateRequestedAtMs < 120_000L) {
+                    app.updateManager.onRemoteRequest(ls.updateRequestedAtMs, settings.tvLocked)
                 }
             }
         }

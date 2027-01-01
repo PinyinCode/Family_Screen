@@ -22,7 +22,8 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 val app = context.applicationContext as FamilyScreenApp
                 val settings = app.settingsStore.getSnapshot()
-                if (settings.autoStartOnBoot || settings.tvLocked) {
+                // After a remote update the service must come back even without auto-start.
+                if (settings.autoStartOnBoot || settings.tvLocked || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
                     app.logger.info("FS_BOOT", "Khởi động FamilyScreenService từ $action (locked=${settings.tvLocked})")
                     if (settings.serverUrl.isNotBlank() && settings.deviceToken.isNotBlank()) {
                         ServiceWatchdogReceiver.schedule(context, 15_000L)

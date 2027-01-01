@@ -41,6 +41,9 @@ class FamilyScreenApp : Application() {
     lateinit var cloudClient: com.example.data.remote.CloudPairingClient
         private set
 
+    lateinit var updateManager: com.example.service.UpdateManager
+        private set
+
     lateinit var localSenderStore: LocalSenderStore
         private set
 
@@ -118,6 +121,7 @@ class FamilyScreenApp : Application() {
                 standbyTv()
             }
         )
+        updateManager = com.example.service.UpdateManager(this, appScope, logger)
         localSenderStore = LocalSenderStore(this)
         localHttpServer = LocalHttpServer(
             context = this,
@@ -163,6 +167,9 @@ class FamilyScreenApp : Application() {
             },
             onStandbyTvRequested = {
                 standbyTv()
+            },
+            onUpdateRequested = {
+                appScope.launch { updateManager.checkAndInstall(settingsStore.getSnapshot().tvLocked) }
             },
             onPinUpdatedLocally = {
                 tvLockOverlay.refreshContent()
