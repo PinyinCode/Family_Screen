@@ -99,6 +99,21 @@ class TelegramGatewayPoller(
             prefs.edit().putLong("announced_bot_id", botId).apply()
         }
 
+        // Cache each authorized user's Render TV selection before Render can go offline.
+        for (userId in allowedUsers) {
+            val devices = fetchDevices(settings.serverUrl, userId) ?: continue
+            for (i in 0 until devices.length()) {
+                val device = devices.optJSONObject(i) ?: continue
+                if (device.optBoolean("selected")) {
+                    val selectedId = device.optString("deviceId")
+                    if (selectedId.matches(Regex("TV-[A-Z0-9]{8}"))) {
+                        prefs.edit().putString("target_$userId", selectedId).apply()
+                    }
+                    break
+                }
+            }
+        }
+
         // Delete the Render webhook before long polling. Render observes the lease below
         // and will not reclaim it while this Gateway is alive.
         lease(settings.serverUrl, "acquire", botToken)
