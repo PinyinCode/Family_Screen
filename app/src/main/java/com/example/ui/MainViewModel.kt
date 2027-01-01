@@ -174,6 +174,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun saveTelegramDirectApiCredentials(apiId: String, apiHash: String, onResult: (String?) -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching {
+                app.telegramDirectSecretStore.saveApiCredentials(apiId, apiHash)
+                app.settingsStore.setTelegramDirectApiConfigured(true)
+            }.onSuccess { onResult(null) }
+                .onFailure { onResult(it.message ?: "Không lưu được API credentials.") }
+        }
+    }
+
     fun updateTelegramDirectAuthorization(groupId: String, allowedUserIds: String, onResult: (String?) -> Unit = {}) {
         viewModelScope.launch {
             runCatching { app.settingsStore.updateTelegramDirectAuthorization(groupId, allowedUserIds) }
