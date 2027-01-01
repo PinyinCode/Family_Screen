@@ -227,6 +227,103 @@ class FamilyScreenApp : Application() {
         logger.info("FS_APP", "Khởi tạo Family Screen TV Receiver (Wi-Fi nội bộ + Cloud tùy chọn, không GMS/FCM)")
     }
 
+    /**
+     * Executes one authenticated Telegram Direct text command locally.
+     * The caller must pass sender/chat metadata from the MTProto update, never from message text.
+     * No Render request is made from this path.
+     */
+    suspend fun handleTelegramDirectCommand(
+        text: String,
+        chatId: Long,
+        senderUserId: Long,
+        telegramMessageId: Long,
+        messageDateSeconds: Long,
+        isForwarded: Boolean = false,
+        isEdited: Boolean = false
+    ): String {
+        val settings = settingsStore.getSnapshot()
+        val allowedGroupId = settings.telegramDirectGroupId.toLongOrNull()
+            ?: return "Telegram Direct chưa được cấu hình Group ID trên TV."
+        val allowedUsers = settings.telegramDirectAllowedUserIds
+            .split(",")
+            .mapNotNull { it.trim().toLongOrNull() }
+            .toSet()
+        val parsed = com.example.telegramdirect.TelegramDirectCommandParser.parse(
+            text = text,
+            chatId = chatId,
+            senderUserId = senderUserId,
+            targetDeviceId = settings.deviceId,
+            telegramMessageId = telegramMessageId,
+            messageDateSeconds = messageDateSeconds,
+            nowSeconds = System.currentTimeMillis() / 1000L,
+            allowedGroupId = allowedGroupId,
+            allowedSenderIds = allowedUsers,
+            isForwarded = isForwarded,
+            isEdited = isEdited
+        )
+        if (parsed !is com.example.telegramdirect.TelegramDirectCommandParser.Result.Accepted) {
+            val reason = (parsed as? com.example.telegramdirect.TelegramDirectCommandParser.Result.Rejected)?.reason
+            logger.warn("FS_TG_DIRECT", "Bỏ qua lệnh Telegram không hợp lệ: $reason")
+            return "Lệnh không hợp lệ hoặc không được cấp quyền."
+        }
+        if (!settingsStore.rememberTelegramDirectReplayKey(parsed.replayKey)) {
+            logger.warn("FS_TG_DIRECT", "Từ chối lệnh Telegram đã xử lý: ${parsed.replayKey}")
+            return "Lệnh này đã được xử lý trước đó."
+        }
+
+        val command = parsed.command
+        return when (command.action) {
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.STATUS -> {
+                val current = settingsStore.getSnapshot()
+                "TV: ${current.deviceName} ( ${current.deviceId} )\\n" +
+                    "Trạng thái: ${if (current.tvLocked) "ĐANG KHÓA" else "ĐANG MỞ"}\\n" +
+                    "Mạng: Wi-Fi/Render độc lập với Telegram Direct\\n" +
+                    "PIN cục bộ: ${if (current.hasLockPin) "Đã cài" else "Chưa cài"}"
+            }
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.MESSAGE -> {
+                val body = command.message ?: return "Tin nhắn trống."
+                val now = System.currentTimeMillis()
+                val message = com.example.data.model.FamilyMessage(
+                    id = "tg-direct-${command.chatId}-${command.telegramMessageId}",
+                    senderName = "Telegram • ${command.senderUserId}",
+                    body = body,
+                    createdAtMs = now
+                )
+                database.messageDao().insertIgnore(
+                    com.example.data.local.MessageEntity.fromDomain(message)
+                )
+                val current = settingsStore.getSnapshot()
+                messageGate.submit(message) {
+                    overlayManager.enqueue(
+                        message = message,
+                        options = com.example.overlay.OverlayDisplayOptions(
+                            durationSeconds = current.overlayDurationSeconds,
+                            position = current.overlayPosition,
+                            allowFocusForImportant = false,
+                            turnOffTvAfter = false,
+                            lockTvAfter = false
+                        )
+                    )
+                }
+                logger.info("FS_TG_DIRECT", "Đã nhận tin nhắn trực tiếp từ Telegram user ${command.senderUserId}")
+                "Đã gửi tin nhắn đến TV."
+            }
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.LOCK -> {
+                lockTv(version = System.currentTimeMillis(), syncToCloud = false)
+                val locked = settingsStore.getSnapshot().tvLocked
+                if (locked) "Đã khóa TV bằng Telegram Direct." else "Không thể khóa: hãy cài PIN cục bộ trên TV trước."
+            }
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.UNLOCK -> {
+                unlockTv(version = System.currentTimeMillis(), syncToCloud = false)
+                "Đã mở khóa TV bằng Telegram Direct."
+            }
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.DISMISS -> {
+                overlayManager.dismissCurrent()
+                "Đã đóng thông báo hiện tại."
+            }
+        }
+    }
+
     suspend fun lockTv(
         message: String? = null,
         standby: Boolean = false,
