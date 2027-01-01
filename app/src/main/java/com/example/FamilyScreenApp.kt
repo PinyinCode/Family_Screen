@@ -293,18 +293,18 @@ class FamilyScreenApp : Application() {
                     com.example.data.local.MessageEntity.fromDomain(message)
                 )
                 val current = settingsStore.getSnapshot()
-                messageGate.submit(message) {
-                    overlayManager.enqueue(
-                        message = message,
-                        options = com.example.overlay.OverlayDisplayOptions(
-                            durationSeconds = current.overlayDurationSeconds,
-                            position = current.overlayPosition,
-                            allowFocusForImportant = false,
-                            turnOffTvAfter = false,
-                            lockTvAfter = false
-                        )
+                // Direct Telegram messages stay local; do not use the shared gate whose
+                // skipped-message callback reports acknowledgements to Render.
+                overlayManager.enqueue(
+                    message = message,
+                    options = com.example.overlay.OverlayDisplayOptions(
+                        durationSeconds = current.overlayDurationSeconds,
+                        position = current.overlayPosition,
+                        allowFocusForImportant = false,
+                        turnOffTvAfter = false,
+                        lockTvAfter = false
                     )
-                }
+                )
                 logger.info("FS_TG_DIRECT", "Đã nhận tin nhắn trực tiếp từ Telegram user ${command.senderUserId}")
                 "Đã gửi tin nhắn đến TV."
             }
