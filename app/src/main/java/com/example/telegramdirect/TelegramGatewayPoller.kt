@@ -302,6 +302,9 @@ class TelegramGatewayPoller(
             answerCallback(callbackId, "Tài khoản hoặc nhóm chưa được cấp quyền.")
             return
         }
+        // Telegram callback queries expire after a short time. Acknowledge before
+        // any Render lookup or group relay so slow work cannot leave the button spinning.
+        answerCallback(callbackId, "Đang xử lý…")
         val data = callback.optString("data")
         val targetKey = "target_$userId"
         val targetId = prefs.getString(targetKey, null) ?: app.settingsStore.getSnapshot().deviceId
@@ -441,9 +444,21 @@ class TelegramGatewayPoller(
         else -> action
     }
 
+    private val acknowledgedCallbacks = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     private suspend fun answerCallback(id: String, text: String) {
-        if (id.isBlank()) return
-        runCatching { api("answerCallbackQuery", JSONObject().put("callback_query_id", id).put("text", text.take(180))) }
+        if (id.isBlank() || !acknowledgedCallbacks.add(id)) return
+        if (acknowledgedCallbacks.size > 1000) acknowledgedCallbacks.clear()
+        runCatching {
+            api("answerCallbackQuery", JSONObject().put("callback_query_id", id).put("text", text.take(180)))
+        }.onFailure { error ->
+            val message = error.message.orEmpty()
+            if (!message.contains("query is too old", ignoreCase = true) &&
+                !message.contains("query ID is invalid", ignoreCase = true) &&
+                !message.contains("response timeout expired", ignoreCase = true)) {
+                app.logger.warn("FS_TG_GATEWAY", "Không xác nhận được callback Telegram: $message")
+            }
+        }
     }
 
     private suspend fun sendMessage(chatId: Long, text: String, markup: JSONObject? = null) {
