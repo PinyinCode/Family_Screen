@@ -37,10 +37,14 @@ class TelegramDirectClient(
     private val mutableState = MutableStateFlow<State>(State.Stopped)
     val state: StateFlow<State> = mutableState.asStateFlow()
     @Volatile private var client: Client? = null
+    @Volatile private var lastAuthState: State = State.WaitingForPhone
 
     @Synchronized
     fun start() {
-        if (client != null) return
+        if (client != null) {
+            if (mutableState.value is State.Error) mutableState.value = lastAuthState
+            return
+        }
         if (android.os.Build.VERSION.SDK_INT < 26) {
             mutableState.value = State.Error("Telegram Direct cần Android 8.0 trở lên; Wi-Fi và Render vẫn dùng bình thường.")
             return
@@ -93,6 +97,7 @@ class TelegramDirectClient(
             parameters.systemVersion = android.os.Build.VERSION.RELEASE.orEmpty()
             parameters.applicationVersion = "Family Screen"
             send(parameters)
+            lastAuthState = State.WaitingForPhone
             mutableState.value = State.WaitingForPhone
         }.onFailure {
             mutableState.value = State.Error(it.message ?: "Không khởi động được Telegram Direct.")
@@ -147,12 +152,14 @@ class TelegramDirectClient(
     @Synchronized
     fun disconnect(logOut: Boolean = false) {
         val active = client ?: run {
+            lastAuthState = State.Stopped
             mutableState.value = State.Stopped
             return
         }
         if (logOut) active.send(TdApi.LogOut(), null)
         else active.send(TdApi.Close(), null)
         client = null
+        lastAuthState = State.Stopped
         mutableState.value = State.Stopped
     }
 
@@ -182,22 +189,27 @@ class TelegramDirectClient(
             is TdApi.AuthorizationStateWaitTdlibParameters -> {
                 // Parameters are sent immediately after Client creation.
             }
-            is TdApi.AuthorizationStateWaitPhoneNumber -> mutableState.value = State.WaitingForPhone
-            is TdApi.AuthorizationStateWaitCode -> mutableState.value = State.WaitingForCode
-            is TdApi.AuthorizationStateWaitPassword -> mutableState.value = State.WaitingForPassword
-            is TdApi.AuthorizationStateWaitEmailAddress -> mutableState.value = State.WaitingForEmail
-            is TdApi.AuthorizationStateWaitEmailCode -> mutableState.value = State.WaitingForEmailCode
-            is TdApi.AuthorizationStateWaitRegistration -> mutableState.value = State.WaitingForRegistration
+            is TdApi.AuthorizationStateWaitPhoneNumber -> setAuthState(State.WaitingForPhone)
+            is TdApi.AuthorizationStateWaitCode -> setAuthState(State.WaitingForCode)
+            is TdApi.AuthorizationStateWaitPassword -> setAuthState(State.WaitingForPassword)
+            is TdApi.AuthorizationStateWaitEmailAddress -> setAuthState(State.WaitingForEmail)
+            is TdApi.AuthorizationStateWaitEmailCode -> setAuthState(State.WaitingForEmailCode)
+            is TdApi.AuthorizationStateWaitRegistration -> setAuthState(State.WaitingForRegistration)
             is TdApi.AuthorizationStateWaitOtherDeviceConfirmation ->
-                mutableState.value = State.WaitingForOtherDevice(auth.link)
+                setAuthState(State.WaitingForOtherDevice(auth.link))
             is TdApi.AuthorizationStateReady -> {
-                mutableState.value = State.Connected
+                setAuthState(State.Connected)
                 app.logger.info("FS_TG_DIRECT", "Telegram Direct user session đã đăng nhập.")
             }
             is TdApi.AuthorizationStateLoggingOut,
             is TdApi.AuthorizationStateClosing,
-            is TdApi.AuthorizationStateClosed -> mutableState.value = State.Stopped
+            is TdApi.AuthorizationStateClosed -> setAuthState(State.Stopped)
         }
+    }
+
+    private fun setAuthState(state: State) {
+        lastAuthState = state
+        mutableState.value = state
     }
 
     private fun handleNewMessage(message: TdApi.Message) {
