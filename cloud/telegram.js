@@ -41,12 +41,41 @@ function registerTelegram(app, deps) {
     if (!state.telegramControlModes || typeof state.telegramControlModes !== "object") state.telegramControlModes = {};
     return state.telegramControlModes;
   }
+  function gatewayMap() {
+    const state = deps.getState();
+    if (!state.telegramGateways || typeof state.telegramGateways !== "object") state.telegramGateways = {};
+    return state.telegramGateways;
+  }
+  function selectedGateway(userId) {
+    const id = String(gatewayMap()[String(userId)] || "");
+    return pairedTvs().find(x => x.device.deviceId === id) || null;
+  }
+  function gatewayPicker(userId) {
+    const online = pairedTvs().filter(x => deps.isDeviceOnline(x.device.deviceId));
+    if (!online.length) return {
+      text: "Không có TV nào đang online để làm Gateway. Hãy bật một TV đã ghép nối rồi thử lại.",
+      keyboard: { inline_keyboard: [[{ text: "↻ Kiểm tra lại", callback_data: "gatewaypick" }], [{ text: "⬅️ Cài đặt", callback_data: "settings" }]] }
+    };
+    const current = String(gatewayMap()[String(userId)] || "");
+    return {
+      text: "🔀 Chọn TV làm Gateway nhận nút bấm Telegram. Chỉ TV đang online mới xuất hiện. Nếu Gateway mất kết nối, hãy mở lại mục này để chọn TV khác.",
+      keyboard: { inline_keyboard: online.slice(0, 30).map(({device:d}) => [{
+        text: (d.deviceName || d.deviceModel || "TV") + (d.deviceId === current ? " ✓" : "") + " · Online",
+        callback_data: "gateway:" + d.deviceId
+      }]).concat([[{ text: "⬅️ Cài đặt", callback_data: "settings" }]]) }
+    };
+  }
+  function gatewayIsOnline(userId) {
+    const gateway = selectedGateway(userId);
+    return Boolean(gateway && deps.isDeviceOnline(gateway.device.deviceId));
+  }
   function controlMode(userId) { return controlModeMap()[String(userId)] === "DIRECT" ? "DIRECT" : "RENDER"; }
   function modeMenu(userId) {
     const current = controlMode(userId);
     return { inline_keyboard: [
       [{ text: (current === "RENDER" ? "✓ " : "") + "Render Server", callback_data: "mode:render" }],
       [{ text: (current === "DIRECT" ? "✓ " : "") + "Telegram Direct", callback_data: "mode:direct" }],
+      [{ text: "📡 Chọn / đổi Gateway", callback_data: "gatewaypick" }],
       [{ text: "⬅️ Cài đặt", callback_data: "settings" }]
     ] };
   }
@@ -62,6 +91,7 @@ function registerTelegram(app, deps) {
       tvName + " đóng thông báo\n\n" +
       tvName + " đổi tên Tên mới\n" +
       "Tên TV phải khớp với tên trong ứng dụng. Nếu dùng nhiều TV trong cùng nhóm, hãy đặt tên riêng cho từng TV.\n" +
+      "Gateway hiện tại: " + (selectedGateway(userId) ? (selectedGateway(userId).device.deviceName || selectedGateway(userId).device.deviceId) + (gatewayIsOnline(userId) ? " · Online" : " · Offline") : "Chưa chọn") + "\n" +
       "TV cần đăng nhập Telegram Direct và cấp quyền cho nhóm cùng thành viên trong ứng dụng TV.";
   }
   function getSender(userId) {
@@ -236,7 +266,10 @@ function registerTelegram(app, deps) {
       return ask(chatId, raw.slice(1));
     }
     if (!device(userId)) { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
-    if (controlMode(userId) === "DIRECT") return send(chatId, "Bạn đang chọn Telegram Direct. Gửi lệnh trong nhóm bằng tài khoản Telegram gia đình, không gửi cho Bot.\n\n" + directHelp(userId), menu);
+    if (controlMode(userId) === "DIRECT") {
+      if (!gatewayIsOnline(userId)) { const pick = gatewayPicker(userId); return send(chatId, "Gateway chưa hoạt động hoặc đã mất kết nối. Hãy chọn lại Gateway để tiếp tục Redirect.\n\n" + pick.text, pick.keyboard); }
+      return send(chatId, "Bạn đang chọn Telegram Direct. Gửi lệnh trong nhóm bằng tài khoản Telegram gia đình, không gửi cho Bot.\n\n" + directHelp(userId), menu);
+    }
     const body = raw.startsWith("/send ") ? raw.slice(6).trim() : raw;
     const msg = await sendMessage(body, updateId, chatId, userId);
     const selectedDevice = device(userId);
@@ -278,13 +311,32 @@ function registerTelegram(app, deps) {
     }
     if (data === "settings") return send(chatId, "⚙️ Cài đặt Family Screen – chọn chức năng cần dùng.", settingsMenu);
     if (data === "controlmode") return send(chatId, "🔀 Chọn chế độ điều khiển:", modeMenu(userId));
-    if (data === "mode:render" || data === "mode:direct") {
-      controlModeMap()[userId] = data === "mode:direct" ? "DIRECT" : "RENDER";
+    if (data === "mode:render") {
+      controlModeMap()[userId] = "RENDER";
       await deps.saveStateNow();
-      deps.addAudit("TELEGRAM_CONTROL_MODE", "Telegram user " + userId + " chọn " + controlMode(userId));
-      return send(chatId, data === "mode:direct"
-        ? "✅ Đã chọn Telegram Direct. Từ giờ hãy gửi lệnh bằng tài khoản Telegram gia đình trong nhóm, không gửi cho Bot.\n\n" + directHelp(userId)
-        : "✅ Đã chọn Render Server. Các nút Bot điều khiển TV qua Render.", settingsMenu);
+      deps.addAudit("TELEGRAM_CONTROL_MODE", "Telegram user " + userId + " chọn RENDER");
+      return send(chatId, "✅ Đã chọn Render Server. Các nút Bot điều khiển TV qua Render.", settingsMenu);
+    }
+    if (data === "mode:direct") {
+      const pick = gatewayPicker(userId);
+      return send(chatId, "Bước 1/1: chọn TV Gateway cho chế độ Redirect. Chỉ TV online mới được chọn.\n\n" + pick.text, pick.keyboard);
+    }
+    if (data === "gatewaypick") {
+      const pick = gatewayPicker(userId);
+      return send(chatId, pick.text, pick.keyboard);
+    }
+    if (data.indexOf("gateway:") === 0) {
+      const deviceId = data.slice(8);
+      const pair = pairedTvs().find(x => x.device.deviceId === deviceId);
+      if (!pair || !deps.isDeviceOnline(deviceId)) {
+        const pick = gatewayPicker(userId);
+        return send(chatId, "TV này vừa offline hoặc không còn ghép nối. Hãy chọn một Gateway đang online.\n\n" + pick.text, pick.keyboard);
+      }
+      gatewayMap()[userId] = deviceId;
+      controlModeMap()[userId] = "DIRECT";
+      await deps.saveStateNow();
+      deps.addAudit("TELEGRAM_GATEWAY_SELECTED", "Telegram user " + userId + " chọn Gateway " + (pair.device.deviceName || deviceId));
+      return send(chatId, "✅ Đã chọn " + (pair.device.deviceName || deviceId) + " làm Gateway và bật Redirect. Nếu Gateway này tắt hoặc mất kết nối, mở lại Chế độ điều khiển → Chọn / đổi Gateway để chọn TV đang online khác. Các TV khác vẫn giữ Direct độc lập.", settingsMenu);
     }
     if (data === "mainmenu") return send(chatId, "Family Screen – menu chính.", menu);
     if (data === "picktv") { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || settingsMenu); }
@@ -320,7 +372,10 @@ function registerTelegram(app, deps) {
     if (data === "audit") return send(chatId, audit(userId), settingsMenu);
     if (data.indexOf("ask:") === 0) {
       if (!device(userId)) { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
-      if (controlMode(userId) === "DIRECT") return send(chatId, "Đang dùng Telegram Direct. Hãy gửi lệnh trực tiếp trong nhóm bằng tài khoản gia đình.\n\n" + directHelp(userId), settingsMenu);
+      if (controlMode(userId) === "DIRECT") {
+        if (!gatewayIsOnline(userId)) { const pick = gatewayPicker(userId); return send(chatId, "Gateway chính không online. Hãy chọn lại Gateway trước khi tiếp tục.\n\n" + pick.text, pick.keyboard); }
+        return send(chatId, "Đang dùng Telegram Direct. Hãy gửi lệnh trực tiếp trong nhóm bằng tài khoản gia đình.\n\n" + directHelp(userId), settingsMenu);
+      }
       if (lacksPin(data.slice(4), userId)) return send(chatId, NO_PIN_TEXT, settingsMenu);
       return ask(chatId, data.slice(4));
     }
