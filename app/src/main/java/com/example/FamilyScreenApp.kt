@@ -351,9 +351,12 @@ class FamilyScreenApp : Application() {
             }
             com.example.telegramdirect.TelegramDirectCommandParser.Action.STATUS -> {
                 val current = settingsStore.getSnapshot()
+                val screenOn = com.example.service.WatchSessionTracker.getUsageSessions()
+                    .lastOrNull()?.let { it.offAtMs == null } ?: false
                 "TV: ${current.deviceName} (${current.deviceId})\n" +
-                    "Trạng thái: ${if (current.tvLocked) "ĐANG KHÓA" else "ĐANG MỞ"}\n" +
-                    "Mạng: Wi-Fi/Render độc lập với Telegram Direct\n" +
+                    "Màn hình: ${if (screenOn) "ĐANG BẬT" else "ĐANG TẮT / STANDBY"}\n" +
+                    "Ứng dụng: ${if (screenOn) "Đang hoạt động" else "Không ghi nhận phiên xem đang mở"}\n" +
+                    "Khóa: ${if (current.tvLocked) "ĐANG KHÓA" else "ĐANG MỞ"}\n" +
                     "PIN cục bộ: ${if (current.hasLockPin) "Đã cài" else "Chưa cài"}"
             }
             com.example.telegramdirect.TelegramDirectCommandParser.Action.MESSAGE -> {
