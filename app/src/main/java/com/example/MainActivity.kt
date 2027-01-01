@@ -350,6 +350,7 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                     telegramDirectState = telegramDirectState,
                     onStartTelegramDirect = { viewModel.startTelegramDirect() },
                     onDisconnectTelegramDirect = { viewModel.disconnectTelegramDirect() },
+                    onLogoutTelegramDirect = { viewModel.logoutTelegramDirect() },
                     onSubmitTelegramPhone = { viewModel.submitTelegramPhone(it) },
                     onSubmitTelegramCode = { viewModel.submitTelegramCode(it) },
                     onSubmitTelegramPassword = { viewModel.submitTelegramPassword(it) },
