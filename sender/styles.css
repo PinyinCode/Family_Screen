@@ -674,3 +674,18 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
   border-radius: 50%;
   background: var(--danger);
 }
+
+/* Lịch sử: bộ lọc và lịch sử mở TV */
+.history-filter { display: flex; gap: 8px; }
+.filter-btn {
+  flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--surface-soft); color: var(--muted); font: inherit; font-weight: 600; cursor: pointer;
+}
+.filter-btn.active { border-color: var(--primary); color: var(--primary); }
+#usage-view { display: flex; flex-direction: column; gap: 12px; }
+#usage-view.hidden, #messages-view.hidden { display: none; }
+.usage-today { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.usage-today strong { color: var(--primary); }
+.usage-day { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; color: var(--muted); }
+.usage-day strong { color: var(--text); }
+.usage-time { color: var(--text); }

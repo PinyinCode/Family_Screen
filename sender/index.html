@@ -231,7 +231,35 @@
       </div>
 
       <div class="tab-panel" data-panel="history">
-      <section class="card">
+      <div class="history-filter" role="group" aria-label="Loại lịch sử">
+        <button class="filter-btn active" type="button" data-history-filter="usage" aria-pressed="true">Mở TV</button>
+        <button class="filter-btn" type="button" data-history-filter="messages" aria-pressed="false">Tin nhắn</button>
+      </div>
+
+      <div id="usage-view">
+        <section class="card">
+          <div class="card-head">
+            <h2>Trạng thái hiện tại</h2>
+            <span id="usage-state-pill" class="pill pill-muted">Chưa rõ</span>
+          </div>
+          <p id="usage-state-text" class="helper">Đang tải...</p>
+          <div class="usage-today">
+            <span>Tổng thời gian hôm nay</span>
+            <strong id="usage-today-total">–</strong>
+          </div>
+        </section>
+        <section class="card">
+          <div class="card-head">
+            <h2>Lịch sử mở TV</h2>
+            <button id="refresh-usage-btn" class="btn-link" type="button">Làm mới</button>
+          </div>
+          <div id="usage-list" class="history-list">
+            <p class="helper">Chưa có dữ liệu.</p>
+          </div>
+        </section>
+      </div>
+
+      <section id="messages-view" class="card hidden">
         <div class="card-head">
           <h2>Tin đã gửi gần đây</h2>
           <div class="head-actions">

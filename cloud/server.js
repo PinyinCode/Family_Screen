@@ -22,6 +22,8 @@ const {
   cleanupExpired
 } = require("./store");
 
+const { mergeUsageSessions, buildUsageResponse } = require("./usage");
+
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
 const MEDIA_SIGNING_SECRET = process.env.MEDIA_SIGNING_SECRET || crypto.randomBytes(32).toString("hex");
@@ -635,6 +637,30 @@ app.get("/api/messages", (req, res) => {
 });
 
 // ---- Child Lock, PIN & Remote Standby ----
+// ---- TV on/off history ----
+app.post("/api/tv/usage", (req, res) => {
+  const device = findDevice(extractBearer(req));
+  if (!device) return res.status(401).json({ error: "Chưa xác thực tivi." });
+  const now = Date.now();
+  device.lastSeenMs = now;
+  device.usageReportedAtMs = now;
+  const changed = mergeUsageSessions(device, req.body?.sessions);
+  // Heartbeats only move timestamps: persist them at most once a minute.
+  if (changed || now - Number(device.usageSavedAtMs || 0) > 60_000) {
+    device.usageSavedAtMs = now;
+    saveState();
+  }
+  res.json({ ok: true });
+});
+
+app.get("/api/tv/usage", (req, res) => {
+  const sender = findSender(extractBearer(req));
+  if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
+  const device = getState().devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
+  if (!device) return res.status(404).json({ error: "Không tìm thấy tivi." });
+  res.json(buildUsageResponse(device, Date.now()));
+});
+
 app.post("/api/tv/lock", (req, res) => {
   const sender = findSender(extractBearer(req));
   if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });

@@ -5,7 +5,10 @@ import android.content.SharedPreferences
 import android.hardware.display.DisplayManager
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.Display
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
 
 /**
@@ -33,7 +36,13 @@ object WatchSessionTracker {
     private const val HEARTBEAT_SLEEP_GAP_ON_RESTART_MS = 60_000L // 60s gap on cold service start -> TV was off
     private const val MIN_PERSIST_INTERVAL_MS = 5_000L
 
+    private const val KEY_USAGE_LOG = "usage_log_v1"
+
     private val lock = Any()
+    private val usageLog = TvUsageLog()
+
+    @Volatile
+    private var bootCount: Int = 0
 
     @Volatile
     private var prefs: SharedPreferences? = null
@@ -65,6 +74,8 @@ object WatchSessionTracker {
             val appContext = context.applicationContext
             val sp = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs = sp
+            bootCount = Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, 0)
+            usageLog.decode(sp.getString(KEY_USAGE_LOG, "").orEmpty())
             val now = SystemClock.elapsedRealtime()
             val physicallyOn = isDisplayInteractive(appContext)
             val savedStart = sp.getLong(KEY_SESSION_START_ELAPSED, -1L)
@@ -233,14 +244,37 @@ object WatchSessionTracker {
 
     private fun persistLocked(now: Long, force: Boolean) {
         val sp = prefs ?: return
+        // Feed the on/off history on every heartbeat, before the write throttle below.
+        usageLog.observe(
+            screenOn = isScreenInteractive && !isBlackoutStandbyActive,
+            nowElapsedMs = now,
+            nowWallMs = System.currentTimeMillis(),
+            boot = bootCount
+        )
         if (!force && (now - lastPersistedElapsedMs) < MIN_PERSIST_INTERVAL_MS) return
         lastPersistedElapsedMs = now
         sp.edit()
+            .putString(KEY_USAGE_LOG, usageLog.encode())
             .putLong(KEY_SESSION_START_ELAPSED, sessionStartElapsedMs)
             .putLong(KEY_LAST_HEARTBEAT_ELAPSED, now)
             .putLong(KEY_LAST_SCREEN_OFF_ELAPSED, lastScreenOffElapsedMs ?: -1L)
             .putBoolean(KEY_LAST_SCREEN_ON, isScreenInteractive && !isBlackoutStandbyActive)
             .apply()
+    }
+
+    /** Newest last. */
+    fun getUsageSessions(): List<TvUsageSession> = synchronized(lock) { usageLog.sessions() }
+
+    fun getUsageSessionsJson(limit: Int = 100): JSONArray = JSONArray().apply {
+        getUsageSessions().takeLast(limit).forEach { s ->
+            put(
+                JSONObject()
+                    .put("id", s.id)
+                    .put("onAtMs", s.onAtMs)
+                    .put("offAtMs", s.offAtMs ?: JSONObject.NULL)
+                    .put("lastSeenAtMs", s.lastSeenAtMs)
+            )
+        }
     }
 
     fun getCurrentSessionDurationMs(): Long {

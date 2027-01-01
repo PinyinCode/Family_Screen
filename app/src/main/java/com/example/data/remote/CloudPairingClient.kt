@@ -144,6 +144,26 @@ class CloudPairingClient {
         }
     }
 
+    /** Uploads the TV on/off history so the phone can show it while away from home. */
+    suspend fun reportUsage(
+        rawServerUrl: String,
+        deviceToken: String,
+        sessions: org.json.JSONArray
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val httpBase = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
+        runCatching {
+            val payload = JSONObject().put("sessions", sessions).toString()
+            val req = Request.Builder()
+                .url("$httpBase/api/tv/usage")
+                .addHeader("Authorization", "Bearer $deviceToken")
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            syncClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) error("HTTP ${res.code}")
+            }
+        }
+    }
+
     suspend fun fetchMissedMessages(
         rawServerUrl: String,
         deviceToken: String,

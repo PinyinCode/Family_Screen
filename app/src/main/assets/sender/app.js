@@ -44,9 +44,17 @@
     tvPinInput: document.getElementById("tv-pin-input"),
     savePinBtn: document.getElementById("save-pin-btn"),
     lockStatusText: document.getElementById("lock-status-text"),
-    historyList: document.getElementById("history-list")
+    historyList: document.getElementById("history-list"),
+    usageView: document.getElementById("usage-view"),
+    messagesView: document.getElementById("messages-view"),
+    usageStatePill: document.getElementById("usage-state-pill"),
+    usageStateText: document.getElementById("usage-state-text"),
+    usageTodayTotal: document.getElementById("usage-today-total"),
+    usageList: document.getElementById("usage-list"),
+    refreshUsageBtn: document.getElementById("refresh-usage-btn")
   };
 
+  const USAGE_KEY = "family_screen_usage_v1";
   const DURATION_KEY = "family_screen_duration_v1";
   const SENDER_CHOICE_KEY = "family_screen_sender_choice_v1";
   const SENDER_CUSTOM_KEY = "family_screen_sender_custom_v1";
@@ -63,6 +71,21 @@
   let lastTvLocked = false;
   let lastTvHasPin = false;
   let lastTvCanStandby = true;
+  // Keep the last copy: in Wi-Fi mode the TV cannot be reached once it is fully off.
+  let tvUsage = loadUsage();
+
+  function loadUsage() {
+    try {
+      return JSON.parse(localStorage.getItem(USAGE_KEY) || "null");
+    } catch {
+      return null;
+    }
+  }
+
+  function isTvOn() {
+    // A TV in standby can still be reachable, so trust its screen state when known.
+    return lastTvOnline && tvUsage?.tvScreenOn !== false;
+  }
 
   function applySenderChoice(choice) {
     selectedSenderChoice = choice;
@@ -116,6 +139,10 @@
   }
 
   function saveSession(next) {
+    if (!next || next.senderToken !== session?.senderToken) {
+      localStorage.removeItem(USAGE_KEY);
+      tvUsage = null;
+    }
     session = next;
     if (next) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -201,7 +228,7 @@
       return;
     }
     el.tvSessionCard.classList.remove("hidden");
-    if (!lastTvOnline) {
+    if (!isTvOn()) {
       el.tvSessionCard.classList.add("is-offline");
       el.tvSessionMetrics.classList.add("hidden");
       el.tvSessionNote.textContent = "Tivi hiện đang tắt hoặc tạm nghỉ.";
@@ -209,9 +236,11 @@
       return;
     }
     el.tvSessionCard.classList.remove("is-offline");
-    if (lastTvSessionStartedAtMs && lastTvSessionStartedAtMs > 0) {
-      const elapsedMs = Math.max(0, Date.now() - lastTvSessionStartedAtMs);
-      el.tvOpenedAtValue.textContent = formatOpenedAtVi(lastTvSessionStartedAtMs);
+    const openSession = usageSessions().find((s) => s.isOpen);
+    const startedAtMs = openSession?.onAtMs || lastTvSessionStartedAtMs;
+    if (startedAtMs && startedAtMs > 0) {
+      const elapsedMs = Math.max(0, Date.now() - startedAtMs);
+      el.tvOpenedAtValue.textContent = formatOpenedAtVi(startedAtMs);
       el.tvWatchedValue.textContent = formatWatchedDurationVi(elapsedMs);
       el.tvSessionMetrics.classList.remove("hidden");
       el.tvSessionNote.classList.add("hidden");
@@ -257,10 +286,146 @@
     if (sessionStartedAtMs !== undefined) {
       lastTvSessionStartedAtMs = Number(sessionStartedAtMs) > 0 ? Number(sessionStartedAtMs) : null;
     }
-    el.tvStatusPill.textContent = online ? "TV đang mở" : "TV chưa mở";
-    el.tvStatusPill.className = online ? "pill pill-ok" : "pill pill-warn";
-    renderTvSessionBanner();
+    renderTvStatus();
     renderLockCard(lockData);
+  }
+
+  function renderTvStatus() {
+    el.tvStatusPill.textContent = isTvOn() ? "TV đang mở" : "TV đã tắt";
+    el.tvStatusPill.className = isTvOn() ? "pill pill-ok" : "pill pill-warn";
+    renderTvSessionBanner();
+    renderUsage();
+  }
+
+  // TV clock is the time source; a session is "open" only while the TV is reachable and lit.
+  function usageSessions() {
+    const list = tvUsage?.sessions || [];
+    return list.map((s, i) => {
+      const isOpen = s.offAtMs === null && i === list.length - 1 && isTvOn();
+      const endMs = isOpen ? Math.max(Date.now(), s.lastSeenAtMs) : (s.offAtMs ?? s.lastSeenAtMs);
+      return { ...s, isOpen, endMs };
+    });
+  }
+
+  function startOfDay(ms) {
+    const d = new Date(ms);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }
+
+  function nextDay(dayMs) {
+    const d = new Date(dayMs);
+    d.setDate(d.getDate() + 1);
+    return d.getTime();
+  }
+
+  // A session that crosses midnight is split so each day only counts its own minutes.
+  function groupUsageByDay(sessions) {
+    const days = new Map();
+    sessions.forEach((s) => {
+      let from = s.onAtMs;
+      do {
+        const day = startOfDay(from);
+        const to = Math.min(s.endMs, nextDay(day));
+        if (!days.has(day)) days.set(day, { day, totalMs: 0, rows: [] });
+        const group = days.get(day);
+        group.totalMs += Math.max(0, to - from);
+        group.rows.push({ from, to, isOpen: s.isOpen && to === s.endMs });
+        from = to;
+      } while (from < s.endMs);
+    });
+    return [...days.values()].sort((a, b) => b.day - a.day);
+  }
+
+  function formatClock(ms) {
+    return new Date(ms).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", hour12: false });
+  }
+
+  function formatDayLabel(dayMs) {
+    const today = startOfDay(Date.now());
+    if (dayMs === today) return "Hôm nay";
+    if (nextDay(dayMs) === today) return "Hôm qua";
+    return new Date(dayMs).toLocaleDateString("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit" });
+  }
+
+  function makeNode(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function renderUsage() {
+    const sessions = usageSessions();
+    const days = groupUsageByDay(sessions);
+    const deviceName = tvUsage?.device?.deviceName || session?.device?.deviceName || "Tivi gia đình";
+    const deviceModel = tvUsage?.device?.deviceModel || session?.device?.deviceModel || "";
+    const device = deviceModel ? `${deviceName} (${deviceModel})` : deviceName;
+
+    el.usageStatePill.textContent = isTvOn() ? "Đang mở" : "Đã tắt";
+    el.usageStatePill.className = isTvOn() ? "pill pill-ok" : "pill pill-warn";
+
+    const last = sessions[sessions.length - 1];
+    if (last?.isOpen) {
+      el.usageStateText.textContent = `${device} • bật lúc ${formatOpenedAtVi(last.onAtMs)}, đã xem ${formatWatchedDurationVi(last.endMs - last.onAtMs)}`;
+    } else if (last && !isTvOn()) {
+      el.usageStateText.textContent = `${device} • tắt lúc ${formatOpenedAtVi(last.endMs)}`;
+    } else {
+      el.usageStateText.textContent = device;
+    }
+
+    const today = days.find((d) => d.day === startOfDay(Date.now()));
+    el.usageTodayTotal.textContent = sessions.length
+      ? (today ? formatWatchedDurationVi(today.totalMs) : "0 phút")
+      : "–";
+
+    el.usageList.innerHTML = "";
+    if (!sessions.length) {
+      el.usageList.appendChild(makeNode("p", "helper", "Chưa có dữ liệu. Lịch sử được ghi từ khi TV cài bản APK mới."));
+      return;
+    }
+    days.forEach((group) => {
+      const head = makeNode("div", "usage-day");
+      head.append(
+        makeNode("strong", "", formatDayLabel(group.day)),
+        makeNode("span", "", `Tổng ${formatWatchedDurationVi(group.totalMs)}`)
+      );
+      el.usageList.appendChild(head);
+      [...group.rows].reverse().forEach((row) => {
+        const item = makeNode("div", "history-item");
+        const meta = makeNode("div", "history-meta");
+        const off = row.isOpen ? "đang mở" : `tắt ${formatClock(row.to)}`;
+        meta.append(
+          makeNode("span", "usage-time", `Bật ${formatClock(row.from)} → ${off}`),
+          makeNode("span", row.isOpen ? "pill pill-ok" : "pill pill-muted", formatWatchedDurationVi(row.to - row.from))
+        );
+        item.append(meta, makeNode("small", "helper", device));
+        el.usageList.appendChild(item);
+      });
+    });
+  }
+
+  async function fetchUsage() {
+    if (!session?.senderToken) return;
+    try {
+      const data = await apiFetch("/api/tv/usage");
+      if (!Array.isArray(data.sessions)) return;
+      tvUsage = data;
+      localStorage.setItem(USAGE_KEY, JSON.stringify(data));
+    } catch {
+      // Old server or TV unreachable: keep the cached history.
+    }
+    renderTvStatus();
+  }
+
+  function showHistoryFilter(name) {
+    document.querySelectorAll("[data-history-filter]").forEach((btn) => {
+      const active = btn.getAttribute("data-history-filter") === name;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+    el.usageView.classList.toggle("hidden", name !== "usage");
+    el.messagesView.classList.toggle("hidden", name !== "messages");
   }
 
   async function apiFetch(path, options = {}) {
@@ -575,6 +740,7 @@
 
   async function fetchHistory() {
     if (!session?.senderToken) return;
+    fetchUsage();
     try {
       const data = await apiFetch("/api/messages?sinceSeq=0");
       updateTvPill(Boolean(data.tvOnline), data.tvSessionStartedAtMs, data);
@@ -696,6 +862,10 @@
   el.savePinBtn?.addEventListener("click", handleSavePin);
   el.tvPinInput?.addEventListener("input", () => {
     el.tvPinInput.value = el.tvPinInput.value.replace(/\D/g, "").slice(0, 4);
+  });
+  el.refreshUsageBtn.addEventListener("click", fetchHistory);
+  document.querySelectorAll("[data-history-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => showHistoryFilter(btn.getAttribute("data-history-filter")));
   });
   el.refreshHistoryBtn.addEventListener("click", fetchHistory);
   el.clearHistoryBtn.addEventListener("click", clearAllMessages);

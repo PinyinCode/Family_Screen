@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.os.PowerManager
 import android.view.Display
 import androidx.core.app.NotificationCompat
@@ -96,6 +97,7 @@ class FamilyScreenService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     WatchSessionTracker.onScreenOff()
+                    serviceScope.launch { reportUsageIfNeeded() }
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     handleWakeDetected(source = "ScreenOn")
@@ -320,6 +322,33 @@ class FamilyScreenService : Service() {
         }
     }
 
+    @Volatile
+    private var lastUsageSignature = ""
+
+    @Volatile
+    private var lastUsageReportElapsedMs = 0L
+
+    /** Sends the history when it changes, and every 30s while the TV is on. */
+    private suspend fun reportUsageIfNeeded() {
+        val settings = app.settingsStore.getSnapshot()
+        if (settings.connectionMode != ConnectionMode.CLOUD_REMOTE) return
+        if (settings.serverUrl.isBlank() || settings.deviceToken.isBlank()) return
+        val sessions = WatchSessionTracker.getUsageSessions()
+        val last = sessions.lastOrNull() ?: return
+        val signature = "${settings.deviceToken}:${sessions.size}:${last.id}:${last.offAtMs}"
+        val now = SystemClock.elapsedRealtime()
+        val heartbeatDue = last.offAtMs == null && now - lastUsageReportElapsedMs >= 30_000L
+        if (signature == lastUsageSignature && !heartbeatDue) return
+        app.cloudClient.reportUsage(
+            settings.serverUrl,
+            settings.deviceToken,
+            WatchSessionTracker.getUsageSessionsJson()
+        ).onSuccess {
+            lastUsageSignature = signature
+            lastUsageReportElapsedMs = now
+        }
+    }
+
     private suspend fun syncOnceIfPaired() {
         val settings = app.settingsStore.getSnapshot()
         if (settings.connectionMode != ConnectionMode.CLOUD_REMOTE) return
@@ -388,6 +417,7 @@ class FamilyScreenService : Service() {
                         if (state != ConnectionState.CONNECTED && state != ConnectionState.CONNECTING) {
                             app.webSocketManager.reconnectNowIfDesired("HttpSyncLoop")
                         }
+                        reportUsageIfNeeded()
                         syncOnceIfPaired()
                     } else if (settings.connectionMode == ConnectionMode.LOCAL_WIFI) {
                         if (!app.localHttpServer.isRunning()) {

@@ -260,6 +260,8 @@ class LocalHttpServer(
                 writeJson(out, 200, JSONObject().put("ok", true).put("deletedId", id))
             }
 
+            method == "GET" && path == "/api/tv/usage" -> handleUsage(headers, query, out)
+
             method == "POST" && path == "/api/tv/lock" -> handleLockTv(headers, body, out)
 
             method == "POST" && path == "/api/tv/unlock" -> handleUnlockTv(headers, out)
@@ -417,6 +419,29 @@ class LocalHttpServer(
             .put("tvSessionStartedAtMs", WatchSessionTracker.getSessionStartWallTimeMs())
         attachTvStatusFields(resp)
         writeJson(out, 201, resp)
+    }
+
+    private fun handleUsage(headers: Map<String, String>, query: Map<String, String>, out: OutputStream) {
+        if (authenticateSender(headers, query) == null) {
+            writeJson(out, 401, JSONObject().put("error", "Chưa xác thực điện thoại."))
+            return
+        }
+        val settings = runBlocking { settingsStore.getSnapshot() }
+        val screenOn = WatchSessionTracker.getUsageSessions().lastOrNull()?.let { it.offAtMs == null } ?: false
+        writeJson(
+            out,
+            200,
+            JSONObject()
+                .put("tvScreenOn", screenOn)
+                .put("serverNowMs", System.currentTimeMillis())
+                .put(
+                    "device",
+                    JSONObject()
+                        .put("deviceName", settings.deviceName)
+                        .put("deviceModel", Build.MODEL ?: "Android TV")
+                )
+                .put("sessions", WatchSessionTracker.getUsageSessionsJson())
+        )
     }
 
     private fun handleLockTv(headers: Map<String, String>, body: ByteArray, out: OutputStream) {
