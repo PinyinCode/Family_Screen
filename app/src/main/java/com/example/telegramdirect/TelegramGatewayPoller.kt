@@ -240,6 +240,10 @@ class TelegramGatewayPoller(
 
     private suspend fun showSettings(chatId: Long) {
         val keyboard = JSONObject().put("inline_keyboard", JSONArray()
+            .put(JSONArray().put(JSONObject().put("text", "🔒 Khóa TV").put("callback_data", "ask:lock"))
+                .put(JSONObject().put("text", "🔓 Mở khóa").put("callback_data", "ask:unlock")))
+            .put(JSONArray().put(JSONObject().put("text", "🌙 Standby").put("callback_data", "ask:standby"))
+                .put(JSONObject().put("text", "🔒 + Standby").put("callback_data", "ask:lockstandby")))
             .put(JSONArray().put(JSONObject().put("text", "📺 Đổi TV đích").put("callback_data", "picktv")))
             .put(JSONArray().put(JSONObject().put("text", "🔀 Chế độ điều khiển").put("callback_data", "controlmode")))
             .put(JSONArray().put(JSONObject().put("text", "⬅️ Menu chính").put("callback_data", "mainmenu"))))
