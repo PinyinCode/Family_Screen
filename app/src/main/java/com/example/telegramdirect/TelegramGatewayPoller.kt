@@ -1,0 +1,272 @@
+package com.example.telegramdirect
+
+import android.content.Context
+import com.example.FamilyScreenApp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+/**
+ * Bot API callback receiver for the selected Gateway TV.
+ *
+ * The TV's existing TDLib session remains the command receiver. This poller only turns
+ * authorized Bot callback presses into signed-by-Telegram bot messages in the family group.
+ */
+class TelegramGatewayPoller(
+    context: Context,
+    private val app: FamilyScreenApp,
+    private val scope: CoroutineScope
+) {
+    private val prefs = context.getSharedPreferences("telegram_gateway_poller", Context.MODE_PRIVATE)
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(40, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .build()
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+    @Volatile private var job: Job? = null
+    @Volatile private var stopping = false
+    @Volatile private var botId = 0L
+    @Volatile private var botToken = ""
+
+    fun start() {
+        if (job?.isActive == true) return
+        stopping = false
+        job = scope.launch {
+            runCatching { pollLoop() }.onFailure {
+                if (it !is CancellationException) app.logger.warn("FS_TG_GATEWAY", "Gateway dừng: ${it.message}")
+            }
+        }
+    }
+
+    fun stop() {
+        stopping = true
+        job?.cancel()
+        job = null
+    }
+
+    fun isRunning(): Boolean = job?.isActive == true
+
+    private suspend fun pollLoop() {
+        botToken = app.telegramDirectSecretStore.getBotToken().orEmpty()
+        require(botToken.isNotBlank()) { "Chưa lưu Bot API Token trên TV Gateway." }
+        val settings = app.settingsStore.getSnapshot()
+        val groupId = settings.telegramDirectGroupId.toLongOrNull()
+            ?: error("Chưa cấu hình Group ID Telegram trên TV Gateway.")
+        val allowedUsers = settings.telegramDirectAllowedUserIds.split(",")
+            .mapNotNull { it.trim().toLongOrNull() }.toSet()
+        require(allowedUsers.isNotEmpty()) { "Chưa cấu hình Telegram User ID được phép." }
+
+        val me = api("getMe", JSONObject())
+        botId = me.optLong("id")
+        require(botId > 0L && me.optBoolean("is_bot")) { "Không xác minh được Bot ID." }
+        app.logger.info("FS_TG_GATEWAY", "Gateway đã xác minh Bot ID $botId (@${me.optString("username")}).")
+        val lastAnnounced = prefs.getLong("announced_bot_id", 0L)
+        if (lastAnnounced != botId) {
+            sendMessage(groupId, "Family Screen Gateway Bot ID: $botId\nHãy thêm ID này vào danh sách Telegram User ID được phép trên TẤT CẢ TV cần nhận lệnh Bot.")
+            prefs.edit().putLong("announced_bot_id", botId).apply()
+        }
+
+        // Delete the Render webhook before long polling. Render observes the lease below
+        // and will not reclaim it while this Gateway is alive.
+        api("deleteWebhook", JSONObject().put("drop_pending_updates", false))
+        lease(settings.serverUrl, "acquire", botToken)
+        var offset = prefs.getLong("update_offset", 0L)
+        var lastHeartbeat = 0L
+
+        while (scope.isActive && !stopping) {
+            val now = System.currentTimeMillis()
+            if (now - lastHeartbeat > 25_000L) {
+                runCatching { lease(settings.serverUrl, "heartbeat", botToken) }
+                lastHeartbeat = now
+            }
+            val updates = api("getUpdates", JSONObject()
+                .put("offset", offset)
+                .put("timeout", 25)
+                .put("allowed_updates", JSONArray().put("callback_query")))
+            val array = updates as? JSONArray ?: JSONArray()
+            for (i in 0 until array.length()) {
+                val update = array.optJSONObject(i) ?: continue
+                val updateId = update.optLong("update_id", -1L)
+                if (updateId >= 0L) {
+                    offset = updateId + 1L
+                    prefs.edit().putLong("update_offset", offset).apply()
+                }
+                val callback = update.optJSONObject("callback_query") ?: continue
+                handleCallback(callback, groupId, allowedUsers, settings.serverUrl)
+                if (stopping) break
+            }
+        }
+    }
+
+    private suspend fun handleCallback(
+        callback: JSONObject,
+        groupId: Long,
+        allowedUsers: Set<Long>,
+        serverUrl: String
+    ) {
+        val userId = callback.optJSONObject("from")?.optLong("id") ?: return
+        val callbackId = callback.optString("id")
+        val message = callback.optJSONObject("message")
+        val chat = message?.optJSONObject("chat")
+        val chatId = chat?.optLong("id") ?: return
+        val chatType = chat.optString("type")
+        if (userId !in allowedUsers || (chatType != "private" && chatId != groupId)) {
+            answerCallback(callbackId, "Tài khoản hoặc nhóm chưa được cấp quyền.")
+            return
+        }
+        val data = callback.optString("data")
+        val targetKey = "target_$userId"
+        val targetId = prefs.getString(targetKey, null) ?: app.settingsStore.getSnapshot().deviceId
+
+        when {
+            data.startsWith("tv:") -> {
+                val selected = data.removePrefix("tv:")
+                if (!selected.matches(Regex("TV-[A-Z0-9]{8}"))) {
+                    answerCallback(callbackId, "TV không hợp lệ.")
+                } else {
+                    prefs.edit().putString(targetKey, selected).apply()
+                    answerCallback(callbackId, "Đã chọn $selected.")
+                }
+            }
+            data.startsWith("ask:") -> {
+                val action = data.removePrefix("ask:")
+                if (action !in setOf("lock", "unlock", "standby", "lockstandby")) {
+                    answerCallback(callbackId, "Thao tác không hỗ trợ.")
+                    return
+                }
+                answerCallback(callbackId, "Xác nhận thao tác")
+                sendMessage(chatId, "Xác nhận ${actionLabel(action)} trên TV $targetId?", JSONObject()
+                    .put("inline_keyboard", JSONArray().put(JSONArray()
+                        .put(JSONObject().put("text", "Xác nhận").put("callback_data", "fsconfirm:$action:$targetId"))
+                        .put(JSONObject().put("text", "Hủy").put("callback_data", "fscancel")))))
+            }
+            data.startsWith("confirm:") -> {
+                val action = data.removePrefix("confirm:")
+                relayAction(action, targetId, groupId, chatId, callbackId)
+            }
+            data.startsWith("fsconfirm:") -> {
+                val parts = data.split(":")
+                if (parts.size != 3 || parts[2] != targetId && !parts[2].matches(Regex("TV-[A-Z0-9]{8}"))) {
+                    answerCallback(callbackId, "TV đích không hợp lệ.")
+                } else {
+                    relayAction(parts[1], parts[2], groupId, chatId, callbackId)
+                }
+            }
+            data == "fscancel" || data == "cancel" -> answerCallback(callbackId, "Đã hủy.")
+            data == "status" -> relayAction("status", targetId, groupId, chatId, callbackId)
+            data == "mode:render" -> {
+                answerCallback(callbackId, "Đang chuyển về Render…")
+                restoreWebhook(serverUrl)
+                runCatching { lease(serverUrl, "release", botToken) }
+                stopping = true
+                app.logger.info("FS_TG_GATEWAY", "Đã nhường quyền nhận callback về Render.")
+            }
+            data == "mode:direct" -> {
+                answerCallback(callbackId, "Direct đang hoạt động qua Gateway này.")
+                sendMessage(chatId, "Telegram Direct đang hoạt động. Chọn TV bằng nút Đổi TV trước khi bấm điều khiển.")
+            }
+            else -> answerCallback(callbackId, "Mục này cần Render hoặc chưa hỗ trợ trong Redirect.")
+        }
+    }
+
+    private suspend fun relayAction(action: String, targetId: String, groupId: Long, replyChat: Long, callbackId: String) {
+        if (!targetId.matches(Regex("TV-[A-Z0-9]{8}"))) {
+            answerCallback(callbackId, "Hãy chọn TV trước.")
+            return
+        }
+        val command = when (action) {
+            "lock" -> "lock"
+            "unlock" -> "unlock"
+            "standby" -> "off"
+            "lockstandby" -> "lock"
+            "status" -> "status"
+            else -> {
+                answerCallback(callbackId, "Thao tác không hỗ trợ.")
+                return
+            }
+        }
+        runCatching {
+            sendMessage(groupId, "/fs $command $targetId")
+        }.onSuccess {
+            answerCallback(callbackId, "Đã chuyển lệnh đến $targetId.")
+            if (action == "lockstandby") sendMessage(replyChat, "Đã gửi lệnh khóa. Muốn tắt màn hình, gửi tiếp lệnh Standby.")
+        }.onFailure {
+            answerCallback(callbackId, "Không gửi được lệnh: ${it.message}")
+        }
+    }
+
+    private fun actionLabel(action: String) = when (action) {
+        "lock" -> "khóa TV"
+        "unlock" -> "mở khóa TV"
+        "standby" -> "Standby TV"
+        "lockstandby" -> "khóa TV"
+        else -> action
+    }
+
+    private suspend fun answerCallback(id: String, text: String) {
+        if (id.isBlank()) return
+        runCatching { api("answerCallbackQuery", JSONObject().put("callback_query_id", id).put("text", text.take(180))) }
+    }
+
+    private suspend fun sendMessage(chatId: Long, text: String, markup: JSONObject? = null) {
+        val body = JSONObject().put("chat_id", chatId).put("text", text.take(3900))
+        if (markup != null) body.put("reply_markup", markup)
+        api("sendMessage", body)
+    }
+
+    private suspend fun restoreWebhook(serverUrl: String) {
+        val base = serverUrl.trim().trimEnd('/')
+        require(base.startsWith("https://")) { "Server URL cần HTTPS để khôi phục webhook." }
+        val secret = sha256(botToken)
+        api("setWebhook", JSONObject()
+            .put("url", "$base/api/telegram/webhook")
+            .put("secret_token", secret)
+            .put("allowed_updates", JSONArray().put("message").put("callback_query"))
+            .put("drop_pending_updates", false))
+    }
+
+    private suspend fun lease(serverUrl: String, action: String, token: String) {
+        val base = serverUrl.trim().trimEnd('/')
+        if (!base.startsWith("https://")) return
+        val body = JSONObject().put("action", action)
+        val request = Request.Builder()
+            .url("$base/api/telegram/gateway/lease")
+            .header("X-FS-Gateway-Secret", sha256(token))
+            .post(body.toString().toRequestBody(jsonType))
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("Gateway lease HTTP ${response.code}")
+        }
+    }
+
+    private suspend fun api(method: String, body: JSONObject): Any {
+        val request = Request.Builder()
+            .url("https://api.telegram.org/bot$botToken/$method")
+            .post(body.toString().toRequestBody(jsonType))
+            .build()
+        return http.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val data = JSONObject(raw)
+            if (!response.isSuccessful || !data.optBoolean("ok")) {
+                throw IllegalStateException(data.optString("description", "Telegram $method failed"))
+            }
+            data.opt("result") ?: JSONObject.NULL
+        }
+    }
+
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+}
