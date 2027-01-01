@@ -73,7 +73,9 @@ data class AppSettings(
     val tvLockVersion: Long = 0L,
     val tvLockPinSalt: String = "",
     val tvLockPinHash: String = "",
-    val tvLockPinVersion: Long = 0L
+    val tvLockPinVersion: Long = 0L,
+    val tvPinRecoverySalt: String = "",
+    val tvPinRecoveryHash: String = ""
 ) {
     val hasLockPin: Boolean
         get() = tvLockPinSalt.isNotBlank() && tvLockPinHash.isNotBlank()

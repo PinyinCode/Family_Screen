@@ -13,6 +13,24 @@ object PinSecurity {
 
     fun isValidPin(pin: String): Boolean = pinRegex.matches(pin.trim())
 
+    fun generateRecoveryCode(): String {
+        val bytes = ByteArray(16)
+        secureRandom.nextBytes(bytes)
+        return bytes.toHex().uppercase()
+    }
+
+    fun hashRecoveryCode(code: String, salt: String): String {
+        val input = "\${salt.trim()}:\${code.trim().uppercase()}".toByteArray(Charsets.UTF_8)
+        return MessageDigest.getInstance("SHA-256").digest(input).toHex()
+    }
+
+    fun verifyRecoveryCode(code: String, salt: String, expectedHashHex: String): Boolean {
+        if (code.trim().length != 32 || salt.isBlank() || expectedHashHex.isBlank()) return false
+        val actual = hashRecoveryCode(code, salt).toByteArray(Charsets.US_ASCII)
+        val expected = expectedHashHex.trim().lowercase().toByteArray(Charsets.US_ASCII)
+        return MessageDigest.isEqual(actual, expected)
+    }
+
     fun generateSalt(): String {
         val bytes = ByteArray(16)
         secureRandom.nextBytes(bytes)

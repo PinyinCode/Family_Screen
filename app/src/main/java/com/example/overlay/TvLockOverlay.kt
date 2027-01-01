@@ -1,6 +1,9 @@
 package com.example.overlay
 
 import android.content.Context
+import android.app.AlertDialog
+import android.text.InputType
+import android.widget.EditText
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.media.AudioManager
@@ -47,7 +50,9 @@ class TvLockOverlay(
     private val scope: CoroutineScope,
     private val logger: DiagnosticLogBuffer,
     private val settingsProvider: suspend () -> AppSettings,
-    private val onUnlockedByPin: () -> Unit
+    private val onUnlockedByPin: () -> Unit,
+    private val verifyRecoveryCode: suspend (String) -> Boolean = { false },
+    private val onPinRecovered: suspend (String) -> Unit = {}
 ) {
     private val tag = "FS_LOCK"
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -517,6 +522,10 @@ class TvLockOverlay(
                 onClearPressed()
             }
         }
+        view.findViewById<Button>(R.id.pin_forgot)?.apply {
+            mainFont?.let { typeface = it }
+            setOnClickListener { showOfflineRecoveryDialog() }
+        }
         view.findViewById<Button>(R.id.pin_key_ok)?.apply {
             mainFont?.let { typeface = it }
             setOnClickListener {
@@ -615,6 +624,78 @@ class TvLockOverlay(
                     }
                 }
             }
+        }
+    }
+
+    fun showRecoveryCodeOnce(code: String) {
+        if (code.isBlank()) return
+        mainHandler.post {
+            AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle("Lưu mã khôi phục PIN")
+                .setMessage("MÃ RIÊNG CỦA TV NÀY\n\n$code\n\nHãy ghi lại và cất an toàn. Mã chỉ hiển thị một lần và chỉ dùng một lần. Không gửi mã vào nhóm chat.")
+                .setPositiveButton("Đã lưu") { dialog, _ -> dialog.dismiss() }
+                .setCancelable(false)
+                .show()
+        }
+    }
+
+    private fun showOfflineRecoveryDialog() {
+        val codeInput = EditText(context).apply {
+            hint = "Mã khôi phục 32 ký tự"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            isSingleLine = true
+        }
+        val dialog = AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("Khôi phục PIN ngoại tuyến")
+            .setMessage("Nhập mã khôi phục riêng đã lưu cho TV này.")
+            .setView(codeInput).setNegativeButton("Hủy", null).setPositiveButton("Xác minh", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val code = codeInput.text?.toString().orEmpty().trim().uppercase()
+                scope.launch {
+                    val valid = verifyRecoveryCode(code)
+                    mainHandler.post {
+                        if (!valid) codeInput.error = "Mã sai hoặc đang tạm khóa."
+                        else { dialog.dismiss(); promptNewPinAfterRecovery() }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun promptNewPinAfterRecovery() {
+        val first = EditText(context).apply {
+            hint = "PIN mới gồm 4 số"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            isSingleLine = true
+        }
+        AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("Đặt PIN mới").setView(first).setNegativeButton("Hủy", null)
+            .setPositiveButton("Tiếp tục") { _, _ ->
+                val pin = first.text?.toString().orEmpty()
+                if (!PinSecurity.isValidPin(pin)) {
+                    showRecoveryError("PIN phải gồm đúng 4 chữ số.")
+                } else {
+                    val confirm = EditText(context).apply {
+                        hint = "Nhập lại PIN mới"
+                        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                        isSingleLine = true
+                    }
+                    AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+                        .setTitle("Xác nhận PIN mới").setView(confirm).setNegativeButton("Hủy", null)
+                        .setPositiveButton("Lưu PIN") { _, _ ->
+                            if (confirm.text?.toString() != pin) showRecoveryError("Hai lần nhập PIN không trùng nhau.")
+                            else scope.launch { onPinRecovered(pin) }
+                        }.show()
+                }
+            }.show()
+    }
+
+    private fun showRecoveryError(message: String) {
+        mainHandler.post {
+            AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+                .setMessage(message).setPositiveButton("Đóng", null).show()
         }
     }
 

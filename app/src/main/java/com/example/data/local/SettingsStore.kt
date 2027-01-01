@@ -40,6 +40,10 @@ class SettingsStore(private val context: Context) {
         val TV_LOCK_PIN_SALT = stringPreferencesKey("tv_lock_pin_salt")
         val TV_LOCK_PIN_HASH = stringPreferencesKey("tv_lock_pin_hash")
         val TV_LOCK_PIN_VERSION = longPreferencesKey("tv_lock_pin_version")
+        val TV_PIN_RECOVERY_SALT = stringPreferencesKey("tv_pin_recovery_salt")
+        val TV_PIN_RECOVERY_HASH = stringPreferencesKey("tv_pin_recovery_hash")
+        val TV_PIN_RECOVERY_ATTEMPTS = intPreferencesKey("tv_pin_recovery_attempts")
+        val TV_PIN_RECOVERY_LOCK_UNTIL = longPreferencesKey("tv_pin_recovery_lock_until")
         val PENDING_PIN_UNLOCK_EVENT_ID = longPreferencesKey("pending_pin_unlock_event_id")
     }
 
@@ -75,7 +79,9 @@ class SettingsStore(private val context: Context) {
             tvLockVersion = prefs[Keys.TV_LOCK_VERSION] ?: 0L,
             tvLockPinSalt = prefs[Keys.TV_LOCK_PIN_SALT] ?: "",
             tvLockPinHash = prefs[Keys.TV_LOCK_PIN_HASH] ?: "",
-            tvLockPinVersion = prefs[Keys.TV_LOCK_PIN_VERSION] ?: 0L
+            tvLockPinVersion = prefs[Keys.TV_LOCK_PIN_VERSION] ?: 0L,
+            tvPinRecoverySalt = prefs[Keys.TV_PIN_RECOVERY_SALT] ?: "",
+            tvPinRecoveryHash = prefs[Keys.TV_PIN_RECOVERY_HASH] ?: ""
         )
     }
 
@@ -191,6 +197,52 @@ class SettingsStore(private val context: Context) {
         val salt = PinSecurity.generateSalt()
         val hash = PinSecurity.hashPin(clean, salt)
         return setLockPinHash(salt, hash, version)
+    }
+
+    /** Creates a per-TV recovery code; plaintext is returned only once. */
+    suspend fun createRecoveryCodeIfMissing(): String? {
+        val current = context.settingsDataStore.data.first()
+        if (!current[Keys.TV_PIN_RECOVERY_HASH].isNullOrBlank()) return null
+        val code = PinSecurity.generateRecoveryCode()
+        val salt = PinSecurity.generateSalt()
+        val hash = PinSecurity.hashRecoveryCode(code, salt)
+        var created = false
+        context.settingsDataStore.edit { prefs ->
+            if (prefs[Keys.TV_PIN_RECOVERY_HASH].isNullOrBlank()) {
+                prefs[Keys.TV_PIN_RECOVERY_SALT] = salt
+                prefs[Keys.TV_PIN_RECOVERY_HASH] = hash
+                prefs[Keys.TV_PIN_RECOVERY_ATTEMPTS] = 0
+                prefs[Keys.TV_PIN_RECOVERY_LOCK_UNTIL] = 0L
+                created = true
+            }
+        }
+        return if (created) code else null
+    }
+
+    /** Validates and consumes the code, with a persistent cooldown after five failures. */
+    suspend fun consumeRecoveryCode(code: String): Boolean {
+        var accepted = false
+        context.settingsDataStore.edit { prefs ->
+            val now = System.currentTimeMillis()
+            val lockUntil = prefs[Keys.TV_PIN_RECOVERY_LOCK_UNTIL] ?: 0L
+            if (now < lockUntil) return@edit
+            val salt = prefs[Keys.TV_PIN_RECOVERY_SALT].orEmpty()
+            val hash = prefs[Keys.TV_PIN_RECOVERY_HASH].orEmpty()
+            if (PinSecurity.verifyRecoveryCode(code, salt, hash)) {
+                prefs.remove(Keys.TV_PIN_RECOVERY_SALT)
+                prefs.remove(Keys.TV_PIN_RECOVERY_HASH)
+                prefs[Keys.TV_PIN_RECOVERY_ATTEMPTS] = 0
+                prefs[Keys.TV_PIN_RECOVERY_LOCK_UNTIL] = 0L
+                accepted = true
+            } else {
+                val attempts = (prefs[Keys.TV_PIN_RECOVERY_ATTEMPTS] ?: 0) + 1
+                if (attempts >= 5) {
+                    prefs[Keys.TV_PIN_RECOVERY_ATTEMPTS] = 0
+                    prefs[Keys.TV_PIN_RECOVERY_LOCK_UNTIL] = now + 5 * 60_000L
+                } else prefs[Keys.TV_PIN_RECOVERY_ATTEMPTS] = attempts
+            }
+        }
+        return accepted
     }
 
     suspend fun setLockPinHash(

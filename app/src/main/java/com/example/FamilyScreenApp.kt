@@ -89,6 +89,8 @@ class FamilyScreenApp : Application() {
             scope = appScope,
             logger = logger,
             settingsProvider = { settingsStore.getSnapshot() },
+            verifyRecoveryCode = { code -> settingsStore.consumeRecoveryCode(code) },
+            onPinRecovered = { pin -> updatePinFromTv(pin) },
             onUnlockedByPin = {
                 // PIN verification and the unlock state are local. Never wait for Render
                 // before removing the lock; cloud sync is best-effort and retried by the
@@ -202,7 +204,10 @@ class FamilyScreenApp : Application() {
                 appScope.launch { updateManager.checkAndInstall(settingsStore.getSnapshot().tvLocked) }
             },
             onPinUpdatedLocally = {
-                tvLockOverlay.refreshContent()
+                appScope.launch {
+                    settingsStore.createRecoveryCodeIfMissing()?.let { tvLockOverlay.showRecoveryCodeOnce(it) }
+                    tvLockOverlay.refreshContent()
+                }
             },
             onStatusChanged = { status ->
                 _localServerStatus.value = status
@@ -283,12 +288,14 @@ class FamilyScreenApp : Application() {
 
     suspend fun updatePinFromTv(pin: String) {
         val updated = settingsStore.setLockPin(pin, version = System.currentTimeMillis())
+        settingsStore.createRecoveryCodeIfMissing()?.let { tvLockOverlay.showRecoveryCodeOnce(it) }
         tvLockOverlay.refreshContent()
         pushTvStateToCloud(updated)
     }
 
     suspend fun updatePinHashFromRemote(salt: String, hash: String, version: Long) {
         settingsStore.setLockPinHash(salt, hash, version)
+        settingsStore.createRecoveryCodeIfMissing()?.let { tvLockOverlay.showRecoveryCodeOnce(it) }
         tvLockOverlay.refreshContent()
     }
 

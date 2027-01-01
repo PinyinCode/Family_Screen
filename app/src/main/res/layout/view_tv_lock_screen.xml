@@ -331,6 +331,18 @@
                     android:textSize="16sp"
                     android:textStyle="bold" />
             </GridLayout>
+            <Button
+                android:id="@+id/pin_forgot"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_pin_key_action"
+                android:focusable="true"
+                android:text="Quên PIN? Khôi phục ngoại tuyến"
+                android:textAllCaps="false"
+                android:textColor="#FF38BDF8"
+                android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>
