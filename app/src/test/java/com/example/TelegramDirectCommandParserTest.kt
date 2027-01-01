@@ -90,6 +90,12 @@ class TelegramDirectCommandParserTest {
         assertEquals("Các con nhớ học bài nhé!", result.command.message)
     }
 
+    @Test fun acceptsRenameCommandByCurrentTvName() {
+        val result = parse(text = "Phòng khách đổi tên TV phòng học") as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.RENAME, result.command.action)
+        assertEquals("TV phòng học", result.command.message)
+    }
+
     @Test fun rejectsMalformedOrUnapprovedCommands() {
         assertEquals(TelegramDirectCommandParser.Rejection.UNSUPPORTED_COMMAND,
             (parse(text = "/fs reboot TV-ABC12345") as TelegramDirectCommandParser.Result.Rejected).reason)
