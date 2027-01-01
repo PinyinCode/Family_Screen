@@ -23,7 +23,9 @@ class BootReceiver : BroadcastReceiver() {
                 val app = context.applicationContext as FamilyScreenApp
                 val settings = app.settingsStore.getSnapshot()
                 // After a remote update the service must come back even without auto-start.
-                if (settings.autoStartOnBoot || settings.tvLocked || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                val telegramDirectConfigured = settings.telegramDirectApiConfigured &&
+                    settings.telegramDirectGroupId.isNotBlank() && settings.telegramDirectAllowedUserIds.isNotBlank()
+                if (settings.autoStartOnBoot || settings.tvLocked || telegramDirectConfigured || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
                     app.logger.info("FS_BOOT", "Khởi động FamilyScreenService từ $action (locked=${settings.tvLocked})")
                     if (settings.serverUrl.isNotBlank() && settings.deviceToken.isNotBlank()) {
                         ServiceWatchdogReceiver.schedule(context, 15_000L)
