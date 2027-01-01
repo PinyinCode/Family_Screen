@@ -725,6 +725,13 @@ fun SettingsScreen(
                             }
                             else -> Unit
                         }
+                        if (telegramDirectState != com.example.telegramdirect.TelegramDirectClient.State.Stopped &&
+                            telegramDirectState != com.example.telegramdirect.TelegramDirectClient.State.Connected
+                        ) {
+                            OutlinedButton(onClick = onDisconnectTelegramDirect, modifier = Modifier.fillMaxWidth()) {
+                                Text("Hủy / dừng đăng nhập Telegram")
+                            }
+                        }
                         Text(
                             "Telegram Direct nhận lệnh từ nhóm gia đình khi TV đã đăng nhập. Kết nối này độc lập; Wi-Fi và Render vẫn được giữ nguyên.",
                             style = MaterialTheme.typography.bodySmall,
