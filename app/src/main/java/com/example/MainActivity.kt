@@ -271,6 +271,7 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
     val activePair by viewModel.activePair.collectAsStateWithLifecycle()
     val pairLoading by viewModel.pairLoading.collectAsStateWithLifecycle()
     val pairError by viewModel.pairError.collectAsStateWithLifecycle()
+    val telegramDirectState by viewModel.telegramDirectState.collectAsStateWithLifecycle()
 
     if (currentDestination != AppDestination.HOME) {
         BackHandler {
@@ -346,6 +347,14 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                     onSaveTelegramDirectApiCredentials = { apiId, apiHash, result ->
                         viewModel.saveTelegramDirectApiCredentials(apiId, apiHash, result)
                     },
+                    telegramDirectState = telegramDirectState,
+                    onStartTelegramDirect = { viewModel.startTelegramDirect() },
+                    onDisconnectTelegramDirect = { viewModel.disconnectTelegramDirect() },
+                    onSubmitTelegramPhone = { viewModel.submitTelegramPhone(it) },
+                    onSubmitTelegramCode = { viewModel.submitTelegramCode(it) },
+                    onSubmitTelegramPassword = { viewModel.submitTelegramPassword(it) },
+                    onSubmitTelegramEmail = { viewModel.submitTelegramEmail(it) },
+                    onSubmitTelegramEmailCode = { viewModel.submitTelegramEmailCode(it) },
                     onSaveLockPin = { currentPin, newPin, onResult ->
                         viewModel.setLockPinFromTv(currentPin, newPin, onResult)
                     },
