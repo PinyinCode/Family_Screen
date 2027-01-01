@@ -306,6 +306,38 @@ class TelegramDirectClient(
         }
     }
 
+    /**
+     * Sends a TV-originated event to the configured family group.
+     * This uses the already-authorized TV MTProto session and does not call Render.
+     */
+    fun notifyConfiguredGroup(text: String) {
+        if (mutableState.value !is State.Connected) {
+            app.logger.warn("FS_TG_DIRECT", "Bỏ qua thông báo Telegram Direct: phiên TV chưa kết nối.")
+            return
+        }
+        scope.launch {
+            val settings = app.settingsStore.getSnapshot()
+            val chatId = settings.telegramDirectGroupId.toLongOrNull()
+            if (chatId == null) {
+                app.logger.warn("FS_TG_DIRECT", "Không gửi được thông báo: Group ID chưa hợp lệ.")
+                return@launch
+            }
+            val content = TdApi.InputMessageText(TdApi.FormattedText(text, emptyArray()), null, true)
+            val active = client
+            if (active == null) {
+                app.logger.warn("FS_TG_DIRECT", "Không gửi được thông báo: Telegram Direct client đã đóng.")
+                return@launch
+            }
+            active.send(TdApi.SendMessage(chatId, null, null, null, null, content), Client.ResultHandler { result ->
+                when (result) {
+                    is TdApi.Message -> app.logger.info("FS_TG_DIRECT", "Đã gửi xác nhận trạng thái TV vào Telegram.")
+                    is TdApi.Error -> app.logger.warn("FS_TG_DIRECT", "Gửi xác nhận Telegram thất bại: ${result.code} ${result.message}")
+                    else -> app.logger.warn("FS_TG_DIRECT", "Telegram trả về kết quả gửi không xác định: ${result.javaClass.simpleName}")
+                }
+            })
+        }
+    }
+
     private fun sendReply(chatId: Long, text: String) {
         val content = TdApi.InputMessageText(TdApi.FormattedText(text, emptyArray()), null, true)
         send(TdApi.SendMessage(chatId, null, null, null, null, content))

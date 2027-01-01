@@ -113,6 +113,18 @@ class FamilyScreenApp : Application() {
                     settingsStore.queuePinUnlockNotification(unlockEventId)
                     unlockTv(version = unlockEventId, syncToCloud = false)
                     runCatching { reportPendingPinUnlockNotification() }
+                    // When operating without Render, send the same PIN-unlock event
+                    // through the TV's authenticated Telegram Direct session.
+                    val current = settingsStore.getSnapshot()
+                    if (current.connectionMode != com.example.data.model.ConnectionMode.CLOUD_REMOTE) {
+                        runCatching {
+                            telegramDirectClient.notifyConfiguredGroup(
+                                "TV ${current.deviceName}: Đã mở khóa bằng PIN trực tiếp trên TV."
+                            )
+                        }.onFailure {
+                            logger.warn("FS_TG_DIRECT", "Chưa gửi được xác nhận mở khóa PIN qua Telegram: ${it.message}")
+                        }
+                    }
                     runCatching { pushTvStateToCloud() }
                         .onFailure { logger.warn("FS_LOCK", "Đã mở khóa cục bộ; sẽ đồng bộ lại khi có mạng: ${it.message}") }
                 }
@@ -134,9 +146,17 @@ class FamilyScreenApp : Application() {
                 }
             },
             onClosedByRemote = { msg ->
-                if (!msg.id.startsWith("tg-direct-")) {
-                    appScope.launch {
-                        val s = settingsStore.getSnapshot()
+                appScope.launch {
+                    val s = settingsStore.getSnapshot()
+                    if (msg.id.startsWith("tg-direct-")) {
+                        // In local/redirect use, acknowledge the child's remote dismissal
+                        // directly in the configured Telegram group; no Render dependency.
+                        if (s.connectionMode != com.example.data.model.ConnectionMode.CLOUD_REMOTE) {
+                            telegramDirectClient.notifyConfiguredGroup(
+                                "TV ${s.deviceName}: Đã đóng thông báo bằng điều khiển."
+                            )
+                        }
+                    } else {
                         cloudClient.sendMessageAck(s.serverUrl, s.deviceToken, msg.id, "CLOSED_BY_REMOTE")
                     }
                 }
