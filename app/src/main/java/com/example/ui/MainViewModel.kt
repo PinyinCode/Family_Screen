@@ -174,6 +174,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateTelegramDirectAuthorization(groupId: String, allowedUserIds: String, onResult: (String?) -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching { app.settingsStore.updateTelegramDirectAuthorization(groupId, allowedUserIds) }
+                .onSuccess { onResult(null) }
+                .onFailure { onResult(it.message ?: "Không lưu được cấu hình Telegram.") }
+        }
+    }
+
     fun disconnectWebSocket() {
         FamilyScreenService.start(app, FamilyScreenService.ACTION_DISCONNECT_WS)
     }
