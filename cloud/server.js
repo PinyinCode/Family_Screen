@@ -820,30 +820,92 @@ app.post("/api/tv/pin", (req, res) => {
   if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
   const device = getState().devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
   if (!device) return res.status(404).json({ error: "Không tìm thấy tivi." });
-
-  const pin = String(req.body?.pin || "").replace(/\D/g, "").trim();
-  if (pin.length !== 4) {
-    return res.status(400).json({ error: "Mã PIN phải gồm đúng 4 chữ số." });
+  const ls = ensureDeviceLock(device);
+  const pin = String(req.body?.pin || "").trim();
+  const confirmPin = String(req.body?.confirmPin || "").trim();
+  if (!/^\d{4}$/.test(pin) || pin !== confirmPin) {
+    return res.status(400).json({ error: "PIN mới và PIN xác nhận phải trùng nhau, gồm đúng 4 chữ số." });
+  }
+  const resetToken = String(req.body?.resetToken || "");
+  const hasPin = Boolean(ls.hasPin || (ls.pinSalt && ls.pinHash));
+  if (hasPin) {
+    if (resetToken) {
+      const grant = ls.pinResetGrant;
+      if (!grant || grant.token !== resetToken || Number(grant.expiresAtMs || 0) < Date.now() || grant.usedAtMs) {
+        return res.status(403).json({ error: "Quyền đặt lại PIN đã hết hạn hoặc đã sử dụng. Hãy xin xác nhận Telegram lại." });
+      }
+      grant.usedAtMs = Date.now();
+      ls.pinResetGrant = null;
+    } else {
+      const currentPin = String(req.body?.currentPin || "").trim();
+      const storedHash = String(ls.pinHash || "");
+      const candidateHash = hashPinWithSalt(currentPin, String(ls.pinSalt || ""));
+      const pinMatches = /^\d{4}$/.test(currentPin) && /^[a-f0-9]{64}$/i.test(storedHash) &&
+        crypto.timingSafeEqual(Buffer.from(candidateHash, "hex"), Buffer.from(storedHash, "hex"));
+      if (!pinMatches) return res.status(403).json({ error: "PIN hiện tại không chính xác. Nếu quên PIN, hãy xin xác nhận qua Telegram." });
+    }
   }
   const salt = crypto.randomBytes(16).toString("hex");
   const hash = hashPinWithSalt(pin, salt);
   const version = Date.now();
-  const ls = ensureDeviceLock(device);
   ls.pinSalt = salt;
   ls.pinHash = hash;
   ls.hasPin = true;
   ls.pinVersion = version;
+  ls.pinResetRequest = null;
   saveStateNow();
-
-  sendToTv(device.deviceId, {
-    type: "TV_SET_PIN",
-    pinSalt: salt,
-    pinHash: hash,
-    pinVersion: version,
-    ts: version
-  });
-  addAudit("TV_PIN_SET", `${sender.senderName} đã cập nhật mã PIN 4 số`);
+  sendToTv(device.deviceId, { type: "TV_SET_PIN", pinSalt: salt, pinHash: hash, pinVersion: version, ts: version });
+  addAudit("TV_PIN_SET", `${sender.senderName} đã ${resetToken ? "khôi phục" : "cập nhật"} mã PIN 4 số`);
+  if (resetToken && telegramBot?.notifyPinResetComplete) telegramBot.notifyPinResetComplete(device);
   res.json({ ok: true, tvOnline: isDeviceOnline(device.deviceId), ...publicLockFieldsForPhone(device) });
+});
+
+app.post("/api/tv/pin-reset-request", async (req, res) => {
+  const sender = findSender(extractBearer(req));
+  if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
+  const device = getState().devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
+  if (!device) return res.status(404).json({ error: "Không tìm thấy tivi." });
+  const ls = ensureDeviceLock(device);
+  if (!(ls.hasPin || (ls.pinSalt && ls.pinHash))) return res.status(400).json({ error: "TV chưa thiết lập PIN." });
+  if (ls.pinResetRequest && ["PENDING", "APPROVED"].includes(ls.pinResetRequest.status) &&
+      Number(ls.pinResetRequest.expiresAtMs || 0) > Date.now()) {
+    return res.json({ ok: true, requestId: ls.pinResetRequest.id, status: ls.pinResetRequest.status });
+  }
+  const id = crypto.randomUUID();
+  ls.pinResetRequest = { id, createdAtMs: Date.now(), expiresAtMs: Date.now() + 10 * 60 * 1000, status: "PENDING" };
+  ls.pinResetGrant = null;
+  await saveStateNow();
+  if (!telegramBot?.requestPinReset) {
+    ls.pinResetRequest = null;
+    await saveStateNow();
+    return res.status(503).json({ error: "Telegram chưa sẵn sàng hoặc chưa cấu hình nhóm gia đình." });
+  }
+  try {
+    await telegramBot.requestPinReset(device, id);
+    addAudit("TV_PIN_RESET_REQUEST", `${device.deviceName || device.deviceId} yêu cầu khôi phục PIN qua Telegram`);
+    return res.json({ ok: true, requestId: id, status: "PENDING", expiresAtMs: ls.pinResetRequest.expiresAtMs });
+  } catch (error) {
+    ls.pinResetRequest = null;
+    await saveStateNow();
+    return res.status(503).json({ error: "Không gửi được yêu cầu đến Telegram: " + error.message });
+  }
+});
+
+app.get("/api/tv/pin-reset-status", (req, res) => {
+  const sender = findSender(extractBearer(req));
+  if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
+  const device = getState().devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
+  if (!device) return res.status(404).json({ error: "Không tìm thấy tivi." });
+  const ls = ensureDeviceLock(device);
+  const request = ls.pinResetRequest;
+  if (!request || Number(request.expiresAtMs || 0) < Date.now()) return res.json({ status: "EXPIRED" });
+  if (request.status === "REJECTED") return res.json({ status: "REJECTED" });
+  const grant = ls.pinResetGrant;
+  if (grant && Number(grant.expiresAtMs || 0) >= Date.now() && !grant.usedAtMs) {
+    return res.json({ status: "APPROVED", resetToken: grant.token, expiresAtMs: grant.expiresAtMs });
+  }
+  if (request.status === "APPROVED") return res.json({ status: "EXPIRED" });
+  return res.json({ status: "PENDING", expiresAtMs: request.expiresAtMs });
 });
 
 app.post("/api/tv/state", (req, res) => {
