@@ -487,6 +487,7 @@ class TvLockOverlay(
             view.findViewById<TextView>(R.id.lock_subtitle)?.typeface = tf
             view.findViewById<TextView>(R.id.lock_watch_duration)?.typeface = tf
             view.findViewById<TextView>(R.id.lock_phone_hint)?.typeface = tf
+            view.findViewById<TextView>(R.id.lock_recovery_hint)?.typeface = tf
             view.findViewById<TextView>(R.id.lock_pin_label)?.typeface = tf
             view.findViewById<TextView>(R.id.lock_pin_error)?.typeface = tf
         }

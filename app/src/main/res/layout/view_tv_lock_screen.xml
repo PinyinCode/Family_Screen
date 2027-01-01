@@ -7,7 +7,7 @@
     android:clickable="true"
     android:focusable="true"
     android:focusableInTouchMode="true"
-    android:padding="32dp">
+    android:padding="28dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -15,7 +15,7 @@
         android:background="@drawable/bg_overlay_card_important"
         android:gravity="center"
         android:orientation="horizontal"
-        android:padding="36dp">
+        android:padding="32dp">
 
         <!-- Left panel: Lock status & message -->
         <LinearLayout
@@ -86,15 +86,29 @@
             <Button
                 android:id="@+id/pin_forgot"
                 style="?android:attr/borderlessButtonStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_pin_key_action"
+                android:layout_width="280dp"
+                android:layout_height="52dp"
+                android:layout_marginTop="18dp"
+                android:background="@drawable/bg_lock_recovery_button"
                 android:focusable="true"
-                android:text="Quên PIN? Khôi phục ngoại tuyến"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="Quên PIN? Khôi phục"
                 android:textAllCaps="false"
-                android:textColor="#FF38BDF8"
-                android:textSize="14sp" />
+                android:textColor="#FFF8FAFC"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/lock_recovery_hint"
+                android:layout_width="280dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.15"
+                android:text="Có thể dùng mã riêng ngoại tuyến hoặc xin duyệt qua Telegram."
+                android:textColor="#FF94A3B8"
+                android:textSize="13sp" />
         </LinearLayout>
 
         <!-- Right panel: Remote-friendly 4-digit PIN keypad -->
