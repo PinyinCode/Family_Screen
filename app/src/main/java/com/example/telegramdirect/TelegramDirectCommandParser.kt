@@ -14,7 +14,7 @@ object TelegramDirectCommandParser {
     private const val MAX_MESSAGE_LENGTH = 500
     private val deviceIdPattern = Regex("TV-[A-Z0-9]{8}")
 
-    enum class Action { STATUS, MESSAGE, LOCK, UNLOCK, DISMISS }
+    enum class Action { STATUS, MESSAGE, LOCK, UNLOCK, DISMISS, RENAME }
 
     data class Command(
         val action: Action,
@@ -91,7 +91,10 @@ object TelegramDirectCommandParser {
         if (action == Action.MESSAGE && (body.isNullOrBlank() || body.length > MAX_MESSAGE_LENGTH)) {
             return reject(Rejection.MALFORMED_COMMAND)
         }
-        if (action != Action.MESSAGE && body != null) return reject(Rejection.MALFORMED_COMMAND)
+        if (action == Action.RENAME && (body.isNullOrBlank() || body.length > 60)) {
+            return reject(Rejection.MALFORMED_COMMAND)
+        }
+        if (action != Action.MESSAGE && action != Action.RENAME && body != null) return reject(Rejection.MALFORMED_COMMAND)
 
         return Result.Accepted(
             Command(action, parsedDeviceId, body, chatId, senderUserId, telegramMessageId),
@@ -122,6 +125,7 @@ object TelegramDirectCommandParser {
             "mo khoa" to Action.UNLOCK,
             "trang thai" to Action.STATUS,
             "nhan tin" to Action.MESSAGE,
+            "doi ten" to Action.RENAME,
             "dong" to Action.DISMISS,
             "khoa" to Action.LOCK,
             "mo" to Action.UNLOCK,
@@ -130,7 +134,7 @@ object TelegramDirectCommandParser {
         )
         for ((phrase, action) in actions) {
             if (value == phrase) return action to null
-            if (action == Action.MESSAGE && value.startsWith("$phrase ")) {
+            if ((action == Action.MESSAGE || action == Action.RENAME) && value.startsWith("$phrase ")) {
                 val body = remainder.trim().split(Regex("\\s+"))
                     .drop(phrase.split(" ").size).joinToString(" ").trim()
                 if (body.isNotBlank()) return action to body
