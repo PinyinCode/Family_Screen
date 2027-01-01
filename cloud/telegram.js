@@ -77,14 +77,14 @@ function registerTelegram(app, deps) {
     if (!activeSender) return "Chưa có TV ghép nối.";
     const rows = deps.getState().messages.filter(m => m.deviceId === activeSender.deviceId).slice(0, 10);
     return rows.length ? rows.map(m => "#" + m.seq + " · " + new Date(m.createdAtMs).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) +
-      "\n" + m.senderName + ": " + m.text + "\nTrạng thái: " + (m.status === "SKIPPED" ? "Nằm trong lịch sử (không hiện)" : m.status || "QUEUED")).join("\n\n").slice(0, 3900) : "Chưa có tin nhắn.";
+      "\n" + m.senderName + ": " + m.text + "\nTrạng thái: " + (m.status === "SKIPPED" ? "Nằm trong lịch sử (không hiện)" : m.status === "CLOSED_BY_REMOTE" ? "Đã tắt bằng điều khiển" : m.status || "QUEUED")).join("\n\n").slice(0, 3900) : "Chưa có tin nhắn.";
   }
   function audit() {
     const d = device();
     if (!d) return "Không tìm thấy TV đã ghép nối.";
     return formatActivityReport(d, deps.getState().messages, Date.now());
   }
-  async function sendMessage(text, updateId) {
+  async function sendMessage(text, updateId, chatId) {
     const body = String(text || "").trim().slice(0, 500);
     if (!body) throw new Error("Bạn chưa nhập nội dung.");
     const activeSender = getSender();
@@ -98,7 +98,8 @@ function registerTelegram(app, deps) {
     const msg = {
       id: "msg-" + crypto.randomUUID().slice(0, 10), seq: state.lastSeq, deviceId: activeSender.deviceId,
       senderId: activeSender.senderId, senderName: activeSender.senderName + " (Telegram)", clientMsgId,
-      text: body, mediaId: null, priority: "NORMAL", durationSeconds: 30,
+      text: body, mediaId: null, priority: "NORMAL", durationSeconds: 60,
+      telegramChatId: chatId,
       turnOffTvAfter: false, lockTvAfter: false, status: "QUEUED",
       createdAtMs: Date.now(), displayedAtMs: null
     };
@@ -157,7 +158,7 @@ function registerTelegram(app, deps) {
     if (raw === "/standby") return ask(chatId, "standby");
     if (raw === "/lockstandby") return ask(chatId, "lockstandby");
     const body = raw.startsWith("/send ") ? raw.slice(6).trim() : raw;
-    const msg = await sendMessage(body, updateId);
+    const msg = await sendMessage(body, updateId, chatId);
     return send(chatId, "Đã tiếp nhận tin #" + msg.seq + ". TV " + (isOnline(device()) && buildUsageResponse(device(), Date.now()).tvScreenOn !== false ? "đang mở." : "đang tắt; khi bật lại chỉ tin mới nhất hiện lên."), menu);
   }
   async function callbackHandler(query) {
@@ -238,7 +239,14 @@ function registerTelegram(app, deps) {
     drop_pending_updates: false
   }).then(() => console.log("[Telegram] Webhook registered:", base + "/api/telegram/webhook"))
     .catch(error => console.error("[Telegram] Webhook setup failed for " + new URL(base).hostname + ":", error.message));
+  function notifyClosed(msg) {
+    if (!msg.telegramChatId) return;
+    const time = new Date().toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" });
+    send(msg.telegramChatId, "✅ Tin #" + msg.seq + " đã được tắt bằng điều khiển TV lúc " + time + ".\n" + String(msg.text).slice(0, 200))
+      .catch(error => console.error("[Telegram] Không báo được tin đã tắt:", error.message));
+  }
   console.log("[Telegram] Bot enabled for " + allowed.size + " authorized account(s).");
+  return { notifyClosed };
 }
 
 module.exports = { registerTelegram };

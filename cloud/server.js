@@ -521,6 +521,16 @@ app.post("/api/messages", (req, res) => {
   });
 });
 
+let telegramBot = null;
+
+// "Đã tắt bằng điều khiển" là trạng thái cuối: ack DISPLAYED đến muộn không được ghi đè.
+function applyAck(msg, state) {
+  if (msg.status === "CLOSED_BY_REMOTE") return;
+  msg.status = state;
+  msg.displayedAtMs = Date.now();
+  if (state === "CLOSED_BY_REMOTE") telegramBot?.notifyClosed(msg);
+}
+
 app.post("/api/messages/:id/ack", (req, res) => {
   const device = findDevice(extractBearer(req));
   if (!device) return res.status(401).json({ error: "Chưa xác thực tivi." });
@@ -529,8 +539,7 @@ app.post("/api/messages/:id/ack", (req, res) => {
     (m) => m.id === req.params.id && m.deviceId === device.deviceId
   );
   if (!msg) return res.status(404).json({ error: "Không tìm thấy tin nhắn." });
-  msg.status = String(req.body?.state || "DISPLAYED");
-  msg.displayedAtMs = Date.now();
+  applyAck(msg, String(req.body?.state || "DISPLAYED"));
   saveState();
   res.json({ ok: true });
 });
@@ -622,6 +631,7 @@ app.get("/api/messages", (req, res) => {
   }
   items = items.slice(0, 100).map((m) => ({
     ...m,
+    telegramChatId: undefined,
     durationSeconds: clampDurationSeconds(m.durationSeconds),
     turnOffTvAfter: Boolean(m.turnOffTvAfter),
     lockTvAfter: Boolean(m.lockTvAfter),
@@ -973,8 +983,7 @@ wss.on("connection", (ws, req) => {
         (m) => m.id === data.messageId && m.deviceId === device.deviceId
       );
       if (msg) {
-        msg.status = data.state || "DISPLAYED";
-        msg.displayedAtMs = Date.now();
+        applyAck(msg, data.state || "DISPLAYED");
         saveState();
       }
     }
@@ -1040,7 +1049,7 @@ async function startServer() {
     process.exit(1);
   }
   // Register after storage restoration so Telegram can resolve the paired TV/sender.
-  registerTelegram(app, {
+  telegramBot = registerTelegram(app, {
     findSender,
     getState,
     ensureDeviceLock,

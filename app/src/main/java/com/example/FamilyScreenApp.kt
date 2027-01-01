@@ -110,6 +110,12 @@ class FamilyScreenApp : Application() {
                     }
                 }
             },
+            onClosedByRemote = { msg ->
+                appScope.launch {
+                    val s = settingsStore.getSnapshot()
+                    cloudClient.sendMessageAck(s.serverUrl, s.deviceToken, msg.id, "CLOSED_BY_REMOTE")
+                }
+            },
             onLockRequestedAfterCountdown = { standbyAfter ->
                 appScope.launch {
                     lockTv(

@@ -65,7 +65,7 @@ class TvPowerAccessibilityService : AccessibilityService() {
         val locked = app.isTvLockedCached
         val standbyBlackoutOnly = app.tvLockOverlay.isStandbyOnlyActive
         if (!locked && !standbyBlackoutOnly) {
-            return false
+            return handleMessageKey(app, event)
         }
 
         // Allow hardware power/sleep/wake buttons so parents can still turn the TV off/on.
@@ -95,6 +95,26 @@ class TvPowerAccessibilityService : AccessibilityService() {
             isKeyDown = event.action == KeyEvent.ACTION_DOWN,
             repeatCount = event.repeatCount
         )
+        return true
+    }
+
+    private var pressedCloseKey = 0
+
+    /** OK/Back closes the message on screen. Both key down and up are swallowed. */
+    private fun handleMessageKey(app: FamilyScreenApp, event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            val isCloseKey = code == KeyEvent.KEYCODE_DPAD_CENTER ||
+                code == KeyEvent.KEYCODE_ENTER ||
+                code == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+                code == KeyEvent.KEYCODE_BACK
+            if (!isCloseKey || !app.overlayManager.isRemoteClosable()) return false
+            pressedCloseKey = code
+            return true
+        }
+        if (code != pressedCloseKey) return false
+        pressedCloseKey = 0
+        app.overlayManager.closeByRemote()
         return true
     }
 

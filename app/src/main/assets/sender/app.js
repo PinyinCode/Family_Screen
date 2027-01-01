@@ -715,6 +715,7 @@
 
   function formatStatusLabel(status) {
     if (status === "DISPLAYED") return { label: "Tivi đã hiện", cls: "pill-ok" };
+    if (status === "CLOSED_BY_REMOTE") return { label: "Đã tắt bằng điều khiển", cls: "pill-ok" };
     if (status === "SKIPPED") return { label: "Trong lịch sử", cls: "pill-muted" };
     if (status === "SENT") return { label: "Đã chuyển tới TV", cls: "pill-ok" };
     return { label: "Đang chờ TV", cls: "pill-warn" };

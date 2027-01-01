@@ -5,6 +5,7 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Gravity
@@ -50,12 +51,14 @@ class OverlayManager(
     private val logger: DiagnosticLogBuffer,
     private val imageLoader: ImageLoader,
     private val onMessageDisplayed: (FamilyMessage) -> Unit,
+    private val onClosedByRemote: (FamilyMessage) -> Unit = {},
     private val onLockRequestedAfterCountdown: (standby: Boolean) -> Unit = {},
     private val onStandbyRequestedAfterCountdown: () -> Unit = {
         TvPowerAccessibilityService.stopTvOrGoHome(context)
     }
 ) {
     private val tag = "FS_OVERLAY"
+    private val MIN_VISIBLE_MS = 2_000L
     private val mainHandler = Handler(Looper.getMainLooper())
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val queue = ArrayDeque<Pair<FamilyMessage, OverlayDisplayOptions>>()
@@ -66,6 +69,27 @@ class OverlayManager(
     private var currentView: View? = null
     private var currentMessageId: String? = null
     private var autoDismissJob: Job? = null
+
+    // Set only while the message on screen may be closed with the TV remote.
+    @Volatile
+    private var remoteClosable: FamilyMessage? = null
+
+    @Volatile
+    private var shownAtElapsedMs = 0L
+
+    fun isRemoteClosable(): Boolean = remoteClosable != null
+
+    fun closeByRemote() {
+        mainHandler.post {
+            val message = remoteClosable ?: return@post
+            // Ignore presses meant for the app underneath, made just as the message appeared.
+            if (SystemClock.elapsedRealtime() - shownAtElapsedMs < MIN_VISIBLE_MS) return@post
+            autoDismissJob?.cancel()
+            removeCurrentViewLocked()
+            onClosedByRemote(message)
+            if (queue.isNotEmpty()) showNextLocked()
+        }
+    }
 
     fun enqueue(message: FamilyMessage, options: OverlayDisplayOptions) {
         if (!PermissionHelper.canDrawOverlays(context)) {
@@ -157,6 +181,19 @@ class OverlayManager(
                 tag,
                 "Đã hiển thị overlay toàn màn hình id=${message.id} (${safeDuration}s, turnOff=${options.turnOffTvAfter}, lock=${options.lockTvAfter})"
             )
+            // Important messages and ones that lock or turn off the TV stay until the timer ends.
+            val closable = message.priority != MessagePriority.IMPORTANT &&
+                !options.turnOffTvAfter && !options.lockTvAfter &&
+                TvPowerAccessibilityService.isConnected()
+            remoteClosable = message.takeIf { closable }
+            shownAtElapsedMs = SystemClock.elapsedRealtime()
+            if (closable) {
+                view.findViewById<TextView>(R.id.overlay_turn_off_notice).apply {
+                    text = "Bấm OK hoặc Back trên điều khiển để đóng"
+                    setTextColor(0xFFCBD5E1.toInt())
+                    visibility = View.VISIBLE
+                }
+            }
             onMessageDisplayed(message)
             startCountdown(view, safeDuration, options.turnOffTvAfter, options.lockTvAfter)
         } catch (e: WindowManager.BadTokenException) {
@@ -304,6 +341,7 @@ class OverlayManager(
         val view = currentView ?: return
         currentView = null
         currentMessageId = null
+        remoteClosable = null
         _isShowing.value = false
         runCatching {
             windowManager.removeViewImmediate(view)

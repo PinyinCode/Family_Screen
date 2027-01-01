@@ -66,7 +66,7 @@ function formatActivityReport(device, messages, now) {
     return `${date(s.onAtMs)}  ${clock(s.onAtMs)} → ${open ? "đang mở" : clock(end)} (${duration(end - s.onAtMs)})`;
   });
   const read = messages
-    .filter((m) => m.deviceId === device.deviceId && m.status === "DISPLAYED")
+    .filter((m) => m.deviceId === device.deviceId && (m.status === "DISPLAYED" || m.status === "CLOSED_BY_REMOTE"))
     .sort((a, b) => (b.displayedAtMs || 0) - (a.displayedAtMs || 0))
     .slice(0, 5)
     .map((m) => {
