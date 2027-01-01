@@ -131,8 +131,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         sdkInt = Build.VERSION.SDK_INT,
         packageName = app.packageName,
         connectedWifiSsid = readConnectedWifiSsid(),
-        hasLocationPermission = ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
+        hasLocationPermission = ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED,
         locationEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching { app.getSystemService(LocationManager::class.java)?.isLocationEnabled ?: false }.getOrDefault(false)
         } else true
@@ -141,13 +140,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @Suppress("DEPRECATION")
     private fun readConnectedWifiSsid(): String {
         val hasPermission =
-            ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!hasPermission) return ""
         return runCatching {
             val wifi = app.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             wifi?.connectionInfo?.ssid?.trim('"')
-                ?.takeIf { it.isNotBlank() && it != WifiManager.UNKNOWN_SSID && it != "<unknown ssid>" }
+                ?.takeIf { it.isNotBlank() && it != "<unknown ssid>" }
                 .orEmpty()
         }.getOrDefault("")
     }
