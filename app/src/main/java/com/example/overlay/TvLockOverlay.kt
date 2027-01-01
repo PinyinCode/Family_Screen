@@ -302,6 +302,7 @@ class TvLockOverlay(
             9 -> onClearPressed()
             10 -> onDigitPressed("0")
             11 -> verifyCurrentPin()
+            12 -> showRecoveryOptions()
         }
     }
 
@@ -628,6 +629,11 @@ class TvLockOverlay(
         }
     }
 
+    private fun showOverlayDialog(dialog: AlertDialog) {
+        dialog.window?.setType(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_SYSTEM_ALERT)
+        dialog.show()
+    }
+
     fun showRecoveryCodeOnce(code: String) {
         if (code.isBlank()) return
         mainHandler.post {
@@ -636,7 +642,7 @@ class TvLockOverlay(
                 .setMessage("MÃ RIÊNG CỦA TV NÀY\n\n$code\n\nHãy ghi lại và cất an toàn. Mã chỉ hiển thị một lần và chỉ dùng một lần. Không gửi mã vào nhóm chat.")
                 .setPositiveButton("Đã lưu") { dialog, _ -> dialog.dismiss() }
                 .setCancelable(false)
-                .show()
+                .create().also { showOverlayDialog(it) }
         }
     }
 
@@ -645,7 +651,7 @@ class TvLockOverlay(
             .setTitle("Quên mã PIN")
             .setItems(arrayOf("Khôi phục ngoại tuyến bằng mã riêng", "Xin duyệt khôi phục qua Telegram")) { _, which ->
                 if (which == 0) showOfflineRecoveryDialog() else promptOnlinePinReset()
-            }.setNegativeButton("Đóng", null).show()
+            }.setNegativeButton("Đóng", null).create().also { showOverlayDialog(it) }
     }
 
     private fun promptOnlinePinReset() {
@@ -683,9 +689,9 @@ class TvLockOverlay(
                                     }
                                 }
                             }
-                        }.show()
+                        }.create().also { showOverlayDialog(it) }
                 }
-            }.show()
+            }.create().also { showOverlayDialog(it) }
     }
 
     private fun showOfflineRecoveryDialog() {
@@ -710,7 +716,7 @@ class TvLockOverlay(
                 }
             }
         }
-        dialog.show()
+        showOverlayDialog(dialog)
     }
 
     private fun promptNewPinAfterRecovery() {
@@ -736,15 +742,15 @@ class TvLockOverlay(
                         .setPositiveButton("Lưu PIN") { _, _ ->
                             if (confirm.text?.toString() != pin) showRecoveryError("Hai lần nhập PIN không trùng nhau.")
                             else scope.launch { onPinRecovered(code, pin) }
-                        }.show()
+                        }.create().also { showOverlayDialog(it) }
                 }
-            }.show()
+            }.create().also { showOverlayDialog(it) }
     }
 
     private fun showRecoveryError(message: String) {
         mainHandler.post {
             AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
-                .setMessage(message).setPositiveButton("Đóng", null).show()
+                .setMessage(message).setPositiveButton("Đóng", null).create().also { showOverlayDialog(it) }
         }
     }
 
