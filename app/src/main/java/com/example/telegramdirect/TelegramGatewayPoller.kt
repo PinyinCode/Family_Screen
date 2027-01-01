@@ -134,7 +134,7 @@ class TelegramGatewayPoller(
                     handleCallback(callback, groupId, allowedUsers, settings.serverUrl)
                 } else {
                     val message = update.optJSONObject("message")
-                    if (message != null) handleMessage(message, groupId, allowedUsers)
+                    if (message != null) handleMessage(message, groupId, allowedUsers, settings.serverUrl)
                 }
                 if (updateId >= 0L) prefs.edit().putLong("update_offset", offset).apply()
                 if (stopping) break
@@ -142,7 +142,7 @@ class TelegramGatewayPoller(
         }
     }
 
-    private suspend fun handleMessage(message: JSONObject, groupId: Long, allowedUsers: Set<Long>) {
+    private suspend fun handleMessage(message: JSONObject, groupId: Long, allowedUsers: Set<Long>, serverUrl: String) {
         val userId = message.optJSONObject("from")?.optLong("id") ?: return
         if (userId !in allowedUsers) return
         val chat = message.optJSONObject("chat") ?: return
@@ -155,6 +155,11 @@ class TelegramGatewayPoller(
         val command = raw.replace(Regex("^/([a-zA-Z0-9_]+)@[^\\s]+"), "/$1")
         when {
             command == "/status" -> relayAction("status", targetId, groupId, chatId, "")
+            command == "/tv" -> showDevicePicker(chatId, userId, serverUrl)
+            command == "/settings" -> showSettings(chatId)
+            command == "/mode" -> showMode(chatId)
+            command == "/menu" || command == "/start" -> showMainMenu(chatId)
+            command == "/history" || command == "/audit" -> sendMessage(chatId, "Lịch sử và nhật ký cần Render Server. Hãy chuyển về Render để xem.", renderKeyboard())
             command == "/lock" -> sendActionConfirmation(chatId, "lock", targetId)
             command == "/unlock" -> sendActionConfirmation(chatId, "unlock", targetId)
             command == "/standby" -> sendActionConfirmation(chatId, "standby", targetId)
@@ -186,6 +191,72 @@ class TelegramGatewayPoller(
             .onSuccess { sendMessage(replyChat, "Đã chuyển tin nhắn đến $targetId.") }
             .onFailure { sendMessage(replyChat, "Không gửi được tin nhắn: ${it.message}") }
     }
+
+    private suspend fun showDevicePicker(chatId: Long, userId: Long, serverUrl: String) {
+        val devices = fetchDevices(serverUrl, userId)
+        val rows = JSONArray()
+        if (devices != null) {
+            for (i in 0 until devices.length()) {
+                val device = devices.optJSONObject(i) ?: continue
+                val id = device.optString("deviceId")
+                if (!id.matches(Regex("TV-[A-Z0-9]{8}"))) continue
+                val name = device.optString("deviceName", id)
+                val state = if (device.optBoolean("online")) " · Online" else " · Offline"
+                val selected = if (device.optBoolean("selected")) " ✓" else ""
+                rows.put(JSONArray().put(JSONObject().put("text", (name + state + selected).take(60)).put("callback_data", "tv:$id")))
+            }
+        }
+        if (rows.length() == 0) {
+            val ownId = app.settingsStore.getSnapshot().deviceId
+            rows.put(JSONArray().put(JSONObject().put("text", "Gateway hiện tại · $ownId").put("callback_data", "tv:$ownId")))
+        }
+        sendMessage(chatId, "Chọn TV đích cho các nút điều khiển Telegram:", JSONObject().put("inline_keyboard", rows))
+    }
+
+    private suspend fun fetchDevices(serverUrl: String, userId: Long): JSONArray? {
+        val base = serverUrl.trim().trimEnd('/')
+        if (!base.startsWith("https://")) return null
+        val body = JSONObject().put("userId", userId.toString()).toString().toRequestBody(jsonType)
+        val request = Request.Builder()
+            .url("$base/api/telegram/gateway/devices")
+            .header("X-FS-Gateway-Secret", sha256(botToken))
+            .post(body)
+            .build()
+        return runCatching {
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                JSONObject(response.body?.string().orEmpty()).optJSONArray("devices")
+            }
+        }.getOrNull()
+    }
+
+    private suspend fun showMainMenu(chatId: Long) {
+        val keyboard = JSONObject().put("inline_keyboard", JSONArray()
+            .put(JSONArray().put(JSONObject().put("text", "💬 Nhắn tin").put("callback_data", "compose")))
+            .put(JSONArray().put(JSONObject().put("text", "📺 Trạng thái").put("callback_data", "status")))
+            .put(JSONArray().put(JSONObject().put("text", "⚙️ Cài đặt").put("callback_data", "settings"))))
+        sendMessage(chatId, "Family Screen · Telegram Redirect", keyboard)
+    }
+
+    private suspend fun showSettings(chatId: Long) {
+        val keyboard = JSONObject().put("inline_keyboard", JSONArray()
+            .put(JSONArray().put(JSONObject().put("text", "📺 Đổi TV đích").put("callback_data", "picktv")))
+            .put(JSONArray().put(JSONObject().put("text", "🔀 Chế độ điều khiển").put("callback_data", "controlmode")))
+            .put(JSONArray().put(JSONObject().put("text", "⬅️ Menu chính").put("callback_data", "mainmenu"))))
+        sendMessage(chatId, "Cài đặt Telegram Redirect:", keyboard)
+    }
+
+    private suspend fun showMode(chatId: Long) {
+        val keyboard = JSONObject().put("inline_keyboard", JSONArray()
+            .put(JSONArray().put(JSONObject().put("text", "↩️ Render Server").put("callback_data", "mode:render")))
+            .put(JSONArray().put(JSONObject().put("text", "✓ Telegram Direct").put("callback_data", "mode:direct")))
+            .put(JSONArray().put(JSONObject().put("text", "📡 Đổi Gateway (cần Render)").put("callback_data", "gatewaypick"))))
+        sendMessage(chatId, "Chọn chế độ điều khiển:", keyboard)
+    }
+
+    private fun renderKeyboard(): JSONObject =
+        JSONObject().put("inline_keyboard", JSONArray().put(JSONArray()
+            .put(JSONObject().put("text", "Chuyển về Render").put("callback_data", "mode:render"))))
 
     private suspend fun handleCallback(
         callback: JSONObject,
@@ -246,6 +317,22 @@ class TelegramGatewayPoller(
             data == "compose" -> {
                 answerCallback(callbackId, "Gửi nội dung tin nhắn cho Bot.")
                 sendMessage(chatId, "Hãy gửi nội dung cần hiển thị trên TV tại đây, hoặc dùng /send nội dung.")
+            }
+            data == "settings" -> { answerCallback(callbackId, "Cài đặt"); showSettings(chatId) }
+            data == "controlmode" -> { answerCallback(callbackId, "Chế độ điều khiển"); showMode(chatId) }
+            data == "mainmenu" -> { answerCallback(callbackId, "Menu chính"); showMainMenu(chatId) }
+            data == "picktv" -> { answerCallback(callbackId, "Danh sách TV"); showDevicePicker(chatId, userId, serverUrl) }
+            data == "gatewaypick" -> {
+                answerCallback(callbackId, "Đổi Gateway cần Render")
+                sendMessage(chatId, "Để đổi Gateway, chuyển về Render trước. Sau đó chọn Gateway mới trong Cài đặt → Chế độ điều khiển.", renderKeyboard())
+            }
+            data == "history" || data == "audit" -> {
+                answerCallback(callbackId, "Cần Render")
+                sendMessage(chatId, "Lịch sử và nhật ký cần Render Server.", renderKeyboard())
+            }
+            data.startsWith("gateway:") -> {
+                answerCallback(callbackId, "Hãy chuyển về Render để đổi Gateway.")
+                sendMessage(chatId, "Để chuyển Gateway sang TV khác, hãy chuyển về Render trước, chọn TV Gateway mới rồi nhập Bot Token trên TV đó.", renderKeyboard())
             }
             data == "mode:render" -> {
                 answerCallback(callbackId, "Đang chuyển về Render…")
