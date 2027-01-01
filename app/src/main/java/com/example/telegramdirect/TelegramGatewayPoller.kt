@@ -275,7 +275,10 @@ class TelegramGatewayPoller(
             }
         }
         runCatching {
-            commands.forEach { command -> sendMessage(groupId, "/fs $command $targetId") }
+            commands.forEach { command ->
+                sendMessage(groupId, "/fs $command $targetId")
+                if (command == "off") delay(1_200L)
+            }
         }.onSuccess {
             answerCallback(callbackId, "Đã chuyển lệnh đến $targetId.")
             if (action == "lockstandby") sendMessage(replyChat, "Đã gửi lệnh khóa. Muốn tắt màn hình, gửi tiếp lệnh Standby.")
