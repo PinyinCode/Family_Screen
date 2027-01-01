@@ -6,6 +6,7 @@ import com.example.BuildConfig
 import com.example.service.UpdateManager
 import com.example.data.local.DiagnosticLogBuffer
 import com.example.data.local.SettingsStore
+import com.example.data.local.PinSecurity
 import com.example.data.model.FamilyMessage
 import com.example.data.model.MessagePriority
 import com.example.service.ServiceWatchdogReceiver
@@ -500,10 +501,22 @@ class LocalHttpServer(
             return
         }
         val json = runCatching { JSONObject(body.toString(Charsets.UTF_8)) }.getOrNull() ?: JSONObject()
-        val pin = json.optString("pin").replace(Regex("\\D"), "").trim()
-        if (pin.length != 4) {
-            writeJson(out, 400, JSONObject().put("error", "Mã PIN phải gồm đúng 4 chữ số."))
+        val pin = json.optString("pin").trim()
+        val confirmPin = json.optString("confirmPin").trim()
+        if (!Regex("^\\d{4}$").matches(pin) || pin != confirmPin) {
+            writeJson(out, 400, JSONObject().put("error", "PIN mới và PIN xác nhận phải trùng nhau, gồm đúng 4 chữ số."))
             return
+        }
+        val current = runBlocking { settingsStore.getSnapshot() }
+        if (current.hasLockPin) {
+            val currentPin = json.optString("currentPin").trim()
+            val valid = currentPin.matches(Regex("^\\d{4}$")) && PinSecurity.verifyPin(
+                currentPin, current.tvLockPinSalt, current.tvLockPinHash
+            )
+            if (!valid) {
+                writeJson(out, 403, JSONObject().put("error", "PIN hiện tại không chính xác. Hãy dùng khôi phục Telegram nếu đã quên PIN."))
+                return
+            }
         }
         runBlocking { settingsStore.setLockPin(pin, version = System.currentTimeMillis()) }
         onPinUpdatedLocally()
