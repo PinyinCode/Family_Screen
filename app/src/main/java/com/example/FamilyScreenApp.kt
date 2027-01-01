@@ -234,6 +234,20 @@ class FamilyScreenApp : Application() {
                 settingsStore.createRecoveryCodeIfMissing()?.let { tvLockOverlay.showRecoveryCodeOnce(it) }
             }
         }
+        appScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(60_000L)
+                val current = settingsStore.getSnapshot()
+                if (settingsStore.isDeviceNameSyncPending() &&
+                    current.connectionMode == com.example.data.model.ConnectionMode.CLOUD_REMOTE &&
+                    current.serverUrl.isNotBlank() && current.deviceToken.isNotBlank()
+                ) {
+                    cloudClient.updateDeviceName(current.serverUrl, current.deviceToken, current.deviceName)
+                        .onSuccess { settingsStore.setDeviceNameSyncPending(false) }
+                        .onFailure { logger.warn("FS_TG_DIRECT", "Đang chờ mạng để đồng bộ tên TV lên Render: \${it.message}") }
+                }
+            }
+        }
         logger.info("FS_APP", "Khởi tạo Family Screen TV Receiver (Wi-Fi nội bộ + Cloud tùy chọn, không GMS/FCM)")
     }
 
