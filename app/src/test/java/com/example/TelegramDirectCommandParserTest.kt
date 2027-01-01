@@ -21,6 +21,7 @@ class TelegramDirectCommandParserTest {
         chatId = chatId,
         senderUserId = sender,
         targetDeviceId = "TV-ABC12345",
+        targetDeviceName = "Phòng khách",
         telegramMessageId = messageId,
         messageDateSeconds = date,
         nowSeconds = now,
@@ -69,6 +70,24 @@ class TelegramDirectCommandParserTest {
             (parse(edited = true) as TelegramDirectCommandParser.Result.Rejected).reason)
         assertEquals(TelegramDirectCommandParser.Rejection.WRONG_DEVICE,
             (parse(text = "/fs lock TV-12345678") as TelegramDirectCommandParser.Result.Rejected).reason)
+    }
+
+
+    @Test fun acceptsShortVietnameseCommandsByTvName() {
+        val status = parse(text = "Phòng khách trạng thái") as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.STATUS, status.command.action)
+        val lock = parse(text = "Phòng khách khóa") as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.LOCK, lock.command.action)
+        val unlock = parse(text = "Phòng khách mở khóa") as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.UNLOCK, unlock.command.action)
+        val dismiss = parse(text = "Phòng khách đóng thông báo") as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.DISMISS, dismiss.command.action)
+    }
+
+    @Test fun acceptsVietnameseMessageAndPreservesOriginalBody() {
+        val result = parse(text = "Phòng khách nhắn Các con nhớ học bài nhé!") as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.MESSAGE, result.command.action)
+        assertEquals("Các con nhớ học bài nhé!", result.command.message)
     }
 
     @Test fun rejectsMalformedOrUnapprovedCommands() {
