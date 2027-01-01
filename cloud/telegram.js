@@ -174,6 +174,12 @@ function registerTelegram(app, deps) {
     deps.addAudit("MESSAGE_NEW", msg.senderName + " gửi tin #" + msg.seq + " qua Telegram");
     return msg;
   }
+  const NO_PIN_TEXT = "TV chưa cài mã PIN nên không thể khóa. Hãy đặt PIN 4 số trên trang điều khiển hoặc trên TV trước.";
+  function lacksPin(action, userId) {
+    if (action !== "lock" && action !== "lockstandby") return false;
+    const ls = deps.ensureDeviceLock(device(userId));
+    return Boolean(ls) && !(ls.hasPin || (ls.pinSalt && ls.pinHash));
+  }
   async function control(action, userId) {
     const d = device(userId);
     if (!d) throw new Error("Không tìm thấy TV.");
@@ -315,12 +321,14 @@ function registerTelegram(app, deps) {
     if (data.indexOf("ask:") === 0) {
       if (!device(userId)) { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
       if (controlMode(userId) === "DIRECT") return send(chatId, "Đang dùng Telegram Direct. Hãy gửi lệnh trực tiếp trong nhóm bằng tài khoản gia đình.\n\n" + directHelp(userId), settingsMenu);
+      if (lacksPin(data.slice(4), userId)) return send(chatId, NO_PIN_TEXT, settingsMenu);
       return ask(chatId, data.slice(4));
     }
     if (data === "cancel") return send(chatId, "Đã hủy thao tác.", settingsMenu);
     if (data.indexOf("confirm:") === 0) {
       if (controlMode(userId) === "DIRECT") return send(chatId, "Đang dùng Telegram Direct; không thực hiện thao tác qua Render Bot. Hãy gửi lệnh trong nhóm bằng tài khoản gia đình.\n\n" + directHelp(userId), settingsMenu);
       const action = data.slice(8);
+      if (lacksPin(action, userId)) return send(chatId, NO_PIN_TEXT, settingsMenu);
       const pushed = await control(action, userId);
       return send(chatId, "Đã ghi nhận lệnh " + action + ". " + (pushed ? "TV đã nhận lệnh." : "TV đang offline; trạng thái lệnh đã lưu để đồng bộ khi TV kết nối lại."), settingsMenu);
     }

@@ -203,6 +203,13 @@ function ensureDeviceLock(device) {
   return device.lockState;
 }
 
+const NO_PIN_ERROR = "TV chưa cài mã PIN nên không thể khóa. Hãy đặt PIN 4 số trước.";
+
+function hasTvPin(device) {
+  const ls = ensureDeviceLock(device);
+  return Boolean(ls?.hasPin || (ls?.pinSalt && ls?.pinHash));
+}
+
 function publicLockFieldsForPhone(device) {
   const ls = ensureDeviceLock(device);
   return {
@@ -484,6 +491,10 @@ app.post("/api/messages", (req, res) => {
   const durationSeconds = clampDurationSeconds(req.body?.durationSeconds);
   const turnOffTvAfter = Boolean(req.body?.turnOffTvAfter);
   const lockTvAfter = Boolean(req.body?.lockTvAfter);
+  if (lockTvAfter) {
+    const target = state.devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
+    if (target && !hasTvPin(target)) return res.status(409).json({ error: NO_PIN_ERROR });
+  }
   const customSenderName = String(req.body?.senderName || "").trim().slice(0, 40);
   const effectiveSenderName = customSenderName || sender.senderName;
 
@@ -676,6 +687,9 @@ app.get("/api/messages", (req, res) => {
     tvOnline: isDeviceOnline(deviceId),
     tvSessionStartedAtMs: getDeviceSessionStartedAtMs(deviceId),
     ...publicLockFieldsForPhone(targetDevice),
+    deviceName: targetDevice?.deviceName || "",
+    // Chỉ đổi khi tên được đặt qua /api/tv/name, để TV không ghi đè tên vừa sửa tại chỗ.
+    nameUpdatedAtMs: Number(targetDevice?.nameUpdatedAtMs || 0),
     ...(device ? { lockState: lockStateForTv(targetDevice) } : {})
   });
 });
@@ -752,6 +766,7 @@ app.post("/api/tv/lock", (req, res) => {
   if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
   const device = getState().devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
   if (!device) return res.status(404).json({ error: "Không tìm thấy tivi." });
+  if (!hasTvPin(device)) return res.status(409).json({ error: NO_PIN_ERROR });
 
   const lockMessage = String(req.body?.message || "").trim().slice(0, 120) || DEFAULT_LOCK_MESSAGE;
   const standby = Boolean(req.body?.standby);

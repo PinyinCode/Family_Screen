@@ -215,7 +215,7 @@ class TelegramDirectClient(
     private fun handleNewMessage(message: TdApi.Message) {
         if (message.isOutgoing || message.forwardInfo != null || message.editDate != 0) return
         val text = (message.content as? TdApi.MessageText)?.text?.text?.trim().orEmpty()
-        if (!text.startsWith("/fs ")) return
+        if (text.isEmpty()) return
         val sender = (message.senderId as? TdApi.MessageSenderUser)?.userId ?: return
 
         scope.launch {
@@ -224,6 +224,8 @@ class TelegramDirectClient(
             val allowedUsers = settings.telegramDirectAllowedUserIds
                 .split(",").mapNotNull { it.trim().toLongOrNull() }.toSet()
             if (message.chatId != allowedGroup || sender !in allowedUsers) return@launch
+            // Tin trò chuyện thường trong nhóm không phải lệnh thì bỏ qua, không trả lời.
+            if (!TelegramDirectCommandParser.looksLikeCommand(text, settings.deviceName)) return@launch
 
             val response = app.handleTelegramDirectCommand(
                 text = text,

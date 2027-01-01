@@ -707,3 +707,26 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 
 .device-row-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .device-row-actions .btn-danger-soft { min-height: 38px; padding: 8px 10px; }
+
+/* Bố cục gọn: chọn TV nằm trong Cài đặt, đầu trang chỉ còn nút tên TV */
+.tv-switch { background: none; border: none; padding: 2px 0; color: var(--primary); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.tv-switch.hidden { display: none; }
+.topbar .pill { flex-shrink: 0; }
+.tabbar { grid-template-columns: repeat(4, 1fr); }
+.session-banner { padding: 6px 12px; }
+.session-grid:not(.hidden) { display: flex; justify-content: space-between; gap: 12px; }
+.session-stat { display: flex; flex-direction: row; align-items: baseline; gap: 6px; }
+.session-divider { display: none; }
+.session-value { font-size: 14px; }
+.more-options > summary { cursor: pointer; font-size: 14px; color: var(--muted); padding: 6px 0; }
+.more-options > summary small { color: var(--warn); margin-left: 6px; }
+.more-options .option-group { margin-top: 6px; }
+.switch-row input[type="checkbox"]:disabled { opacity: 0.4; }
+textarea { min-height: 76px; }
+.device-list { gap: 8px; }
+.device-row { width: 100%; min-height: 46px; padding: 8px 12px; background: var(--surface-soft); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.device-row.active { border-color: var(--primary); }
+.device-row strong { min-width: 0; overflow-wrap: anywhere; }
+.device-row small { flex-shrink: 0; }
+.device-row.active small { color: var(--primary); }
+.btn-ghost.danger { color: var(--danger); }

@@ -373,6 +373,7 @@ class FamilyScreenService : Service() {
             canStandby = TvPowerAccessibilityService.isConnected()
         )
         res.onSuccess { sync ->
+            app.settingsStore.applyRemoteDeviceName(sync.deviceName, sync.nameUpdatedAtMs)
             for (msg in sync.messages) {
                 handleIncomingMessage(msg)
             }

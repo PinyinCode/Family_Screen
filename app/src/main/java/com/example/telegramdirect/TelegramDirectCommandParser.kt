@@ -103,6 +103,13 @@ object TelegramDirectCommandParser {
     }
 
 
+    /** "/fs ..." hoặc câu bắt đầu bằng tên TV, ví dụ "Phòng khách khóa". */
+    fun looksLikeCommand(text: String, targetDeviceName: String): Boolean {
+        val value = text.trim()
+        val name = targetDeviceName.trim()
+        return value.startsWith("/fs ") || (name.isNotEmpty() && normalizedStartsWithName(value, name))
+    }
+
     private fun normalizeCommand(value: String): String {
         val decomposed = Normalizer.normalize(value, Normalizer.Form.NFD)
         return decomposed.replace("\\p{Mn}+".toRegex(), "")

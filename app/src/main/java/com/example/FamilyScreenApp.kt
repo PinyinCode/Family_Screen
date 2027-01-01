@@ -244,7 +244,7 @@ class FamilyScreenApp : Application() {
                 ) {
                     cloudClient.updateDeviceName(current.serverUrl, current.deviceToken, current.deviceName)
                         .onSuccess { settingsStore.setDeviceNameSyncPending(false) }
-                        .onFailure { logger.warn("FS_TG_DIRECT", "Đang chờ mạng để đồng bộ tên TV lên Render: \${it.message}") }
+                        .onFailure { logger.warn("FS_TG_DIRECT", "Đang chờ mạng để đồng bộ tên TV lên Render: ${it.message}") }
                 }
             }
         }
@@ -519,7 +519,7 @@ class FamilyScreenApp : Application() {
         if (settingsStore.isDeviceNameSyncPending()) {
             cloudClient.updateDeviceName(s.serverUrl, s.deviceToken, s.deviceName)
                 .onSuccess { settingsStore.setDeviceNameSyncPending(false) }
-                .onFailure { logger.warn("FS_TG_DIRECT", "Chưa đồng bộ được tên TV; sẽ thử lại khi có mạng: \${it.message}") }
+                .onFailure { logger.warn("FS_TG_DIRECT", "Chưa đồng bộ được tên TV; sẽ thử lại khi có mạng: ${it.message}") }
         }
     }
 

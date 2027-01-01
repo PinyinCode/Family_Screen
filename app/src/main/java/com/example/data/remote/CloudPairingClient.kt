@@ -30,7 +30,9 @@ data class PairPollResult(
 
 data class TvSyncResult(
     val messages: List<FamilyMessage>,
-    val lockState: RemoteTvLockState? = null
+    val lockState: RemoteTvLockState? = null,
+    val deviceName: String = "",
+    val nameUpdatedAtMs: Long = 0L
 )
 
 object ServerUrlNormalizer {
@@ -306,7 +308,12 @@ class CloudPairingClient {
                         )
                     }
                 }
-                TvSyncResult(messages = list, lockState = lockState)
+                TvSyncResult(
+                    messages = list,
+                    lockState = lockState,
+                    deviceName = json.optString("deviceName").trim(),
+                    nameUpdatedAtMs = json.optLong("nameUpdatedAtMs", 0L)
+                )
             }
         }
     }
@@ -326,7 +333,7 @@ class CloudPairingClient {
             syncClient.newCall(req).execute().use { res ->
                 val body = res.body?.string().orEmpty()
                 if (!res.isSuccessful) {
-                    error(runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty().ifBlank { "Không đồng bộ được tên TV (HTTP \${res.code})." })
+                    error(runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty().ifBlank { "Không đồng bộ được tên TV (HTTP ${res.code})." })
                 }
             }
         }

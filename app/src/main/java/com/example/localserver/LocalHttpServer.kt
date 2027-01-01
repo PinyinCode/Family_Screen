@@ -275,6 +275,8 @@ class LocalHttpServer(
                 writeJson(out, 200, JSONObject().put("ok", true))
             }
 
+            method == "POST" && path == "/api/tv/name" -> handleSetName(headers, body, out)
+
             method == "POST" && path == "/api/tv/lock" -> handleLockTv(headers, body, out)
 
             method == "POST" && path == "/api/tv/unlock" -> handleUnlockTv(headers, out)
@@ -467,6 +469,10 @@ class LocalHttpServer(
         val json = runCatching { JSONObject(body.toString(Charsets.UTF_8)) }.getOrNull() ?: JSONObject()
         val lockMessage = json.optString("message").trim().take(120).takeIf { it.isNotBlank() }
         val standby = json.optBoolean("standby", false)
+        if (!runBlocking { settingsStore.getSnapshot() }.hasLockPin) {
+            writeJson(out, 409, JSONObject().put("error", "TV chưa cài mã PIN nên không thể khóa. Hãy đặt PIN 4 số trước."))
+            return
+        }
         runBlocking { onLockTvRequested(lockMessage, standby) }
         val resp = JSONObject().put("ok", true).put("tvOnline", true)
         attachTvStatusFields(resp)
@@ -534,6 +540,22 @@ class LocalHttpServer(
             .put("tvHasPin", s.hasLockPin)
             .put("tvLockVersion", s.tvLockVersion)
             .put("tvCanStandby", TvPowerAccessibilityService.isConnected())
+            .put("deviceName", s.deviceName)
+    }
+
+    private fun handleSetName(headers: Map<String, String>, body: ByteArray, out: OutputStream) {
+        if (authenticateSender(headers, emptyMap()) == null) {
+            writeJson(out, 401, JSONObject().put("error", "Chưa xác thực điện thoại."))
+            return
+        }
+        val json = runCatching { JSONObject(body.toString(Charsets.UTF_8)) }.getOrNull() ?: JSONObject()
+        val name = json.optString("deviceName").trim()
+        if (name.isEmpty() || name.length > 60) {
+            writeJson(out, 400, JSONObject().put("error", "Tên TV phải có từ 1 đến 60 ký tự."))
+            return
+        }
+        runBlocking { settingsStore.updateDeviceName(name) }
+        writeJson(out, 200, JSONObject().put("ok", true).put("deviceName", name))
     }
 
     private fun handleListMessages(headers: Map<String, String>, query: Map<String, String>, out: OutputStream) {

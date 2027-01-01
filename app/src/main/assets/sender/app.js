@@ -60,7 +60,12 @@
     deviceManager: document.getElementById("device-manager"),
     deviceList: document.getElementById("device-list"),
     addDeviceBtn: document.getElementById("add-device-btn"),
-    cancelPairBtn: document.getElementById("cancel-pair-btn")
+    cancelPairBtn: document.getElementById("cancel-pair-btn"),
+    tvNameInput: document.getElementById("tv-name-input"),
+    saveTvNameBtn: document.getElementById("save-tv-name-btn"),
+    tvNameStatus: document.getElementById("tv-name-status"),
+    optionsSummary: document.getElementById("options-summary"),
+    lockAfterHint: document.querySelector("#lock-after-checkbox").closest("label").querySelector(".switch-hint")
   };
 
   const USAGE_KEY = "family_screen_usage_v1";
@@ -208,42 +213,50 @@
     }
   }
 
+  // Tên TV có thể được đổi từ trình duyệt khác, Telegram hoặc trên TV: lấy theo máy chủ.
+  function applyDeviceName(token, deviceName) {
+    const item = sessions.find((saved) => saved.senderToken === token);
+    if (!item || !deviceName || item.device?.deviceName === deviceName) return;
+    item.device = { ...(item.device || {}), deviceName };
+    if (session?.senderToken === token) {
+      session = item;
+      renderHeader();
+    }
+    persistSessions();
+    renderDeviceManager();
+  }
+
+  function refreshOtherDeviceNames() {
+    sessions.filter((item) => item.senderToken !== session?.senderToken).forEach(async (item) => {
+      try {
+        const data = await apiFetch(`/api/messages?sinceSeq=${Number.MAX_SAFE_INTEGER}`, {}, item.senderToken);
+        applyDeviceName(item.senderToken, data.deviceName);
+      } catch { /* TV kia đang không liên lạc được */ }
+    });
+  }
+
+  function renderHeader() {
+    const name = session?.device?.deviceName || "Tivi gia đình";
+    el.headerSubtitle.textContent = `${name} ▾`;
+    el.headerSubtitle.classList.remove("hidden");
+    if (el.tvNameInput && document.activeElement !== el.tvNameInput) el.tvNameInput.value = session?.device?.deviceName || "";
+  }
+
   function renderDeviceManager() {
-    if (!el.deviceManager || !el.deviceList) return;
-    el.deviceManager.classList.toggle("hidden", sessions.length === 0);
+    if (!el.deviceList) return;
     el.deviceList.innerHTML = "";
     sessions.forEach((item) => {
-      const row = document.createElement("div");
-      row.className = "device-row";
-      const info = document.createElement("div");
-      info.className = "device-row-info";
+      const active = item.senderToken === session?.senderToken;
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = active ? "device-row active" : "device-row";
+      row.setAttribute("aria-pressed", String(active));
       const name = document.createElement("strong");
       name.textContent = item.device?.deviceName || "Tivi gia đình";
-      const detail = document.createElement("small");
-      detail.textContent = item.senderName || "Bố mẹ";
-      info.append(name, detail);
-      const actions = document.createElement("div");
-      actions.className = "device-row-actions";
-      if (item.senderToken === session?.senderToken) {
-        const current = document.createElement("span");
-        current.className = "pill pill-ok";
-        current.textContent = "Đang chọn";
-        actions.appendChild(current);
-      } else {
-        const select = document.createElement("button");
-        select.type = "button";
-        select.className = "btn btn-secondary";
-        select.textContent = "Chuyển sang";
-        select.addEventListener("click", () => switchSession(item.senderToken));
-        actions.appendChild(select);
-      }
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "btn btn-danger-soft";
-      remove.textContent = "Xóa TV";
-      remove.addEventListener("click", () => removePairedDevice(item));
-      actions.appendChild(remove);
-      row.append(info, actions);
+      const mark = document.createElement("small");
+      mark.textContent = active ? "✓ Đang chọn" : "Chọn";
+      row.append(name, mark);
+      row.addEventListener("click", () => switchSession(item.senderToken));
       el.deviceList.appendChild(row);
     });
   }
@@ -270,6 +283,7 @@
     if (!session?.senderToken) {
       el.pairView.classList.remove("hidden");
       el.mainView.classList.add("hidden");
+      el.cancelPairBtn.classList.add("hidden");
       el.tvStatusPill.classList.add("hidden");
       el.headerSubtitle.textContent = "";
       el.headerSubtitle.classList.add("hidden");
@@ -279,11 +293,11 @@
       return;
     }
     el.pairView.classList.toggle("hidden", !isAddingDevice);
-    el.mainView.classList.remove("hidden");
+    el.mainView.classList.toggle("hidden", isAddingDevice);
+    el.cancelPairBtn.classList.remove("hidden");
     el.tvStatusPill.classList.remove("hidden");
     renderDeviceManager();
-    el.headerSubtitle.textContent = `${session.device?.deviceName || "Tivi gia đình"} • ${session.senderName}`;
-    el.headerSubtitle.classList.remove("hidden");
+    renderHeader();
     fetchHistory();
     if (pollTimer) clearInterval(pollTimer);
     if (sessionTickTimer) clearInterval(sessionTickTimer);
@@ -327,13 +341,10 @@
     }
     el.tvSessionCard.classList.remove("hidden");
     if (!isTvOn()) {
-      el.tvSessionCard.classList.add("is-offline");
-      el.tvSessionMetrics.classList.add("hidden");
-      el.tvSessionNote.textContent = "Tivi hiện đang tắt hoặc tạm nghỉ.";
-      el.tvSessionNote.classList.remove("hidden");
+      // Nhãn "TV đã tắt" trên đầu trang là đủ, không chiếm thêm một hàng.
+      el.tvSessionCard.classList.add("hidden");
       return;
     }
-    el.tvSessionCard.classList.remove("is-offline");
     const openSession = usageSessions().find((s) => s.isOpen);
     const startedAtMs = openSession?.onAtMs || lastTvSessionStartedAtMs;
     if (startedAtMs && startedAtMs > 0) {
@@ -359,6 +370,14 @@
     el.lockStatusText.className = isError ? "error-text" : "status-text";
   }
 
+  function renderOptionsSummary() {
+    const on = [];
+    if (el.importantCheckbox.checked) on.push("Quan trọng");
+    if (el.turnOffCheckbox.checked) on.push("Tắt TV");
+    if (el.lockAfterCheckbox.checked) on.push("Khóa TV");
+    el.optionsSummary.textContent = on.join(" · ");
+  }
+
   function renderLockCard(data) {
     if (!el.tvLockCard) return;
     if (data && typeof data.tvLocked === "boolean") {
@@ -377,6 +396,12 @@
     el.tvPinStatus.textContent = lastTvHasPin ? "Mã PIN 4 số: Đã đặt" : "Mã PIN 4 số: Chưa đặt";
     el.togglePinFormBtn.textContent = lastTvHasPin ? "Đổi mã PIN" : "Đặt mã PIN";
     el.tvStandbyHint.classList.toggle("hidden", !lastTvOnline || lastTvCanStandby);
+    el.lockAfterCheckbox.disabled = !lastTvHasPin;
+    if (!lastTvHasPin) el.lockAfterCheckbox.checked = false;
+    el.lockAfterHint.textContent = lastTvHasPin
+      ? "Mở bằng PIN 4 số hoặc điện thoại."
+      : "Cần đặt mã PIN ở tab Điều khiển trước.";
+    renderOptionsSummary();
   }
 
   function updateTvPill(online, sessionStartedAtMs = undefined, lockData = null) {
@@ -456,7 +481,7 @@
   function renderUsage() {
     const sessions = usageSessions();
     const days = groupUsageByDay(sessions);
-    const deviceName = tvUsage?.device?.deviceName || session?.device?.deviceName || "Tivi gia đình";
+    const deviceName = session?.device?.deviceName || tvUsage?.device?.deviceName || "Tivi gia đình";
     const deviceModel = tvUsage?.device?.deviceModel || session?.device?.deviceModel || "";
     const device = deviceModel ? `${deviceName} (${deviceModel})` : deviceName;
 
@@ -508,6 +533,36 @@
       ? `Phiên bản trên TV: ${tvUsage.appVersion}`
       : "Chưa rõ phiên bản. TV cần được cài bản mới bằng tay một lần.";
     el.tvUpdateStatus.textContent = tvUsage?.updateStatus || "";
+  }
+
+  async function handleSaveTvName() {
+    if (!session?.senderToken || !el.tvNameInput) return;
+    const deviceName = el.tvNameInput.value.trim();
+    if (!deviceName || deviceName.length > 60) {
+      el.tvNameStatus.textContent = "Tên TV phải có từ 1 đến 60 ký tự.";
+      el.tvNameStatus.classList.remove("hidden");
+      el.tvNameStatus.classList.add("error-text");
+      return;
+    }
+    el.saveTvNameBtn.disabled = true;
+    el.tvNameStatus.classList.add("hidden");
+    try {
+      const data = await apiFetch("/api/tv/name", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceName })
+      });
+      applyDeviceName(session.senderToken, data.deviceName || deviceName);
+      el.tvNameStatus.textContent = "Đã đổi tên TV và lưu lên máy chủ.";
+      el.tvNameStatus.classList.remove("hidden", "error-text");
+      el.tvNameStatus.classList.add("status-text");
+    } catch (err) {
+      el.tvNameStatus.textContent = err.message || "Không thể đổi tên TV.";
+      el.tvNameStatus.classList.remove("hidden");
+      el.tvNameStatus.classList.add("error-text");
+    } finally {
+      el.saveTvNameBtn.disabled = false;
+    }
   }
 
   async function handleUpdateTv() {
@@ -914,9 +969,12 @@
 
   async function fetchHistory() {
     if (!session?.senderToken) return;
+    const token = session.senderToken;
     fetchUsage();
     try {
       const data = await apiFetch("/api/messages?sinceSeq=0");
+      if (session?.senderToken !== token) return;
+      applyDeviceName(token, data.deviceName);
       updateTvPill(Boolean(data.tvOnline), data.tvSessionStartedAtMs, data);
       const items = data.messages || [];
       el.clearHistoryBtn.classList.toggle("hidden", items.length === 0);
@@ -1000,6 +1058,7 @@
       panel.classList.toggle("active", active);
       panel.setAttribute("aria-hidden", active ? "false" : "true");
     });
+    if (name === "settings") refreshOtherDeviceNames();
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
@@ -1014,6 +1073,9 @@
     if (name) showTab(name);
   });
   el.pairSubmitBtn.addEventListener("click", handlePair);
+  el.headerSubtitle.addEventListener("click", () => showTab("settings"));
+  [el.importantCheckbox, el.turnOffCheckbox, el.lockAfterCheckbox].forEach((box) =>
+    box.addEventListener("change", renderOptionsSummary));
   el.unpairBtn.addEventListener("click", () => {
     if (session) removePairedDevice(session)
   });
@@ -1048,6 +1110,10 @@
     el.tvPinInput.value = el.tvPinInput.value.replace(/\D/g, "").slice(0, 4);
   });
   el.updateTvBtn.addEventListener("click", handleUpdateTv);
+  el.saveTvNameBtn?.addEventListener("click", handleSaveTvName);
+  el.tvNameInput?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); handleSaveTvName(); }
+  });
   el.refreshUsageBtn.addEventListener("click", fetchHistory);
   document.querySelectorAll("[data-history-filter]").forEach((btn) => {
     btn.addEventListener("click", () => showHistoryFilter(btn.getAttribute("data-history-filter")));

@@ -96,6 +96,12 @@ class TelegramDirectCommandParserTest {
         assertEquals("TV phòng học", result.command.message)
     }
 
+    @Test fun detectsCommandsByPrefixOrTvName() {
+        assertTrue(TelegramDirectCommandParser.looksLikeCommand("phong khach khoa", "Phòng khách"))
+        assertTrue(TelegramDirectCommandParser.looksLikeCommand("/fs status TV-ABC12345", "Phòng khách"))
+        assertTrue(!TelegramDirectCommandParser.looksLikeCommand("Tối nay ăn gì?", "Phòng khách"))
+    }
+
     @Test fun rejectsMalformedOrUnapprovedCommands() {
         assertEquals(TelegramDirectCommandParser.Rejection.UNSUPPORTED_COMMAND,
             (parse(text = "/fs reboot TV-ABC12345") as TelegramDirectCommandParser.Result.Rejected).reason)

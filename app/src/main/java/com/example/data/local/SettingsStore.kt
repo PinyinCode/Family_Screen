@@ -50,6 +50,7 @@ class SettingsStore(private val context: Context) {
         val TELEGRAM_DIRECT_API_CONFIGURED = booleanPreferencesKey("telegram_direct_api_configured")
         val TELEGRAM_DIRECT_REPLAY_KEYS = stringPreferencesKey("telegram_direct_replay_keys")
         val DEVICE_NAME_SYNC_PENDING = booleanPreferencesKey("device_name_sync_pending")
+        val DEVICE_NAME_VERSION = longPreferencesKey("device_name_version")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -179,6 +180,16 @@ class SettingsStore(private val context: Context) {
 
     suspend fun updateDeviceName(name: String) {
         context.settingsDataStore.edit { it[Keys.DEVICE_NAME] = name.trim().ifEmpty { "Xiaomi TV" } }
+    }
+
+    /** Nhận tên được đổi từ điện thoại/web; mỗi lần đổi trên máy chủ chỉ áp dụng một lần. */
+    suspend fun applyRemoteDeviceName(name: String, version: Long) {
+        context.settingsDataStore.edit {
+            if (name.isBlank() || version <= (it[Keys.DEVICE_NAME_VERSION] ?: 0L)) return@edit
+            if (it[Keys.DEVICE_NAME_SYNC_PENDING] == true) return@edit
+            it[Keys.DEVICE_NAME] = name.take(60)
+            it[Keys.DEVICE_NAME_VERSION] = version
+        }
     }
 
     suspend fun setDeviceNameSyncPending(pending: Boolean) {

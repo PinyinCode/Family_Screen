@@ -17,7 +17,7 @@
         <div>
           <h1>Family Screen</h1>
           <p class="slogan">Nhận tin nhắn từ điện thoại khi đang xem Ti vi</p>
-          <p id="header-subtitle" class="subtitle hidden"></p>
+          <button id="header-subtitle" class="tv-switch hidden" type="button" aria-label="Chọn TV"></button>
         </div>
       </div>
       <span id="tv-status-pill" class="pill pill-muted hidden">Chưa kết nối</span>
@@ -56,15 +56,6 @@
 
     <!-- View 2: Compose & History -->
     <main id="main-view" class="stack hidden">
-      <section id="device-manager" class="card device-manager hidden">
-        <div class="card-head">
-          <h2>TV đã kết nối</h2>
-          <button id="add-device-btn" class="btn btn-secondary" type="button">+ Thêm TV</button>
-        </div>
-        <div id="device-list" class="device-list"></div>
-      </section>
-
-
       <section id="tv-session-card" class="session-banner hidden" aria-live="polite">
         <div id="tv-session-metrics" class="session-grid hidden">
           <div class="session-stat">
@@ -82,12 +73,8 @@
 
       <div class="tab-panel active" data-panel="compose">
       <section class="card">
-        <div class="card-head">
-          <h2>Gửi tin nhắn lên tivi</h2>
-        </div>
-
         <div class="field">
-          <span>Người gửi</span>
+          <span class="sr-only">Người gửi</span>
           <div class="sender-list segmented" role="group" aria-label="Chọn người gửi">
             <button class="chip sender-chip" type="button" data-sender="Bố">Bố</button>
             <button class="chip sender-chip" type="button" data-sender="Mẹ">Mẹ</button>
@@ -103,7 +90,6 @@
           />
         </div>
 
-        <span class="group-label">Câu nhắc nhanh</span>
         <div class="quick-list" aria-label="Câu nhắc nhanh">
           <button class="chip" type="button" data-quick="Hôm nay con có bài tập trên máy tính nhé!">Bài trên máy tính</button>
           <button class="chip" type="button" data-quick="Nghỉ xem tivi để làm bài tập nhé con.">Làm bài tập</button>
@@ -151,6 +137,8 @@
           </div>
         </div>
 
+        <details class="more-options">
+          <summary>Tùy chọn thêm <small id="options-summary"></small></summary>
         <div class="option-group">
         <label class="switch-row">
           <span>
@@ -176,6 +164,7 @@
           <input id="lock-after-checkbox" type="checkbox" />
         </label>
         </div>
+        </details>
 
         <div class="send-bar">
           <button id="send-btn" class="btn btn-primary btn-block" type="button">
@@ -238,16 +227,6 @@
         <p id="lock-status-text" class="status-text hidden"></p>
       </section>
 
-      <section class="card">
-        <div class="card-head">
-          <h2>Cập nhật ứng dụng TV</h2>
-          <button id="update-tv-btn" class="btn-link" type="button">Cập nhật</button>
-        </div>
-        <p id="tv-version-text" class="helper">Chưa rõ phiên bản trên TV.</p>
-        <p id="tv-update-status" class="helper"></p>
-      </section>
-
-      <button id="unpair-btn" class="btn btn-ghost btn-block" type="button">Đổi tivi</button>
       </div>
 
       <div class="tab-panel" data-panel="history">
@@ -293,12 +272,46 @@
       </section>
       </div>
 
+      <div class="tab-panel" data-panel="settings">
+      <section id="device-manager" class="card device-manager">
+        <div class="card-head">
+          <h2>Chọn TV</h2>
+          <button id="add-device-btn" class="btn-link" type="button">+ Thêm TV</button>
+        </div>
+        <div id="device-list" class="device-list"></div>
+      </section>
+
+      <section class="card" id="tv-rename-card">
+        <div class="card-head">
+          <h2>Đổi tên TV</h2>
+        </div>
+        <label class="field">
+          <span class="sr-only">Tên TV đang chọn</span>
+          <input id="tv-name-input" type="text" maxlength="60" autocomplete="off" placeholder="Ví dụ: Phòng khách" />
+        </label>
+        <button id="save-tv-name-btn" class="btn btn-primary btn-block" type="button">Lưu tên TV</button>
+        <p id="tv-name-status" class="status-text hidden" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Cập nhật ứng dụng TV</h2>
+          <button id="update-tv-btn" class="btn-link" type="button">Cập nhật</button>
+        </div>
+        <p id="tv-version-text" class="helper">Chưa rõ phiên bản trên TV.</p>
+        <p id="tv-update-status" class="helper"></p>
+      </section>
+
+      <button id="unpair-btn" class="btn btn-ghost btn-block danger" type="button">Xóa TV đang chọn</button>
+      </div>
+
       <p id="compose-status" class="status-text hidden" role="status"></p>
 
       <nav class="tabbar" aria-label="Chức năng">
         <button class="tab active" type="button" data-tab="compose"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.8A8.4 8.4 0 1 1 21 11.5z"/></svg><span>Nhắn tin</span></button>
         <button class="tab" type="button" data-tab="control"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Điều khiển</span></button>
         <button class="tab" type="button" data-tab="history"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Lịch sử</span></button>
+        <button class="tab" type="button" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Cài đặt</span></button>
       </nav>
     </main>
   </div>
