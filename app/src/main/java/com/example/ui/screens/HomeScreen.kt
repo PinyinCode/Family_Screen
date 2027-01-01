@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.tvRemoteTextFieldKeyboard
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -432,7 +434,8 @@ fun HomeScreen(
                         onValueChange = { serverInput = it },
                         label = { Text("Đường link máy chủ (ví dụ: https://ten-app.onrender.com)") },
                         singleLine = true,
-                        modifier = Modifier
+                        keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
+modifier = Modifier.tvRemoteTextFieldKeyboard()
                             .fillMaxWidth()
                             .testTag("home_server_url_input")
                     )

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.tvRemoteTextFieldKeyboard
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -403,7 +404,8 @@ fun SettingsScreen(
                     onValueChange = { nameInput = it },
                     label = { Text("Ví dụ: Tivi Phòng Khách") },
                     singleLine = true,
-                    modifier = Modifier
+                    keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
+modifier = Modifier.tvRemoteTextFieldKeyboard()
                         .fillMaxWidth()
                         .testTag("settings_device_name_input")
                 )
@@ -496,7 +498,8 @@ fun SettingsScreen(
                             onValueChange = { serverInput = it },
                             label = { Text("Địa chỉ máy chủ (ví dụ: https://ten-app.onrender.com)") },
                             singleLine = true,
-                            modifier = Modifier
+                            keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
+modifier = Modifier.tvRemoteTextFieldKeyboard()
                                 .fillMaxWidth()
                                 .testTag("settings_server_url_input")
                         )
@@ -636,8 +639,8 @@ fun SettingsScreen(
                             onValueChange = { telegramApiIdInput = it; telegramApiError = null; telegramApiSaved = false },
                             label = { Text("API ID") },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth().testTag("settings_telegram_api_id")
+                            keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false, keyboardType = KeyboardType.Number),
+                            modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings_telegram_api_id")
                         )
                         OutlinedTextField(
                             value = telegramApiHashInput,
@@ -671,7 +674,8 @@ fun SettingsScreen(
                                     color = if (telegramApiHashInput.isBlank() || validHash) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                                 )
                             },
-                            modifier = Modifier.fillMaxWidth().testTag("settings_telegram_api_hash")
+                            keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
+modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings_telegram_api_hash")
                         )
                         Button(
                             onClick = {
@@ -704,15 +708,16 @@ fun SettingsScreen(
                             onValueChange = { telegramGroupInput = it; telegramConfigError = null; telegramConfigSaved = false },
                             label = { Text("Telegram Group ID (ví dụ: -1001234567890)") },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth().testTag("settings_telegram_group_id")
+                            keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false, keyboardType = KeyboardType.Number),
+                            modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings_telegram_group_id")
                         )
                         OutlinedTextField(
                             value = telegramUsersInput,
                             onValueChange = { telegramUsersInput = it; telegramConfigError = null; telegramConfigSaved = false },
                             label = { Text("Telegram User ID được phép (phân cách bằng dấu phẩy)") },
                             minLines = 2,
-                            modifier = Modifier.fillMaxWidth().testTag("settings_telegram_allowed_users")
+                            keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
+modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings_telegram_allowed_users")
                         )
                         Button(
                             onClick = {
@@ -755,23 +760,27 @@ fun SettingsScreen(
                                 }
                             }
                             com.example.telegramdirect.TelegramDirectClient.State.WaitingForPhone -> {
-                                OutlinedTextField(value = telegramPhoneInput, onValueChange = { telegramPhoneInput = it }, label = { Text("Số điện thoại có mã quốc gia (+84...)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = telegramPhoneInput, onValueChange = { telegramPhoneInput = it }, label = { Text("Số điện thoại có mã quốc gia (+84...)") }, singleLine = true, keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
+modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth())
                                 Button(onClick = { onSubmitTelegramPhone(telegramPhoneInput); telegramPhoneInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Gửi mã xác minh") }
                             }
                             com.example.telegramdirect.TelegramDirectClient.State.WaitingForCode -> {
-                                OutlinedTextField(value = telegramCodeInput, onValueChange = { telegramCodeInput = it }, label = { Text("Mã xác minh Telegram") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = telegramCodeInput, onValueChange = { telegramCodeInput = it }, label = { Text("Mã xác minh Telegram") }, singleLine = true, keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false, keyboardType = KeyboardType.Number), modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth())
                                 Button(onClick = { onSubmitTelegramCode(telegramCodeInput); telegramCodeInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Xác nhận mã") }
                             }
                             com.example.telegramdirect.TelegramDirectClient.State.WaitingForPassword -> {
-                                OutlinedTextField(value = telegramPasswordInput, onValueChange = { telegramPasswordInput = it }, label = { Text("Mật khẩu xác minh hai bước") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = telegramPasswordInput, onValueChange = { telegramPasswordInput = it }, label = { Text("Mật khẩu xác minh hai bước") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
+modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth())
                                 Button(onClick = { onSubmitTelegramPassword(telegramPasswordInput); telegramPasswordInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Xác nhận mật khẩu") }
                             }
                             com.example.telegramdirect.TelegramDirectClient.State.WaitingForEmail -> {
-                                OutlinedTextField(value = telegramEmailInput, onValueChange = { telegramEmailInput = it }, label = { Text("Email xác minh") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = telegramEmailInput, onValueChange = { telegramEmailInput = it }, label = { Text("Email xác minh") }, singleLine = true, keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
+modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth())
                                 Button(onClick = { onSubmitTelegramEmail(telegramEmailInput); telegramEmailInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Gửi mã email") }
                             }
                             com.example.telegramdirect.TelegramDirectClient.State.WaitingForEmailCode -> {
-                                OutlinedTextField(value = telegramEmailCodeInput, onValueChange = { telegramEmailCodeInput = it }, label = { Text("Mã xác minh email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = telegramEmailCodeInput, onValueChange = { telegramEmailCodeInput = it }, label = { Text("Mã xác minh email") }, singleLine = true, keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
+modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth())
                                 Button(onClick = { onSubmitTelegramEmailCode(telegramEmailCodeInput); telegramEmailCodeInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Xác nhận mã email") }
                             }
                             com.example.telegramdirect.TelegramDirectClient.State.Connected -> {
@@ -898,8 +907,8 @@ private fun PinSetupDialog(
                         label = { Text("Mã PIN hiện tại") },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        modifier = Modifier
+                        keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false, keyboardType = KeyboardType.NumberPassword),
+                        modifier = Modifier.tvRemoteTextFieldKeyboard()
                             .fillMaxWidth()
                             .testTag("pin_dialog_current_input")
                     )
@@ -910,8 +919,8 @@ private fun PinSetupDialog(
                     label = { Text("Mã PIN mới (4 số)") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier
+                    keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false, keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.tvRemoteTextFieldKeyboard()
                         .fillMaxWidth()
                         .testTag("pin_dialog_new_input")
                 )
@@ -921,8 +930,8 @@ private fun PinSetupDialog(
                     label = { Text("Nhập lại mã PIN mới") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier
+                    keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false, keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.tvRemoteTextFieldKeyboard()
                         .fillMaxWidth()
                         .testTag("pin_dialog_confirm_input")
                 )
