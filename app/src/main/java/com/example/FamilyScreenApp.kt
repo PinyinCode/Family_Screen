@@ -158,9 +158,11 @@ class FamilyScreenApp : Application() {
             isScreenOn = { com.example.service.WatchSessionTracker.isScreenOn() },
             onSkipped = { msg ->
                 logger.info("FS_OVERLAY", "Chỉ hiện tin mới nhất, tin ${msg.id} nằm trong lịch sử")
-                appScope.launch {
-                    val s = settingsStore.getSnapshot()
-                    cloudClient.sendMessageAck(s.serverUrl, s.deviceToken, msg.id, "SKIPPED")
+                if (!msg.id.startsWith("tg-direct-")) {
+                    appScope.launch {
+                        val s = settingsStore.getSnapshot()
+                        cloudClient.sendMessageAck(s.serverUrl, s.deviceToken, msg.id, "SKIPPED")
+                    }
                 }
             }
         )
@@ -301,18 +303,20 @@ class FamilyScreenApp : Application() {
                     com.example.data.local.MessageEntity.fromDomain(message)
                 )
                 val current = settingsStore.getSnapshot()
-                // Direct Telegram messages stay local; do not use the shared gate whose
-                // skipped-message callback reports acknowledgements to Render.
-                overlayManager.enqueue(
-                    message = message,
-                    options = com.example.overlay.OverlayDisplayOptions(
-                        durationSeconds = current.overlayDurationSeconds,
-                        position = current.overlayPosition,
-                        allowFocusForImportant = false,
-                        turnOffTvAfter = false,
-                        lockTvAfter = false
+                // Reuse the normal gate/overlay behavior. Its acknowledgement callback
+                // explicitly excludes tg-direct messages, so this path never calls Render.
+                messageGate.submit(message) {
+                    overlayManager.enqueue(
+                        message = message,
+                        options = com.example.overlay.OverlayDisplayOptions(
+                            durationSeconds = current.overlayDurationSeconds,
+                            position = current.overlayPosition,
+                            allowFocusForImportant = false,
+                            turnOffTvAfter = false,
+                            lockTvAfter = false
+                        )
                     )
-                )
+                }
                 logger.info("FS_TG_DIRECT", "Đã nhận tin nhắn trực tiếp từ Telegram user ${command.senderUserId}")
                 "Đã gửi tin nhắn đến TV."
             }
