@@ -399,7 +399,7 @@ function registerTelegram(app, deps) {
   function safeSecretEqual(incoming, expected) {
     const a = Buffer.from(String(incoming || ""));
     const b = Buffer.from(String(expected || ""));
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
+    return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
   }
 
   async function registerRenderWebhook() {
