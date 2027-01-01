@@ -53,12 +53,14 @@ function registerTelegram(app, deps) {
   function directHelp(userId) {
     const d = device(userId);
     if (!d) return "Chưa chọn TV. Vào Cài đặt → Đổi TV trước.";
-    return "Gửi bằng tài khoản Telegram gia đình trong nhóm (không gửi cho Bot):\n" +
-      "/fs status " + d.deviceId + "\n" +
-      "/fs message " + d.deviceId + " nội dung tin nhắn\n" +
-      "/fs lock " + d.deviceId + "\n" +
-      "/fs unlock " + d.deviceId + "\n" +
-      "/fs dismiss " + d.deviceId + "\n\n" +
+    const tvName = String(d.deviceName || "TV").trim();
+    return "Gửi trong nhóm gia đình bằng tài khoản Telegram đã được cấp quyền (không gửi cho Bot):\n" +
+      tvName + " trạng thái\n" +
+      tvName + " khóa\n" +
+      tvName + " mở khóa\n" +
+      tvName + " nhắn nội dung tin nhắn\n" +
+      tvName + " đóng thông báo\n\n" +
+      "Tên TV phải khớp với tên trong ứng dụng. Nếu dùng nhiều TV trong cùng nhóm, hãy đặt tên riêng cho từng TV.\n" +
       "TV cần đăng nhập Telegram Direct và cấp quyền cho nhóm cùng thành viên trong ứng dụng TV.";
   }
   function getSender(userId) {
