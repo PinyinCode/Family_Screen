@@ -351,13 +351,25 @@ class FamilyScreenApp : Application() {
             }
             com.example.telegramdirect.TelegramDirectCommandParser.Action.STATUS -> {
                 val current = settingsStore.getSnapshot()
-                val screenOn = com.example.service.WatchSessionTracker.getUsageSessions()
-                    .lastOrNull()?.let { it.offAtMs == null } ?: false
+                val sessions = com.example.service.WatchSessionTracker.getUsageSessions()
+                val lastSession = sessions.lastOrNull()
+                val screenOn = lastSession?.offAtMs == null && lastSession != null
+                val lastActivity = lastSession?.let { session ->
+                    val endAt = session.offAtMs ?: System.currentTimeMillis()
+                    val dateTime = java.text.SimpleDateFormat(
+                        "dd/MM/yyyy HH:mm:ss", java.util.Locale("vi", "VN")
+                    ).format(java.util.Date(session.onAtMs))
+                    val duration = com.example.service.WatchSessionTracker.formatDurationVi(
+                        (endAt - session.onAtMs).coerceAtLeast(0L)
+                    )
+                    "$dateTime · thời lượng $duration"
+                } ?: "Chưa có dữ liệu bật/tắt TV"
                 "TV: ${current.deviceName} (${current.deviceId})\n" +
                     "Màn hình: ${if (screenOn) "ĐANG BẬT" else "ĐANG TẮT / STANDBY"}\n" +
                     "Ứng dụng: ${if (screenOn) "Đang hoạt động" else "Không ghi nhận phiên xem đang mở"}\n" +
                     "Khóa: ${if (current.tvLocked) "ĐANG KHÓA" else "ĐANG MỞ"}\n" +
-                    "PIN cục bộ: ${if (current.hasLockPin) "Đã cài" else "Chưa cài"}"
+                    "PIN cục bộ: ${if (current.hasLockPin) "Đã cài" else "Chưa cài"}\n" +
+                    "Hoạt động gần nhất: $lastActivity"
             }
             com.example.telegramdirect.TelegramDirectCommandParser.Action.MESSAGE -> {
                 val body = command.message ?: return "Tin nhắn trống."
