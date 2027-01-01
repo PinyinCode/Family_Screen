@@ -143,6 +143,7 @@ class FamilyScreenService : Service() {
             if (saved.telegramDirectApiConfigured && saved.telegramDirectGroupId.isNotBlank() && saved.telegramDirectAllowedUserIds.isNotBlank()) {
                 app.appScope.launch { app.telegramDirectClient.start() }
             }
+            if (app.telegramDirectSecretStore.hasBotToken()) app.telegramGatewayPoller.start()
             app.isTvLockedCached = saved.tvLocked
             if (saved.tvLocked) {
                 app.tvLockOverlay.show(saved.tvLockMessage)
@@ -197,6 +198,8 @@ class FamilyScreenService : Service() {
                 userStopped = false
                 app.appScope.launch { app.telegramDirectClient.start() }
             }
+            ACTION_START_TELEGRAM_GATEWAY -> app.telegramGatewayPoller.start()
+            ACTION_STOP_TELEGRAM_GATEWAY -> app.telegramGatewayPoller.stop()
             ACTION_APPLY_CONNECTION_MODE -> {
                 userStopped = false
                 serviceScope.launch { applyConnectionMode() }
@@ -638,6 +641,8 @@ class FamilyScreenService : Service() {
 
         const val ACTION_START_OR_SYNC = "com.example.action.START_OR_SYNC"
         const val ACTION_START_TELEGRAM_DIRECT = "com.example.action.START_TELEGRAM_DIRECT"
+        const val ACTION_START_TELEGRAM_GATEWAY = "com.example.action.START_TELEGRAM_GATEWAY"
+        const val ACTION_STOP_TELEGRAM_GATEWAY = "com.example.action.STOP_TELEGRAM_GATEWAY"
         const val ACTION_APPLY_CONNECTION_MODE = "com.example.action.APPLY_CONNECTION_MODE"
         const val ACTION_REFRESH_LOCAL_SERVER = "com.example.action.REFRESH_LOCAL_SERVER"
         const val ACTION_CONNECT_WS = "com.example.action.CONNECT_WS"
