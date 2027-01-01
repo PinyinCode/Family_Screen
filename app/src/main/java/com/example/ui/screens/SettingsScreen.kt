@@ -773,6 +773,11 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Text(
+                            "Gateway tự thêm Bot ID vào danh sách quyền của TV này và gửi ID vào nhóm Telegram. Hãy sao chép Bot ID đó, thêm vào danh sách User ID được phép trên từng TV đích, rồi bấm Lưu cấu hình quyền Telegram. Đây là bước xác thực để TV chỉ nhận lệnh từ đúng Bot.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         OutlinedTextField(
                             value = telegramUsersInput,
                             onValueChange = { telegramUsersInput = it; telegramConfigError = null; telegramConfigSaved = false },
