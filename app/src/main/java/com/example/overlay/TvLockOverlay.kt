@@ -353,6 +353,7 @@ class TvLockOverlay(
                     KeyEvent.KEYCODE_WAKEUP -> return super.dispatchKeyEvent(event)
                 }
                 if (event.action == KeyEvent.ACTION_DOWN) {
+                    if (!isStandbyOnlyMode) resetInactivityStandbyTimerLocked()
                     handleLockedKeyDownLocked(event.keyCode, event.repeatCount)
                 }
                 // Always consume every non-power key while locked/standby
