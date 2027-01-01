@@ -53,8 +53,15 @@ class TelegramGatewayPoller(
         if (job?.isActive == true) return
         stopping = false
         job = scope.launch {
-            runCatching { pollLoop() }.onFailure {
-                if (it !is CancellationException) app.logger.warn("FS_TG_GATEWAY", "Gateway dừng: ${it.message}")
+            while (isActive && !stopping && prefs.getBoolean("enabled", false)) {
+                try {
+                    pollLoop()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    app.logger.warn("FS_TG_GATEWAY", "Gateway gặp lỗi, sẽ tự thử kết nối lại: ${error.message}")
+                    delay(10_000L)
+                }
             }
         }
     }
