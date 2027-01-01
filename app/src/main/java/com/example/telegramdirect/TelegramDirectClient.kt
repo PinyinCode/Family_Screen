@@ -199,12 +199,65 @@ class TelegramDirectClient(
                 setAuthState(State.WaitingForOtherDevice(auth.link))
             is TdApi.AuthorizationStateReady -> {
                 setAuthState(State.Connected)
-                app.logger.info("FS_TG_DIRECT", "Telegram Direct user session đã đăng nhập.")
+                app.logger.info(
+                    "FS_TG_DIRECT",
+                    "TDLib xác nhận AuthorizationStateReady; đang kiểm tra phiên Telegram trên máy chủ."
+                )
+                requestActiveSessions()
             }
             is TdApi.AuthorizationStateLoggingOut,
             is TdApi.AuthorizationStateClosing,
             is TdApi.AuthorizationStateClosed -> setAuthState(State.Stopped)
         }
+    }
+
+    /**
+     * AuthorizationStateReady chỉ xác nhận TDLib đã xác thực cục bộ.
+     * Đọc danh sách phiên từ Telegram để xác minh phiên TV có thực sự được máy chủ ghi nhận.
+     */
+    private fun requestActiveSessions() {
+        val active = client ?: return
+        active.send(TdApi.GetActiveSessions(), Client.ResultHandler { result ->
+            when (result) {
+                is TdApi.ActiveSessions -> {
+                    val sessions = result.sessions.orEmpty()
+                    val current = sessions.firstOrNull { it.isCurrent }
+                    val sessionSummary = sessions.mapIndexed { index, session ->
+                        "#${index + 1} current=${session.isCurrent}, " +
+                            "app='${session.applicationName}', version='${session.applicationVersion}', " +
+                            "device='${session.deviceModel}', platform='${session.platform}', " +
+                            "system='${session.systemVersion}', country='${session.country}', " +
+                            "lastActive=${session.dateActive}"
+                    }.joinToString(" | ")
+
+                    if (current == null) {
+                        app.logger.warn(
+                            "FS_TG_DIRECT",
+                            "GetActiveSessions thành công nhưng không tìm thấy phiên current=true. " +
+                                "Số phiên=${sessions.size}. $sessionSummary"
+                        )
+                    } else {
+                        app.logger.info(
+                            "FS_TG_DIRECT",
+                            "Telegram xác nhận phiên hiện tại: app='${current.applicationName}', " +
+                                "version='${current.applicationVersion}', device='${current.deviceModel}', " +
+                                "platform='${current.platform}', system='${current.systemVersion}'. " +
+                                "Tổng phiên=${sessions.size}. $sessionSummary"
+                        )
+                    }
+                }
+                is TdApi.Error -> {
+                    app.logger.error(
+                        "FS_TG_DIRECT",
+                        "Không truy vấn được GetActiveSessions: ${result.code} ${result.message}"
+                    )
+                }
+                else -> app.logger.warn(
+                    "FS_TG_DIRECT",
+                    "GetActiveSessions trả về kiểu không mong đợi: ${result.javaClass.simpleName}"
+                )
+            }
+        })
     }
 
     private fun setAuthState(state: State) {
