@@ -131,7 +131,8 @@ object TelegramDirectCommandParser {
         for ((phrase, action) in actions) {
             if (value == phrase) return action to null
             if (action == Action.MESSAGE && value.startsWith("$phrase ")) {
-                val body = remainder.substringAfter(' ', "").trim()
+                val body = remainder.trim().split(Regex("\\s+"))
+                    .drop(phrase.split(" ").size).joinToString(" ").trim()
                 if (body.isNotBlank()) return action to body
             }
         }
