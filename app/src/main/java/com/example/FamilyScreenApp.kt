@@ -89,8 +89,11 @@ class FamilyScreenApp : Application() {
             scope = appScope,
             logger = logger,
             settingsProvider = { settingsStore.getSnapshot() },
-            verifyRecoveryCode = { code -> settingsStore.consumeRecoveryCode(code) },
-            onPinRecovered = { pin -> updatePinFromTv(pin) },
+            verifyRecoveryCode = { code -> settingsStore.verifyRecoveryCode(code) },
+            onPinRecovered = { code, pin ->
+                if (settingsStore.consumeRecoveryCode(code)) updatePinFromTv(pin)
+                else logger.warn("FS_LOCK", "Mã khôi phục đã hết hiệu lực trước khi lưu PIN mới.")
+            },
             onUnlockedByPin = {
                 // PIN verification and the unlock state are local. Never wait for Render
                 // before removing the lock; cloud sync is best-effort and retried by the

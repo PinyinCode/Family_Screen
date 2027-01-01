@@ -52,7 +52,7 @@ class TvLockOverlay(
     private val settingsProvider: suspend () -> AppSettings,
     private val onUnlockedByPin: () -> Unit,
     private val verifyRecoveryCode: suspend (String) -> Boolean = { false },
-    private val onPinRecovered: suspend (String) -> Unit = {}
+    private val onPinRecovered: suspend (String, String) -> Unit = { _, _ -> }
 ) {
     private val tag = "FS_LOCK"
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -686,7 +686,7 @@ class TvLockOverlay(
                         .setTitle("Xác nhận PIN mới").setView(confirm).setNegativeButton("Hủy", null)
                         .setPositiveButton("Lưu PIN") { _, _ ->
                             if (confirm.text?.toString() != pin) showRecoveryError("Hai lần nhập PIN không trùng nhau.")
-                            else scope.launch { onPinRecovered(pin) }
+                            else scope.launch { onPinRecovered(code, pin) }
                         }.show()
                 }
             }.show()

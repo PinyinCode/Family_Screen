@@ -219,8 +219,8 @@ class SettingsStore(private val context: Context) {
         return if (created) code else null
     }
 
-    /** Validates and consumes the code, with a persistent cooldown after five failures. */
-    suspend fun consumeRecoveryCode(code: String): Boolean {
+    /** Checks the code without consuming it; consumption occurs only after the new PIN is confirmed. */
+    suspend fun verifyRecoveryCode(code: String): Boolean {
         var accepted = false
         context.settingsDataStore.edit { prefs ->
             val now = System.currentTimeMillis()
@@ -229,10 +229,6 @@ class SettingsStore(private val context: Context) {
             val salt = prefs[Keys.TV_PIN_RECOVERY_SALT].orEmpty()
             val hash = prefs[Keys.TV_PIN_RECOVERY_HASH].orEmpty()
             if (PinSecurity.verifyRecoveryCode(code, salt, hash)) {
-                prefs.remove(Keys.TV_PIN_RECOVERY_SALT)
-                prefs.remove(Keys.TV_PIN_RECOVERY_HASH)
-                prefs[Keys.TV_PIN_RECOVERY_ATTEMPTS] = 0
-                prefs[Keys.TV_PIN_RECOVERY_LOCK_UNTIL] = 0L
                 accepted = true
             } else {
                 val attempts = (prefs[Keys.TV_PIN_RECOVERY_ATTEMPTS] ?: 0) + 1
@@ -243,6 +239,25 @@ class SettingsStore(private val context: Context) {
             }
         }
         return accepted
+    }
+
+    suspend fun consumeRecoveryCode(code: String): Boolean {
+        var consumed = false
+        context.settingsDataStore.edit { prefs ->
+            val now = System.currentTimeMillis()
+            if (now < (prefs[Keys.TV_PIN_RECOVERY_LOCK_UNTIL] ?: 0L)) return@edit
+            val valid = PinSecurity.verifyRecoveryCode(
+                code, prefs[Keys.TV_PIN_RECOVERY_SALT].orEmpty(), prefs[Keys.TV_PIN_RECOVERY_HASH].orEmpty()
+            )
+            if (valid) {
+                prefs.remove(Keys.TV_PIN_RECOVERY_SALT)
+                prefs.remove(Keys.TV_PIN_RECOVERY_HASH)
+                prefs[Keys.TV_PIN_RECOVERY_ATTEMPTS] = 0
+                prefs[Keys.TV_PIN_RECOVERY_LOCK_UNTIL] = 0L
+                consumed = true
+            }
+        }
+        return consumed
     }
 
     suspend fun setLockPinHash(
