@@ -458,6 +458,21 @@ function registerTelegram(app, deps) {
     return res.status(400).json({ ok: false, error: "Invalid lease action." });
   });
 
+  app.post("/api/telegram/gateway/devices", (req, res) => {
+    const incoming = String(req.headers["x-fs-gateway-secret"] || "");
+    if (!safeSecretEqual(incoming, gatewaySecret)) return res.sendStatus(401);
+    const userId = String((req.body && req.body.userId) || "");
+    if (!allowed.has(userId)) return res.sendStatus(403);
+    const selectedId = String(selectionMap()[userId] || "");
+    const devices = pairedTvs().map(({device:d}) => ({
+      deviceId: d.deviceId,
+      deviceName: d.deviceName || d.deviceModel || "TV",
+      online: Boolean(deps.isDeviceOnline(d.deviceId)),
+      selected: d.deviceId === selectedId
+    }));
+    return res.json({ ok: true, devices });
+  });
+
   app.post("/api/telegram/webhook", async (req, res) => {
     const incoming = String(req.headers["x-telegram-bot-api-secret-token"] || "");
     if (!safeSecretEqual(incoming, secret) && !safeSecretEqual(incoming, gatewaySecret)) return res.sendStatus(401);
