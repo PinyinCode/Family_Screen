@@ -132,8 +132,8 @@ android {
 }
 
 // TDLib Java API and native libraries are supplied by the checksum-verified prepare task.
-android.sourceSets.getByName("main").java.srcDir(tdlibRoot.map { it.dir("java") })
-android.sourceSets.getByName("main").jniLibs.srcDir(tdlibRoot.map { it.dir("jniLibs") })
+android.sourceSets.getByName("main").java.srcDir(tdlibRoot.get().dir("java").asFile)
+android.sourceSets.getByName("main").jniLibs.srcDir(tdlibRoot.get().dir("jniLibs").asFile)
 tasks.named("preBuild").configure { dependsOn(prepareTdlib) }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
