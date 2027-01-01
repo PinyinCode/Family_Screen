@@ -1,4 +1,4 @@
-const CACHE_NAME = "family-screen-sender-v8";
+const CACHE_NAME = "family-screen-sender-v7";
 const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./icon.svg", "./manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

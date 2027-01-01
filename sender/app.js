@@ -44,7 +44,6 @@
     pinFormWrap: document.getElementById("pin-form-wrap"),
     tvPinInput: document.getElementById("tv-pin-input"),
     savePinBtn: document.getElementById("save-pin-btn"),
-    pinRecoveryBtn: document.getElementById("pin-recovery-btn"),
     lockStatusText: document.getElementById("lock-status-text"),
     historyList: document.getElementById("history-list"),
     usageView: document.getElementById("usage-view"),
@@ -785,79 +784,28 @@
     }
   }
 
-  async function submitNewPin({ resetToken = "", currentPin = "" } = {}) {
-    const pin = (el.tvPinInput.value || "").replace(/\D/g, "").trim();
-    if (pin.length !== 4) throw new Error("Mã PIN mới phải gồm đúng 4 chữ số.");
-    const confirmPin = window.prompt("Nhập lại PIN mới để xác nhận:");
-    if (confirmPin === null) return false;
-    if (confirmPin.replace(/\D/g, "").trim() !== pin) throw new Error("Hai lần nhập PIN mới không trùng nhau.");
-    const res = await apiFetch("/api/tv/pin", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pin, confirmPin: confirmPin.replace(/\D/g, "").trim(), currentPin, resetToken })
-    });
-    el.tvPinInput.value = "";
-    el.pinFormWrap.classList.add("hidden");
-    updateTvPill(Boolean(res.tvOnline), undefined, res);
-    setLockStatus("Đã lưu PIN mới và đồng bộ cho TV.");
-    return true;
-  }
-
   async function handleSavePin() {
     const pin = (el.tvPinInput.value || "").replace(/\D/g, "").trim();
     if (pin.length !== 4) {
       setLockStatus("Mã PIN phải gồm đúng 4 chữ số.", true);
       return;
     }
-    let currentPin = "";
-    if (lastTvHasPin) {
-      currentPin = window.prompt("Nhập PIN hiện tại để đổi mã:");
-      if (currentPin === null) return;
-      currentPin = currentPin.replace(/\D/g, "").trim();
-      if (currentPin.length !== 4) {
-        setLockStatus("PIN hiện tại phải gồm đúng 4 chữ số.", true);
-        return;
-      }
-    }
     el.savePinBtn.disabled = true;
-    setLockStatus("Đang xác minh và cập nhật PIN...");
+    setLockStatus("Đang cập nhật mã PIN 4 số...");
     try {
-      await submitNewPin({ currentPin });
+      const res = await apiFetch("/api/tv/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin })
+      });
+      el.tvPinInput.value = "";
+      el.pinFormWrap.classList.add("hidden");
+      updateTvPill(Boolean(res.tvOnline), undefined, res);
+      setLockStatus("Đã lưu mã PIN 4 số mới cho tivi!");
     } catch (err) {
       setLockStatus(err.message, true);
     } finally {
       el.savePinBtn.disabled = false;
-    }
-  }
-
-  async function handlePinRecovery() {
-    if (!session?.senderToken) return;
-    if (!confirm("Gửi yêu cầu khôi phục PIN đến nhóm Telegram gia đình? Thành viên được phép sẽ duyệt hoặc từ chối.")) return;
-    el.pinRecoveryBtn.disabled = true;
-    try {
-      const request = await apiFetch("/api/tv/pin-reset-request", { method: "POST" });
-      setLockStatus(request.status === "APPROVED"
-        ? "Yêu cầu đã được duyệt. Đang lấy quyền đặt PIN mới..."
-        : "Đã gửi yêu cầu. Hãy duyệt trong nhóm Telegram gia đình; ứng dụng đang chờ phản hồi.");
-      const deadline = Date.now() + 10 * 60 * 1000;
-      while (Date.now() < deadline) {
-        await new Promise(resolve => setTimeout(resolve, 4000));
-        const status = await apiFetch("/api/tv/pin-reset-status");
-        if (status.status === "APPROVED" && status.resetToken) {
-          const pin = window.prompt("Yêu cầu đã được duyệt. Nhập PIN mới gồm 4 chữ số:");
-          if (pin === null) return;
-          el.tvPinInput.value = pin.replace(/\D/g, "").slice(0, 4);
-          await submitNewPin({ resetToken: status.resetToken });
-          return;
-        }
-        if (status.status === "REJECTED") throw new Error("Nhóm gia đình đã từ chối yêu cầu khôi phục PIN.");
-        if (status.status === "EXPIRED") throw new Error("Yêu cầu khôi phục PIN đã hết hạn.");
-      }
-      throw new Error("Hết thời gian chờ duyệt Telegram. Hãy gửi yêu cầu mới nếu cần.");
-    } catch (err) {
-      setLockStatus(err.message, true);
-    } finally {
-      el.pinRecoveryBtn.disabled = false;
     }
   }
 
@@ -1043,7 +991,6 @@
     if (willOpen) el.tvPinInput.focus();
   });
   el.savePinBtn?.addEventListener("click", handleSavePin);
-  el.pinRecoveryBtn?.addEventListener("click", handlePinRecovery);
   el.tvPinInput?.addEventListener("input", () => {
     el.tvPinInput.value = el.tvPinInput.value.replace(/\D/g, "").slice(0, 4);
   });

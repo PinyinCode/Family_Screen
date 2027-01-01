@@ -344,9 +344,9 @@ function registerTelegram(app, deps) {
     const chats = Array.from(allowedChatIds);
     if (!chats.length) throw new Error("Chưa cấu hình TELEGRAM_ALLOWED_CHAT_IDS.");
     const time = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
-    const message = "🔐 YÊU CẦU KHÔI PHỤC PIN FAMILY SCREEN\\n" +
-      "📺 TV: " + String(device.deviceName || device.deviceId) + "\\n" +
-      "🕒 Thời gian: " + time + "\\n" +
+    const message = "🔐 YÊU CẦU KHÔI PHỤC PIN FAMILY SCREEN\n" +
+      "📺 TV: " + String(device.deviceName || device.deviceId) + "\n" +
+      "🕒 Thời gian: " + time + "\n" +
       "Chỉ duyệt nếu đã xác minh trực tiếp yêu cầu. Quyền đặt PIN mới có hiệu lực 5 phút, dùng một lần. Không gửi PIN qua Telegram.";
     const keyboard = { inline_keyboard: [[
       { text: "✅ Duyệt", callback_data: "pinreset:approve:" + requestId },
@@ -358,8 +358,8 @@ function registerTelegram(app, deps) {
   async function notifyPinResetComplete(device) {
     const chats = Array.from(allowedChatIds);
     await Promise.allSettled(chats.map(chatId => send(chatId,
-      "✅ PIN TV đã được đặt lại thành công.\\n📺 Thiết bị: " + String(device.deviceName || device.deviceId) +
-      "\\n🕒 " + new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }))));
+      "✅ PIN TV đã được đặt lại thành công.\n📺 Thiết bị: " + String(device.deviceName || device.deviceId) +
+      "\n🕒 " + new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }))));
   }
 
   function notifyClosed(msg) {
