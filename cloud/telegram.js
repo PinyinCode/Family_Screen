@@ -196,13 +196,20 @@ function registerTelegram(app, deps) {
     const cb = update.callback_query;
     const userId = String((msg && msg.from && msg.from.id) || (cb && cb.from && cb.from.id) || "");
     const chat = (msg && msg.chat) || (cb && cb.message && cb.message.chat);
-    if (!chat || chat.type !== "private") {
+    if (!chat || !["private", "group", "supergroup"].includes(chat.type)) {
       processed.add(id);
       return res.sendStatus(200);
     }
     if (!allowed.has(userId)) {
-      if (msg) {
-        await send(chat.id, "Bot chưa được cấp quyền cho tài khoản này. Telegram user ID của bạn: " + userId + "\nHãy thêm ID này vào TELEGRAM_ALLOWED_USER_IDS trên Render.");
+      if (msg && chat.type === "private") {
+        await send(chat.id, "Bot chưa được cấp quyền cho tài khoản này. Telegram user ID của bạn: " + userId + "\nHãy nhờ Admin thêm ID vào TELEGRAM_ALLOWED_USER_IDS trên Render.");
+      }
+      processed.add(id);
+      return res.sendStatus(200);
+    }
+    if (!isAllowedChat(chat)) {
+      if (msg && (chat.type === "group" || chat.type === "supergroup") && /^\\/start(?:@[a-z0-9_]+)?$/i.test(String(msg.text || "").trim())) {
+        await send(chat.id, "Nhóm này chưa được cấp quyền sử dụng Family Screen.\nGroup ID: " + chat.id + "\nHãy thêm ID này vào TELEGRAM_ALLOWED_CHAT_IDS trên Render rồi khởi động lại dịch vụ.");
       }
       processed.add(id);
       return res.sendStatus(200);
