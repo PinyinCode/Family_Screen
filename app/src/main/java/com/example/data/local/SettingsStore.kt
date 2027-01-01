@@ -128,7 +128,7 @@ class SettingsStore(private val context: Context) {
 
     suspend fun updateTelegramDirectAuthorization(groupId: String, allowedUserIds: String) {
         val cleanGroup = groupId.trim()
-        val cleanUsers = allowedUserIds.split(",", " ", "\\n", "\\t")
+        val cleanUsers = Regex("[,\\s]+").split(allowedUserIds)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
