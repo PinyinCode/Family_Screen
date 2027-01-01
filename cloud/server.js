@@ -379,6 +379,39 @@ app.get("/api/pair/status", (req, res) => {
   return res.json({ status: "WAITING" });
 });
 
+
+app.delete("/api/devices/:deviceId", (req, res) => {
+  const sender = findSender(extractBearer(req));
+  if (!sender) return res.status(401).json({ error: "Chưa xác thực điện thoại." });
+  const deviceId = String(req.params.deviceId || "").trim();
+  if (!deviceId || sender.deviceId !== deviceId) return res.status(403).json({ error: "Chỉ có thể xóa TV bằng kết nối đã ghép nối với chính TV đó." });
+  const state = getState();
+  const device = state.devices.find((d) => d.deviceId === deviceId && !d.revoked);
+  if (!device) return res.status(404).json({ error: "TV này đã được xóa hoặc không còn ghép nối." });
+  device.revoked = true;
+  device.deviceToken = randomToken(24);
+  device.revokedAtMs = Date.now();
+  for (const item of state.senders) if (item.deviceId === deviceId) item.revoked = true;
+  const pendingPairs = state.pairSessions.filter((p) => p.deviceId === deviceId);
+  state.pairSessions = state.pairSessions.filter((p) => p.deviceId !== deviceId);
+  for (const pending of pendingPairs) {
+    const waiting = pairingSockets.get(pending.pairToken);
+    if (waiting && waiting.readyState === WebSocket.OPEN) waiting.close(4001, "TV pairing removed");
+    pairingSockets.delete(pending.pairToken);
+  }
+  for (const [userId, selectedId] of Object.entries(state.telegramDeviceSelections || {})) {
+    if (String(selectedId) === deviceId) delete state.telegramDeviceSelections[userId];
+  }
+  const sockets = tvSockets.get(deviceId);
+  if (sockets) {
+    for (const ws of sockets) if (ws.readyState === WebSocket.OPEN) ws.close(4001, "TV pairing revoked");
+    tvSockets.delete(deviceId);
+  }
+  saveStateNow();
+  addAudit("DEVICE_REVOKE", "Đã xóa ghép nối TV " + (device.deviceName || deviceId) + "; thu hồi tất cả điện thoại và lựa chọn Telegram.");
+  res.json({ ok: true, deviceId, revoked: true });
+});
+
 // ---- Media upload & signed download ----
 app.post("/api/media", (req, res) => {
   const sender = findSender(extractBearer(req));

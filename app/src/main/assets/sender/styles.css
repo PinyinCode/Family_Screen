@@ -704,3 +704,6 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
   .device-row { align-items: flex-start; }
   .device-row-actions .btn { white-space: nowrap; font-size: 12px; }
 }
+
+.device-row-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.device-row-actions .btn-danger-soft { min-height: 38px; padding: 8px 10px; }

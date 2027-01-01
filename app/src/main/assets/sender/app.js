@@ -190,6 +190,23 @@
     renderView();
   }
 
+  async function removePairedDevice(item) {
+    const name = item.device?.deviceName || "TV này";
+    if (!confirm("Xóa " + name + " khỏi Family Screen?\n\nThao tác này sẽ thu hồi kết nối của tất cả điện thoại với TV này và xóa TV khỏi danh sách /start trong Telegram. TV cần ghép nối lại nếu muốn sử dụng tiếp.")) return;
+    try {
+      await apiFetch("/api/devices/" + encodeURIComponent(item.device?.deviceId || ""), { method: "DELETE" }, item.senderToken);
+      sessions = sessions.filter((saved) => saved.senderToken !== item.senderToken);
+      if (session?.senderToken === item.senderToken) session = sessions[0] || null;
+      localStorage.removeItem(USAGE_KEY);
+      tvUsage = null;
+      persistSessions();
+      renderView();
+      if (session) setStatus("Đã xóa TV khỏi Family Screen và danh sách Telegram.");
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  }
+
   function renderDeviceManager() {
     if (!el.deviceManager || !el.deviceList) return;
     el.deviceManager.classList.toggle("hidden", sessions.length === 0);
@@ -219,6 +236,12 @@
         select.addEventListener("click", () => switchSession(item.senderToken));
         actions.appendChild(select);
       }
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn btn-danger-soft";
+      remove.textContent = "Xóa TV";
+      remove.addEventListener("click", () => removePairedDevice(item));
+      actions.appendChild(remove);
       row.append(info, actions);
       el.deviceList.appendChild(row);
     });
@@ -523,10 +546,10 @@
     el.messagesView.classList.toggle("hidden", name !== "messages");
   }
 
-  async function apiFetch(path, options = {}) {
+  async function apiFetch(path, options = {}, authToken = null) {
     const headers = new Headers(options.headers || {});
-    if (session?.senderToken) {
-      headers.set("Authorization", `Bearer ${session.senderToken}`);
+    if (authToken || session?.senderToken) {
+      headers.set("Authorization", `Bearer ${authToken || session.senderToken}`);
     }
     const res = await fetch(path, { ...options, headers });
     const data = await res.json().catch(() => ({}));
@@ -940,10 +963,7 @@
   });
   el.pairSubmitBtn.addEventListener("click", handlePair);
   el.unpairBtn.addEventListener("click", () => {
-    if (confirm("Xóa TV đang chọn khỏi danh sách trên điện thoại này? TV vẫn giữ kết nối với các điện thoại khác.")) {
-      saveSession(null);
-      renderView();
-    }
+    if (session) removePairedDevice(session)
   });
   el.addDeviceBtn?.addEventListener("click", () => {
     isAddingDevice = true;
