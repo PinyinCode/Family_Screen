@@ -124,12 +124,30 @@ function registerTelegram(app, deps) {
   const processed = new Set();
 
   async function call(method, body) {
-    const response = await fetch(api + "/" + method, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {})
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.ok) throw new Error(data.description || ("Telegram " + method + " failed"));
-    return data.result;
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const response = await fetch(api + "/" + method, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body || {}),
+          signal: AbortSignal.timeout(12000)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.ok) {
+          const error = new Error(data.description || ("Telegram " + method + " failed"));
+          error.telegram = true;
+          throw error;
+        }
+        return data.result;
+      } catch (error) {
+        lastError = error;
+        // Telegram API rejections (including expired callback IDs) are not network failures.
+        if (error.telegram || (error.name !== "TypeError" && error.name !== "TimeoutError" && error.name !== "AbortError")) throw error;
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+      }
+    }
+    throw lastError || new Error("Telegram " + method + " network request failed");
   }
   async function send(chatId, text, keyboard) {
     return call("sendMessage", { chat_id: chatId, text: String(text).slice(0, 3900), reply_markup: keyboard, disable_web_page_preview: true });
@@ -293,7 +311,14 @@ function registerTelegram(app, deps) {
     if (!callbackChat || !isAllowedChat(callbackChat)) return;
     const data = String(query.data || "");
     const userId = String(query.from.id);
-    await call("answerCallbackQuery", { callback_query_id: query.id });
+    // Callback queries expire quickly. Acknowledge immediately; an expired callback
+    // must not make the webhook fail and cause Telegram to redeliver the update.
+    try {
+      await call("answerCallbackQuery", { callback_query_id: query.id, text: "Đang xử lý…" });
+    } catch (error) {
+      if (!/query is too old|query ID is invalid|response timeout expired/i.test(String(error.message || ""))) throw error;
+      console.warn("[Telegram] Bỏ qua callback đã hết hạn:", error.message);
+    }
     if (data.indexOf("pinreset:") === 0) {
       const parts = data.split(":");
       const decision = parts[1], requestId = parts[2];
