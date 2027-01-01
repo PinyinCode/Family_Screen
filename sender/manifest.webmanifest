@@ -8,16 +8,16 @@
   "theme_color": "#0F172A",
   "icons": [
     {
-      "src": "./icon-chrome.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "./icon-chrome-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icon-chrome.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "./icon-chrome-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
