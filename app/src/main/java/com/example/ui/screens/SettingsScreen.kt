@@ -102,6 +102,7 @@ fun SettingsScreen(
     onChangePosition: (OverlayPosition) -> Unit,
     onToggleFocusImportant: (Boolean) -> Unit,
     onSaveTelegramDirectAuthorization: (groupId: String, allowedUserIds: String, onResult: (String?) -> Unit) -> Unit = { _, _, result -> result(null) },
+    onSaveTelegramDirectApiCredentials: (apiId: String, apiHash: String, onResult: (String?) -> Unit) -> Unit = { _, _, result -> result(null) },
     onSaveLockPin: (currentPin: String, newPin: String, onResult: (ok: Boolean, errorMsg: String?) -> Unit) -> Unit = { _, _, _ -> },
     onTestLockScreen: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -115,6 +116,10 @@ fun SettingsScreen(
     var telegramUsersInput by remember(settings.telegramDirectAllowedUserIds) { mutableStateOf(settings.telegramDirectAllowedUserIds) }
     var telegramConfigError by remember { mutableStateOf<String?>(null) }
     var telegramConfigSaved by remember { mutableStateOf(false) }
+    var telegramApiIdInput by remember { mutableStateOf("") }
+    var telegramApiHashInput by remember { mutableStateOf("") }
+    var telegramApiError by remember { mutableStateOf<String?>(null) }
+    var telegramApiSaved by remember { mutableStateOf(false) }
 
     val qrBitmap by produceState<Bitmap?>(initialValue = null, qrPayload, showAdvanced) {
         value = if (showAdvanced && qrPayload.isNotBlank()) {
@@ -587,8 +592,42 @@ fun SettingsScreen(
                         subtitle = "Chuẩn bị danh sách nhóm và người được phép điều khiển. Chức năng đăng nhập Telegram trực tiếp trên TV chưa được kích hoạt ở phiên bản này."
                     ) {
                         Text(
-                            "TV sẽ dùng cùng tài khoản Telegram gia đình nhưng tạo phiên đăng nhập riêng. Không nhập mã xác minh, mật khẩu 2FA hoặc mã PIN vào các ô bên dưới.",
+                            "TV sẽ dùng cùng tài khoản Telegram gia đình nhưng tạo phiên đăng nhập riêng. API ID và API Hash lấy từ cấu hình Smart Học Tập; mã xác minh và mật khẩu 2FA chỉ nhập ở bước đăng nhập Telegram.",
                             style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text("Thông tin ứng dụng Telegram", style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(
+                            value = telegramApiIdInput,
+                            onValueChange = { telegramApiIdInput = it; telegramApiError = null; telegramApiSaved = false },
+                            label = { Text("API ID") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth().testTag("settings_telegram_api_id")
+                        )
+                        OutlinedTextField(
+                            value = telegramApiHashInput,
+                            onValueChange = { telegramApiHashInput = it; telegramApiError = null; telegramApiSaved = false },
+                            label = { Text("API Hash (được mã hóa khi lưu)") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth().testTag("settings_telegram_api_hash")
+                        )
+                        Button(
+                            onClick = {
+                                onSaveTelegramDirectApiCredentials(telegramApiIdInput, telegramApiHashInput) { error ->
+                                    telegramApiError = error
+                                    telegramApiSaved = error == null
+                                    if (error == null) { telegramApiIdInput = ""; telegramApiHashInput = "" }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_telegram_save_api_credentials")
+                        ) { Text("Lưu API credentials") }
+                        if (!telegramApiError.isNullOrBlank()) Text(telegramApiError!!, color = MaterialTheme.colorScheme.error)
+                        else if (telegramApiSaved) Text("Đã lưu API credentials an toàn.", color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            if (settings.telegramDirectApiConfigured) "API credentials: Đã cấu hình (Hash được lưu mã hóa)." else "API credentials: Chưa cấu hình.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         OutlinedTextField(
