@@ -1,10 +1,13 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.core.app.ActivityCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -474,6 +477,36 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                         }
                     ) {
                         val isLocalMode = settings.connectionMode == ConnectionMode.LOCAL_WIFI
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Wi-Fi đang kết nối", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    when {
+                                        !systemStatus.hasLocationPermission -> "Cần cấp quyền vị trí để Android cho phép đọc tên Wi-Fi."
+                                        !systemStatus.locationEnabled -> "Hãy bật Dịch vụ vị trí trên TV để xem tên mạng."
+                                        systemStatus.connectedWifiSsid.isNotBlank() -> systemStatus.connectedWifiSsid
+                                        else -> "Chưa đọc được tên Wi-Fi; kiểm tra TV có đang kết nối Wi-Fi không."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (systemStatus.connectedWifiSsid.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (!systemStatus.hasLocationPermission) {
+                                OutlinedButton(onClick = {
+                                    (context as? Activity)?.let { activity ->
+                                        ActivityCompat.requestPermissions(
+                                            activity,
+                                            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                                            7301
+                                        )
+                                    }
+                                }) { Text("Cấp quyền") }
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,

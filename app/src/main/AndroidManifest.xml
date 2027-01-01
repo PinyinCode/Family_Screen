@@ -5,6 +5,9 @@
     <!-- Network & WebSocket (no Google Play Services / FCM) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Runtime permission used only to display the connected Wi-Fi name. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- Foreground Service keeping WebSocket alive on Android 10 & newer -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

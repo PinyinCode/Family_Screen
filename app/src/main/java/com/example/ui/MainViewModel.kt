@@ -2,6 +2,12 @@ package com.example.ui
 
 import android.app.Application
 import android.os.Build
+import android.Manifest
+import android.content.Context
+import android.location.LocationManager
+import android.net.wifi.WifiManager
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.FamilyScreenApp
@@ -40,7 +46,10 @@ data class SystemStatusUi(
     val manufacturer: String = Build.MANUFACTURER,
     val androidVersion: String = Build.VERSION.RELEASE,
     val sdkInt: Int = Build.VERSION.SDK_INT,
-    val packageName: String = ""
+    val packageName: String = "",
+    val connectedWifiSsid: String = "",
+    val hasLocationPermission: Boolean = false,
+    val locationEnabled: Boolean = true
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -120,8 +129,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         manufacturer = Build.MANUFACTURER ?: "Unknown",
         androidVersion = Build.VERSION.RELEASE ?: "?",
         sdkInt = Build.VERSION.SDK_INT,
-        packageName = app.packageName
+        packageName = app.packageName,
+        connectedWifiSsid = readConnectedWifiSsid(),
+        hasLocationPermission = ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
+        locationEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { app.getSystemService(LocationManager::class.java)?.isLocationEnabled ?: false }.getOrDefault(false)
+        } else true
     )
+
+    @Suppress("DEPRECATION")
+    private fun readConnectedWifiSsid(): String {
+        val hasPermission =
+            ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!hasPermission) return ""
+        return runCatching {
+            val wifi = app.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            wifi?.connectionInfo?.ssid?.trim('"')
+                ?.takeIf { it.isNotBlank() && it != WifiManager.UNKNOWN_SSID && it != "<unknown ssid>" }
+                .orEmpty()
+        }.getOrDefault("")
+    }
 
     fun ensureServiceRunning() {
         FamilyScreenService.start(app, FamilyScreenService.ACTION_START_OR_SYNC)
