@@ -14,6 +14,21 @@ Telegram is an optional control channel. It does not replace the Family Screen w
 
 The Telegram bot currently sends text messages only. Existing image sending, message display duration/priority options, per-message dismissal/deletion, PIN management, and device unpairing remain available in the original Family Screen interface and are not removed or changed by this integration.
 
+## Telegram Redirect Gateway độc lập Render
+
+Chế độ Redirect chạy trực tiếp trên TV Gateway bằng Telegram Bot API long polling. Khi Redirect đang hoạt động, Gateway không gọi Render để lấy danh sách TV, xin lease, heartbeat hoặc chuyển tiếp lệnh.
+
+- Gateway tự xác minh Bot Token bằng Telegram `getMe`, xóa webhook Bot hiện tại rồi nhận cập nhật bằng `getUpdates`.
+- Danh sách TV đích được lưu cục bộ trên Gateway. Dùng `/tv TV-XXXXXXXX` để thêm/chọn một TV; dùng `/tv` để mở danh sách đã lưu.
+- Lệnh được Bot gửi vào nhóm Telegram; các TV đích nhận lệnh qua phiên Telegram Direct/TDLib và tự thực thi tại chỗ.
+- Mỗi TV đích phải được đăng nhập Telegram Direct, cấu hình cùng Group ID, cho phép Telegram User ID của người điều khiển và Bot ID đã được Gateway thông báo.
+- Các lệnh điều khiển cốt lõi `/status`, `/send`, `/lock`, `/unlock`, `/standby`, `/lockstandby` không cần Render.
+- `/history` và `/audit` vẫn là dữ liệu cloud của chế độ Server, không khả dụng khi chỉ chạy Redirect.
+- Chỉ một thiết bị được polling một Bot Token tại một thời điểm. Để đổi Gateway, bật Gateway trên TV mới bằng cùng Bot Token; khi TV mới đã nhận polling, tắt Gateway cũ.
+- Chuyển lại chế độ Render sẽ đăng ký lại webhook và do đó cần Render đang truy cập được.
+
+Redirect cần Internet để kết nối Telegram, nhưng không cần Render làm máy chủ trung gian. Nếu Render tắt hoàn toàn, Gateway vẫn có thể nhận Bot command và chuyển tiếp đến các TV đã cấu hình.
+
 ## Render environment variables
 
 Add these variables to the existing Render Web Service. Do not paste bot tokens or webhook secrets into source files or commit them to GitHub.
