@@ -218,7 +218,11 @@ class FamilyScreenApp : Application() {
             }
         )
         appScope.launch {
-            isTvLockedCached = settingsStore.getSnapshot().tvLocked
+            val initial = settingsStore.getSnapshot()
+            isTvLockedCached = initial.tvLocked
+            if (initial.hasLockPin) {
+                settingsStore.createRecoveryCodeIfMissing()?.let { tvLockOverlay.showRecoveryCodeOnce(it) }
+            }
         }
         logger.info("FS_APP", "Khởi tạo Family Screen TV Receiver (Wi-Fi nội bộ + Cloud tùy chọn, không GMS/FCM)")
     }

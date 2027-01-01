@@ -489,7 +489,7 @@ class TvLockOverlay(
             R.id.pin_key_1, R.id.pin_key_2, R.id.pin_key_3,
             R.id.pin_key_4, R.id.pin_key_5, R.id.pin_key_6,
             R.id.pin_key_7, R.id.pin_key_8, R.id.pin_key_9,
-            R.id.pin_key_clear, R.id.pin_key_0, R.id.pin_key_ok
+            R.id.pin_key_clear, R.id.pin_key_0, R.id.pin_key_ok, R.id.pin_forgot
         )
         keypadButtons = orderedIds.mapNotNull { id -> view.findViewById<Button>(id) }
 
