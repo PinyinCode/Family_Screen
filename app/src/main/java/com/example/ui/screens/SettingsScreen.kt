@@ -129,6 +129,7 @@ fun SettingsScreen(
     var nameInput by remember(settings.deviceName) { mutableStateOf(settings.deviceName) }
     var serverInput by remember(settings.serverUrl) { mutableStateOf(settings.serverUrl) }
     var showAdvanced by remember { mutableStateOf(false) }
+    var selectedConnectionTab by remember { mutableStateOf("wifi") }
     var showPinDialog by remember { mutableStateOf(false) }
     var showPhonesDialog by remember { mutableStateOf(false) }
     var telegramGroupInput by remember(settings.telegramDirectGroupId) { mutableStateOf(settings.telegramDirectGroupId) }
@@ -448,6 +449,22 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
         item {
             AnimatedVisibility(visible = showAdvanced) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = selectedConnectionTab == "wifi",
+                            onClick = { selectedConnectionTab = "wifi" },
+                            label = { Text("Wi-Fi / Server") },
+                            modifier = Modifier.testTag("settings_connection_tab_wifi")
+                        )
+                        FilterChip(
+                            selected = selectedConnectionTab == "telegram",
+                            onClick = { selectedConnectionTab = "telegram" },
+                            label = { Text("Telegram Direct") },
+                            modifier = Modifier.testTag("settings_connection_tab_telegram")
+                        )
+                    }
+
+                    if (selectedConnectionTab == "wifi") {
                     SectionCard(
                         title = "Kết nối từ điện thoại bố mẹ",
                         subtitle = if (settings.connectionMode == ConnectionMode.LOCAL_WIFI) {
@@ -623,7 +640,9 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                             }
                         }
                     }
+                    }
 
+                    if (selectedConnectionTab == "telegram") {
                     SectionCard(
                         title = "Telegram Direct (kết nối độc lập)",
                         subtitle = "Đăng nhập tài khoản Telegram gia đình trực tiếp trên TV; không cần Render cho lệnh Telegram."
@@ -801,6 +820,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth())
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
                     }
 
                     SectionCard(
