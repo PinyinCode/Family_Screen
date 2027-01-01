@@ -1,0 +1,225 @@
+package com.example.telegramdirect
+
+import android.content.Context
+import com.example.FamilyScreenApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+import java.io.File
+
+/**
+ * Direct MTProto user session for the TV. This client is independent of the Render bot and
+ * uses its own TDLib database; it never imports or copies the Smart Học Tập Telethon session.
+ */
+class TelegramDirectClient(
+    private val context: Context,
+    private val app: FamilyScreenApp,
+    private val scope: CoroutineScope
+) {
+    sealed interface State {
+        data object Stopped : State
+        data object NeedsApiCredentials : State
+        data object WaitingForPhone : State
+        data object WaitingForCode : State
+        data object WaitingForPassword : State
+        data object WaitingForEmail : State
+        data object WaitingForEmailCode : State
+        data object WaitingForRegistration : State
+        data object Connected : State
+        data class WaitingForOtherDevice(val link: String) : State
+        data class Error(val message: String) : State
+    }
+
+    private val mutableState = MutableStateFlow<State>(State.Stopped)
+    val state: StateFlow<State> = mutableState.asStateFlow()
+    @Volatile private var client: Client? = null
+
+    @Synchronized
+    fun start() {
+        if (client != null) return
+        val credentials = app.telegramDirectSecretStore.getApiCredentials()
+        if (credentials == null) {
+            mutableState.value = State.NeedsApiCredentials
+            return
+        }
+        val settings = runCatching { kotlinx.coroutines.runBlocking { app.settingsStore.getSnapshot() } }
+            .getOrElse {
+                mutableState.value = State.Error("Không đọc được cấu hình TV.")
+                return
+            }
+        if (settings.telegramDirectGroupId.toLongOrNull() == null ||
+            settings.telegramDirectAllowedUserIds.split(",").mapNotNull { it.trim().toLongOrNull() }.isEmpty()
+        ) {
+            mutableState.value = State.Error("Hãy cấu hình Group ID và danh sách User ID được phép.")
+            return
+        }
+
+        runCatching {
+            val databaseDir = File(context.filesDir, "telegram-direct/tdlib")
+            val filesDir = File(context.filesDir, "telegram-direct/files")
+            databaseDir.mkdirs()
+            filesDir.mkdirs()
+            client = Client.create({ update -> handleUpdate(update) }, { error ->
+                app.logger.error("FS_TG_DIRECT", "TDLib update error: ${error.message}")
+            }, { error ->
+                app.logger.error("FS_TG_DIRECT", "TDLib callback error: ${error.message}")
+            })
+            val parameters = TdApi.SetTdlibParameters()
+            parameters.useTestDc = false
+            parameters.databaseDirectory = databaseDir.absolutePath
+            parameters.filesDirectory = filesDir.absolutePath
+            parameters.databaseEncryptionKey = app.telegramDirectSecretStore.getOrCreateDatabaseKey()
+            parameters.useFileDatabase = true
+            parameters.useChatInfoDatabase = true
+            parameters.useMessageDatabase = true
+            parameters.useSecretChats = false
+            parameters.apiId = credentials.apiId
+            parameters.apiHash = credentials.apiHash
+            parameters.systemLanguageCode = "vi"
+            parameters.deviceModel = "Family Screen TV"
+            parameters.systemVersion = android.os.Build.VERSION.RELEASE.orEmpty()
+            parameters.applicationVersion = "Family Screen"
+            send(parameters)
+            mutableState.value = State.WaitingForPhone
+        }.onFailure {
+            mutableState.value = State.Error(it.message ?: "Không khởi động được Telegram Direct.")
+            app.logger.error("FS_TG_DIRECT", "TDLib start failed: ${it.message}")
+        }
+    }
+
+    fun submitPhoneNumber(phone: String) {
+        val value = phone.trim()
+        if (!value.matches(Regex("^\\+[1-9][0-9]{6,14}$"))) {
+            mutableState.value = State.Error("Số điện thoại cần có mã quốc gia, ví dụ +84.")
+            return
+        }
+        send(TdApi.SetAuthenticationPhoneNumber(value, null))
+    }
+
+    fun submitCode(code: String) {
+        val value = code.trim().replace(" ", "")
+        if (!value.matches(Regex("^[0-9]{4,8}$"))) {
+            mutableState.value = State.Error("Mã xác minh không hợp lệ.")
+            return
+        }
+        send(TdApi.CheckAuthenticationCode(value))
+    }
+
+    fun submitPassword(password: String) {
+        if (password.isBlank()) {
+            mutableState.value = State.Error("Hãy nhập mật khẩu xác minh hai bước.")
+            return
+        }
+        send(TdApi.CheckAuthenticationPassword(password))
+    }
+
+    fun submitEmail(email: String) {
+        val value = email.trim()
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(value).matches()) {
+            mutableState.value = State.Error("Địa chỉ email không hợp lệ.")
+            return
+        }
+        send(TdApi.SetAuthenticationEmailAddress(value))
+    }
+
+    fun submitEmailCode(code: String) {
+        val value = code.trim().replace(" ", "")
+        if (value.isBlank()) {
+            mutableState.value = State.Error("Mã email không hợp lệ.")
+            return
+        }
+        send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(value)))
+    }
+
+    @Synchronized
+    fun disconnect(logOut: Boolean = false) {
+        val active = client ?: run {
+            mutableState.value = State.Stopped
+            return
+        }
+        if (logOut) active.send(TdApi.LogOut(), null)
+        else active.send(TdApi.Close(), null)
+        client = null
+        mutableState.value = State.Stopped
+    }
+
+    private fun send(function: TdApi.Function<*>) {
+        val active = client
+        if (active == null) {
+            mutableState.value = State.Error("Telegram Direct chưa khởi động.")
+            return
+        }
+        active.send(function, Client.ResultHandler { result ->
+            if (result is TdApi.Error) {
+                mutableState.value = State.Error("Telegram: ${result.message}")
+                app.logger.warn("FS_TG_DIRECT", "TDLib request failed: ${result.code} ${result.message}")
+            }
+        })
+    }
+
+    private fun handleUpdate(update: TdApi.Object) {
+        when (update) {
+            is TdApi.UpdateAuthorizationState -> handleAuthorizationState(update.authorizationState)
+            is TdApi.UpdateNewMessage -> handleNewMessage(update.message)
+        }
+    }
+
+    private fun handleAuthorizationState(auth: TdApi.AuthorizationState) {
+        when (auth) {
+            is TdApi.AuthorizationStateWaitTdlibParameters -> {
+                // Parameters are sent immediately after Client creation.
+            }
+            is TdApi.AuthorizationStateWaitPhoneNumber -> mutableState.value = State.WaitingForPhone
+            is TdApi.AuthorizationStateWaitCode -> mutableState.value = State.WaitingForCode
+            is TdApi.AuthorizationStateWaitPassword -> mutableState.value = State.WaitingForPassword
+            is TdApi.AuthorizationStateWaitEmailAddress -> mutableState.value = State.WaitingForEmail
+            is TdApi.AuthorizationStateWaitEmailCode -> mutableState.value = State.WaitingForEmailCode
+            is TdApi.AuthorizationStateWaitRegistration -> mutableState.value = State.WaitingForRegistration
+            is TdApi.AuthorizationStateWaitOtherDeviceConfirmation ->
+                mutableState.value = State.WaitingForOtherDevice(auth.link)
+            is TdApi.AuthorizationStateReady -> {
+                mutableState.value = State.Connected
+                app.logger.info("FS_TG_DIRECT", "Telegram Direct user session đã đăng nhập.")
+            }
+            is TdApi.AuthorizationStateLoggingOut,
+            is TdApi.AuthorizationStateClosing,
+            is TdApi.AuthorizationStateClosed -> mutableState.value = State.Stopped
+        }
+    }
+
+    private fun handleNewMessage(message: TdApi.Message) {
+        if (message.isOutgoing || message.forwardInfo != null || message.editDate != 0) return
+        val text = (message.content as? TdApi.MessageText)?.text?.text?.trim().orEmpty()
+        if (!text.startsWith("/fs ")) return
+        val sender = (message.senderId as? TdApi.MessageSenderUser)?.userId ?: return
+
+        scope.launch {
+            val settings = app.settingsStore.getSnapshot()
+            val allowedGroup = settings.telegramDirectGroupId.toLongOrNull() ?: return@launch
+            val allowedUsers = settings.telegramDirectAllowedUserIds
+                .split(",").mapNotNull { it.trim().toLongOrNull() }.toSet()
+            if (message.chatId != allowedGroup || sender !in allowedUsers) return@launch
+
+            val response = app.handleTelegramDirectCommand(
+                text = text,
+                chatId = message.chatId,
+                senderUserId = sender,
+                telegramMessageId = message.id,
+                messageDateSeconds = message.date.toLong(),
+                isForwarded = message.forwardInfo != null,
+                isEdited = message.editDate != 0
+            )
+            if (response.startsWith("Lệnh không hợp lệ") || response.startsWith("Telegram Direct chưa")) return@launch
+            sendReply(message.chatId, response)
+        }
+    }
+
+    private fun sendReply(chatId: Long, text: String) {
+        val content = TdApi.InputMessageText(TdApi.FormattedText(text, emptyArray()), null, true)
+        send(TdApi.SendMessage(chatId, null, null, null, null, content))
+    }
+}
