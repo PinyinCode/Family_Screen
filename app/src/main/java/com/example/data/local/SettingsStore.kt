@@ -47,6 +47,7 @@ class SettingsStore(private val context: Context) {
         val PENDING_PIN_UNLOCK_EVENT_ID = longPreferencesKey("pending_pin_unlock_event_id")
         val TELEGRAM_DIRECT_GROUP_ID = stringPreferencesKey("telegram_direct_group_id")
         val TELEGRAM_DIRECT_ALLOWED_USER_IDS = stringPreferencesKey("telegram_direct_allowed_user_ids")
+        val TELEGRAM_DIRECT_REPLAY_KEYS = stringPreferencesKey("telegram_direct_replay_keys")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -142,6 +143,22 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.TELEGRAM_DIRECT_GROUP_ID] = cleanGroup
             prefs[Keys.TELEGRAM_DIRECT_ALLOWED_USER_IDS] = cleanUsers.joinToString(",")
         }
+    }
+
+    /** Atomically remembers a Telegram message ID once; retains a bounded replay window. */
+    suspend fun rememberTelegramDirectReplayKey(replayKey: String): Boolean {
+        var inserted = false
+        context.settingsDataStore.edit { prefs ->
+            val keys = prefs[Keys.TELEGRAM_DIRECT_REPLAY_KEYS]
+                .orEmpty().split("\\n").filter { it.isNotBlank() }.toMutableList()
+            if (replayKey !in keys) {
+                keys.add(replayKey)
+                while (keys.size > 500) keys.removeAt(0)
+                prefs[Keys.TELEGRAM_DIRECT_REPLAY_KEYS] = keys.joinToString("\\n")
+                inserted = true
+            }
+        }
+        return inserted
     }
 
     suspend fun updateConnectionMode(mode: ConnectionMode) {
