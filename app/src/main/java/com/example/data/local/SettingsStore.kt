@@ -45,6 +45,8 @@ class SettingsStore(private val context: Context) {
         val TV_PIN_RECOVERY_ATTEMPTS = intPreferencesKey("tv_pin_recovery_attempts")
         val TV_PIN_RECOVERY_LOCK_UNTIL = longPreferencesKey("tv_pin_recovery_lock_until")
         val PENDING_PIN_UNLOCK_EVENT_ID = longPreferencesKey("pending_pin_unlock_event_id")
+        val TELEGRAM_DIRECT_GROUP_ID = stringPreferencesKey("telegram_direct_group_id")
+        val TELEGRAM_DIRECT_ALLOWED_USER_IDS = stringPreferencesKey("telegram_direct_allowed_user_ids")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -81,7 +83,9 @@ class SettingsStore(private val context: Context) {
             tvLockPinHash = prefs[Keys.TV_LOCK_PIN_HASH] ?: "",
             tvLockPinVersion = prefs[Keys.TV_LOCK_PIN_VERSION] ?: 0L,
             tvPinRecoverySalt = prefs[Keys.TV_PIN_RECOVERY_SALT] ?: "",
-            tvPinRecoveryHash = prefs[Keys.TV_PIN_RECOVERY_HASH] ?: ""
+            tvPinRecoveryHash = prefs[Keys.TV_PIN_RECOVERY_HASH] ?: "",
+            telegramDirectGroupId = prefs[Keys.TELEGRAM_DIRECT_GROUP_ID] ?: "",
+            telegramDirectAllowedUserIds = prefs[Keys.TELEGRAM_DIRECT_ALLOWED_USER_IDS] ?: ""
         )
     }
 
@@ -120,6 +124,24 @@ class SettingsStore(private val context: Context) {
         val code = (100000..999999).random().toString()
         context.settingsDataStore.edit { it[Keys.LOCAL_PAIR_CODE] = code }
         return code
+    }
+
+    suspend fun updateTelegramDirectAuthorization(groupId: String, allowedUserIds: String) {
+        val cleanGroup = groupId.trim()
+        val cleanUsers = allowedUserIds.split(",", " ", "\\n", "\\t")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        require(cleanGroup.isEmpty() || cleanGroup.matches(Regex("-?[0-9]{5,20}"))) {
+            "Mã nhóm Telegram phải là ID số hợp lệ."
+        }
+        require(cleanUsers.all { it.matches(Regex("[0-9]{1,20}")) }) {
+            "Telegram User ID chỉ được chứa chữ số, phân cách bằng dấu phẩy."
+        }
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.TELEGRAM_DIRECT_GROUP_ID] = cleanGroup
+            prefs[Keys.TELEGRAM_DIRECT_ALLOWED_USER_IDS] = cleanUsers.joinToString(",")
+        }
     }
 
     suspend fun updateConnectionMode(mode: ConnectionMode) {
