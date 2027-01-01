@@ -51,10 +51,20 @@
         Kết nối với tivi
       </button>
       <p id="pair-error" class="error-text hidden"></p>
+      <button id="cancel-pair-btn" class="btn btn-ghost btn-block" type="button">Hủy, quay lại TV đang dùng</button>
     </main>
 
     <!-- View 2: Compose & History -->
     <main id="main-view" class="stack hidden">
+      <section id="device-manager" class="card device-manager hidden">
+        <div class="card-head">
+          <h2>TV đã kết nối</h2>
+          <button id="add-device-btn" class="btn btn-secondary" type="button">+ Thêm TV</button>
+        </div>
+        <div id="device-list" class="device-list"></div>
+      </section>
+
+
       <section id="tv-session-card" class="session-banner hidden" aria-live="polite">
         <div id="tv-session-metrics" class="session-grid hidden">
           <div class="session-stat">

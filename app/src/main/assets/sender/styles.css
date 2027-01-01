@@ -689,3 +689,18 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .usage-day { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; color: var(--muted); }
 .usage-day strong { color: var(--text); }
 .usage-time { color: var(--text); }
+
+
+/* Multi-TV manager */
+.device-manager { gap: 12px; }
+.device-list { display: grid; gap: 10px; }
+.device-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--border, rgba(148,163,184,.22)); border-radius: 14px; }
+.device-row-info { display: grid; gap: 4px; min-width: 0; }
+.device-row-info strong { overflow-wrap: anywhere; }
+.device-row-info small { color: var(--muted, #94a3b8); }
+.device-row-actions { flex: 0 0 auto; }
+.device-row-actions .btn { min-height: 38px; padding: 8px 12px; }
+@media (max-width: 420px) {
+  .device-row { align-items: flex-start; }
+  .device-row-actions .btn { white-space: nowrap; font-size: 12px; }
+}
