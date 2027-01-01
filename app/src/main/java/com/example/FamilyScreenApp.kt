@@ -284,6 +284,22 @@ class FamilyScreenApp : Application() {
 
         val command = parsed.command
         return when (command.action) {
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.RENAME -> {
+                val newName = command.message?.trim().orEmpty()
+                if (newName.isBlank() || newName.length > 60) return "Tên TV phải có từ 1 đến 60 ký tự."
+                settingsStore.updateDeviceName(newName)
+                settingsStore.setDeviceNameSyncPending(true)
+                val current = settingsStore.getSnapshot()
+                val synced = if (current.connectionMode == com.example.data.model.ConnectionMode.CLOUD_REMOTE &&
+                    current.serverUrl.isNotBlank() && current.deviceToken.isNotBlank()
+                ) {
+                    cloudClient.updateDeviceName(current.serverUrl, current.deviceToken, newName).isSuccess
+                } else false
+                if (synced) settingsStore.setDeviceNameSyncPending(false)
+                logger.info("FS_TG_DIRECT", "Đã đổi tên TV thành $newName; đồng bộ Render: $synced")
+                if (synced) "Đã đổi tên TV thành '$newName' và đồng bộ lên Render."
+                else "Đã đổi tên TV thành '$newName' trên TV. Tên sẽ tự đồng bộ lên Render khi kết nối trở lại."
+            }
             com.example.telegramdirect.TelegramDirectCommandParser.Action.STATUS -> {
                 val current = settingsStore.getSnapshot()
                 "TV: ${current.deviceName} (${current.deviceId})\n" +
@@ -485,6 +501,12 @@ class FamilyScreenApp : Application() {
             pinVersion = s.tvLockPinVersion,
             canStandby = canStandby
         )
+
+        if (settingsStore.isDeviceNameSyncPending()) {
+            cloudClient.updateDeviceName(s.serverUrl, s.deviceToken, s.deviceName)
+                .onSuccess { settingsStore.setDeviceNameSyncPending(false) }
+                .onFailure { logger.warn("FS_TG_DIRECT", "Chưa đồng bộ được tên TV; sẽ thử lại khi có mạng: \${it.message}") }
+        }
     }
 
     fun refreshLocalServerStatus() {
