@@ -223,6 +223,7 @@ function registerTelegram(app, deps) {
     if (raw === "/audit") return send(chatId, audit(userId), menu);
     if (raw === "/lock" || raw === "/unlock" || raw === "/standby" || raw === "/lockstandby") {
       if (!device(userId)) { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
+      if (controlMode(userId) === "DIRECT") return send(chatId, "Đang dùng Telegram Direct. Gửi lệnh bằng tài khoản gia đình trong nhóm:\\n\\n" + directHelp(userId), menu);
       return ask(chatId, raw.slice(1));
     }
     if (!device(userId)) { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
@@ -315,6 +316,7 @@ function registerTelegram(app, deps) {
     }
     if (data === "cancel") return send(chatId, "Đã hủy thao tác.", settingsMenu);
     if (data.indexOf("confirm:") === 0) {
+      if (controlMode(userId) === "DIRECT") return send(chatId, "Đang dùng Telegram Direct; không thực hiện thao tác qua Render Bot. Hãy gửi lệnh trong nhóm bằng tài khoản gia đình.\\n\\n" + directHelp(userId), settingsMenu);
       const action = data.slice(8);
       const pushed = await control(action, userId);
       return send(chatId, "Đã ghi nhận lệnh " + action + ". " + (pushed ? "TV đã nhận lệnh." : "TV đang offline; trạng thái lệnh đã lưu để đồng bộ khi TV kết nối lại."), settingsMenu);
