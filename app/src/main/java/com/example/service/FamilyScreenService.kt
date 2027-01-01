@@ -140,6 +140,9 @@ class FamilyScreenService : Service() {
         startHttpSyncLoop()
         serviceScope.launch {
             val saved = app.settingsStore.getSnapshot()
+            if (saved.telegramDirectApiConfigured && saved.telegramDirectGroupId.isNotBlank() && saved.telegramDirectAllowedUserIds.isNotBlank()) {
+                app.appScope.launch { app.telegramDirectClient.start() }
+            }
             app.isTvLockedCached = saved.tvLocked
             if (saved.tvLocked) {
                 app.tvLockOverlay.show(saved.tvLockMessage)
