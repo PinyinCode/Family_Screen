@@ -60,7 +60,10 @@
     deviceManager: document.getElementById("device-manager"),
     deviceList: document.getElementById("device-list"),
     addDeviceBtn: document.getElementById("add-device-btn"),
-    cancelPairBtn: document.getElementById("cancel-pair-btn")
+    cancelPairBtn: document.getElementById("cancel-pair-btn"),
+    tvNameInput: document.getElementById("tv-name-input"),
+    saveTvNameBtn: document.getElementById("save-tv-name-btn"),
+    tvNameStatus: document.getElementById("tv-name-status")
   };
 
   const USAGE_KEY = "family_screen_usage_v1";
@@ -283,6 +286,7 @@
     el.tvStatusPill.classList.remove("hidden");
     renderDeviceManager();
     el.headerSubtitle.textContent = `${session.device?.deviceName || "Tivi gia đình"} • ${session.senderName}`;
+    if (el.tvNameInput && document.activeElement !== el.tvNameInput) el.tvNameInput.value = session.device?.deviceName || "";
     el.headerSubtitle.classList.remove("hidden");
     fetchHistory();
     if (pollTimer) clearInterval(pollTimer);
@@ -508,6 +512,45 @@
       ? `Phiên bản trên TV: ${tvUsage.appVersion}`
       : "Chưa rõ phiên bản. TV cần được cài bản mới bằng tay một lần.";
     el.tvUpdateStatus.textContent = tvUsage?.updateStatus || "";
+  }
+
+  async function handleSaveTvName() {
+    if (!session?.senderToken || !el.tvNameInput) return;
+    const deviceName = el.tvNameInput.value.trim();
+    if (!deviceName || deviceName.length > 60) {
+      el.tvNameStatus.textContent = "Tên TV phải có từ 1 đến 60 ký tự.";
+      el.tvNameStatus.classList.remove("hidden");
+      el.tvNameStatus.classList.add("error-text");
+      return;
+    }
+    el.saveTvNameBtn.disabled = true;
+    el.tvNameStatus.classList.add("hidden");
+    try {
+      const data = await apiFetch("/api/tv/name", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceName })
+      });
+      const token = session.senderToken;
+      sessions = sessions.map((item) => {
+        if (item.senderToken !== token) return item;
+        return { ...item, device: { ...(item.device || {}), deviceName: data.deviceName || deviceName } };
+      });
+      session = sessions.find((item) => item.senderToken === token) || session;
+      persistSessions();
+      el.tvNameInput.value = session.device?.deviceName || deviceName;
+      el.headerSubtitle.textContent = `${session.device?.deviceName || deviceName} • ${session.senderName}`;
+      renderDeviceManager();
+      el.tvNameStatus.textContent = "Đã đổi tên TV và lưu lên máy chủ.";
+      el.tvNameStatus.classList.remove("hidden", "error-text");
+      el.tvNameStatus.classList.add("status-text");
+    } catch (err) {
+      el.tvNameStatus.textContent = err.message || "Không thể đổi tên TV.";
+      el.tvNameStatus.classList.remove("hidden");
+      el.tvNameStatus.classList.add("error-text");
+    } finally {
+      el.saveTvNameBtn.disabled = false;
+    }
   }
 
   async function handleUpdateTv() {
@@ -1048,6 +1091,10 @@
     el.tvPinInput.value = el.tvPinInput.value.replace(/\D/g, "").slice(0, 4);
   });
   el.updateTvBtn.addEventListener("click", handleUpdateTv);
+  el.saveTvNameBtn?.addEventListener("click", handleSaveTvName);
+  el.tvNameInput?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); handleSaveTvName(); }
+  });
   el.refreshUsageBtn.addEventListener("click", fetchHistory);
   document.querySelectorAll("[data-history-filter]").forEach((btn) => {
     btn.addEventListener("click", () => showHistoryFilter(btn.getAttribute("data-history-filter")));
