@@ -75,7 +75,9 @@ data class AppSettings(
     val tvLockPinHash: String = "",
     val tvLockPinVersion: Long = 0L,
     val tvPinRecoverySalt: String = "",
-    val tvPinRecoveryHash: String = ""
+    val tvPinRecoveryHash: String = "",
+    val telegramDirectGroupId: String = "",
+    val telegramDirectAllowedUserIds: String = ""
 ) {
     val hasLockPin: Boolean
         get() = tvLockPinSalt.isNotBlank() && tvLockPinHash.isNotBlank()
