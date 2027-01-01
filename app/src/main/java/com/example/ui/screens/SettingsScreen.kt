@@ -101,6 +101,7 @@ fun SettingsScreen(
     onChangeDuration: (Int) -> Unit,
     onChangePosition: (OverlayPosition) -> Unit,
     onToggleFocusImportant: (Boolean) -> Unit,
+    onSaveTelegramDirectAuthorization: (groupId: String, allowedUserIds: String, onResult: (String?) -> Unit) -> Unit = { _, _, result -> result(null) },
     onSaveLockPin: (currentPin: String, newPin: String, onResult: (ok: Boolean, errorMsg: String?) -> Unit) -> Unit = { _, _, _ -> },
     onTestLockScreen: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -110,6 +111,10 @@ fun SettingsScreen(
     var serverInput by remember(settings.serverUrl) { mutableStateOf(settings.serverUrl) }
     var showAdvanced by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
+    var telegramGroupInput by remember(settings.telegramDirectGroupId) { mutableStateOf(settings.telegramDirectGroupId) }
+    var telegramUsersInput by remember(settings.telegramDirectAllowedUserIds) { mutableStateOf(settings.telegramDirectAllowedUserIds) }
+    var telegramConfigError by remember { mutableStateOf<String?>(null) }
+    var telegramConfigSaved by remember { mutableStateOf(false) }
 
     val qrBitmap by produceState<Bitmap?>(initialValue = null, qrPayload, showAdvanced) {
         value = if (showAdvanced && qrPayload.isNotBlank()) {
@@ -575,6 +580,51 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                    }
+
+                    SectionCard(
+                        title = "Telegram Direct (kết nối độc lập)",
+                        subtitle = "Chuẩn bị danh sách nhóm và người được phép điều khiển. Chức năng đăng nhập Telegram trực tiếp trên TV chưa được kích hoạt ở phiên bản này."
+                    ) {
+                        Text(
+                            "TV sẽ dùng cùng tài khoản Telegram gia đình nhưng tạo phiên đăng nhập riêng. Không nhập mã xác minh, mật khẩu 2FA hoặc mã PIN vào các ô bên dưới.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = telegramGroupInput,
+                            onValueChange = { telegramGroupInput = it; telegramConfigError = null; telegramConfigSaved = false },
+                            label = { Text("Telegram Group ID (ví dụ: -1001234567890)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth().testTag("settings_telegram_group_id")
+                        )
+                        OutlinedTextField(
+                            value = telegramUsersInput,
+                            onValueChange = { telegramUsersInput = it; telegramConfigError = null; telegramConfigSaved = false },
+                            label = { Text("Telegram User ID được phép (phân cách bằng dấu phẩy)") },
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth().testTag("settings_telegram_allowed_users")
+                        )
+                        Button(
+                            onClick = {
+                                onSaveTelegramDirectAuthorization(telegramGroupInput, telegramUsersInput) { error ->
+                                    telegramConfigError = error
+                                    telegramConfigSaved = error == null
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_telegram_save_authorization")
+                        ) { Text("Lưu cấu hình quyền Telegram") }
+                        if (!telegramConfigError.isNullOrBlank()) {
+                            Text(telegramConfigError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                        } else if (telegramConfigSaved) {
+                            Text("Đã lưu Group ID và danh sách User ID.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Text(
+                            "Lưu ý: cấu hình này chưa kết nối Telegram và chưa nhận lệnh. Wi-Fi và Render vẫn hoạt động độc lập như trước.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
                     SectionCard(
