@@ -360,6 +360,9 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                         viewModel.setLockPinFromTv(currentPin, newPin, onResult)
                     },
                     onTestLockScreen = { viewModel.lockTvNow(standby = false) },
+                    onCheckParentPin = { pin, result -> viewModel.checkParentPin(pin, result) },
+                    onLoadPairedPhones = { result -> viewModel.loadPairedPhones(result) },
+                    onRemovePairedPhones = { phones, result -> viewModel.removePairedPhones(phones, result) },
                     modifier = mod
                 )
             }

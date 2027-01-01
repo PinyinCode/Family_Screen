@@ -13,6 +13,7 @@ import com.example.data.model.DiagnosticLogEntry
 import com.example.data.model.FamilyMessage
 import com.example.data.model.OverlayPosition
 import com.example.data.remote.CloudPairingClient
+import com.example.data.remote.PairedPhone
 import com.example.data.remote.PairCreateResult
 import com.example.localserver.LocalServerStatus
 import com.example.service.FamilyScreenService
@@ -310,6 +311,65 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             app.updatePinFromTv(cleanNew)
             onResult(true, null)
+        }
+    }
+
+    private var wrongPinCount = 0
+    private var pinBlockedUntilMs = 0L
+
+    /** Mở phần quản lý điện thoại: sai PIN 5 lần thì phải chờ 60 giây. */
+    fun checkParentPin(pin: String, onResult: (errorMsg: String?) -> Unit) {
+        viewModelScope.launch {
+            val waitMs = pinBlockedUntilMs - System.currentTimeMillis()
+            if (waitMs > 0) {
+                onResult("Nhập sai nhiều lần. Thử lại sau ${waitMs / 1000 + 1} giây.")
+                return@launch
+            }
+            val saved = app.settingsStore.getSnapshot()
+            if (saved.hasLockPin && PinSecurity.verifyPin(pin, saved.tvLockPinSalt, saved.tvLockPinHash)) {
+                wrongPinCount = 0
+                onResult(null)
+            } else {
+                if (++wrongPinCount >= 5) {
+                    wrongPinCount = 0
+                    pinBlockedUntilMs = System.currentTimeMillis() + 60_000L
+                }
+                onResult("Mã PIN chưa đúng.")
+            }
+        }
+    }
+
+    fun loadPairedPhones(onResult: (phones: List<PairedPhone>, errorMsg: String?) -> Unit) {
+        viewModelScope.launch {
+            val local = app.localSenderStore.list().map {
+                PairedPhone(it.senderId, it.senderName, it.clientLabel, it.createdAtMs, it.lastSeenMs, isLocal = true)
+            }
+            val s = app.settingsStore.getSnapshot()
+            if (s.serverUrl.isBlank() || s.deviceToken.isBlank()) {
+                onResult(local, null)
+                return@launch
+            }
+            app.cloudClient.fetchPairedPhones(s.serverUrl, s.deviceToken)
+                .onSuccess { onResult(it + local, null) }
+                .onFailure { onResult(local, it.message ?: "Không kết nối được máy chủ.") }
+        }
+    }
+
+    fun removePairedPhones(phones: List<PairedPhone>, onResult: (errorMsg: String?) -> Unit) {
+        viewModelScope.launch {
+            var error: String? = null
+            val s = app.settingsStore.getSnapshot()
+            phones.forEach { phone ->
+                if (phone.isLocal) {
+                    app.localSenderStore.revoke(phone.senderId)
+                } else {
+                    app.cloudClient.removePairedPhone(s.serverUrl, s.deviceToken, phone.senderId)
+                        .onFailure { error = it.message ?: "Không xóa được." }
+                }
+            }
+            // Mã Wi-Fi nội bộ không tự hết hạn: đổi mã để máy vừa xóa không ghép lại bằng mã cũ.
+            if (phones.any { it.isLocal }) app.settingsStore.regenerateLocalPairCode()
+            onResult(error)
         }
     }
 

@@ -26,7 +26,7 @@ function registerTelegram(app, deps) {
   function pairedTvs() {
     const state = deps.getState();
     return (state.devices || []).filter(d => d && !d.revoked).map(d => {
-      const sender = (state.senders || []).filter(x => x && !x.revoked && x.deviceId === d.deviceId)
+      const sender = (state.senders || []).filter(x => x && x.deviceId === d.deviceId)
         .sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0))[0];
       return sender ? { device: d, sender } : null;
     }).filter(Boolean);

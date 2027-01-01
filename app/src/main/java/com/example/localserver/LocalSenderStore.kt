@@ -10,7 +10,9 @@ data class LocalSender(
     val senderId: String,
     val senderName: String,
     val senderToken: String,
-    val createdAtMs: Long
+    val createdAtMs: Long,
+    val clientLabel: String = "",
+    val lastSeenMs: Long = 0L
 )
 
 /**
@@ -60,7 +62,9 @@ class LocalSenderStore(context: Context) {
                         senderId = obj.optString("senderId", "LOC-$i"),
                         senderName = obj.optString("senderName", "Bố mẹ").ifBlank { "Bố mẹ" },
                         senderToken = token,
-                        createdAtMs = obj.optLong("createdAtMs", System.currentTimeMillis())
+                        createdAtMs = obj.optLong("createdAtMs", System.currentTimeMillis()),
+                        clientLabel = obj.optString("clientLabel"),
+                        lastSeenMs = obj.optLong("lastSeenMs", 0L)
                     )
                 }
             }
@@ -77,6 +81,8 @@ class LocalSenderStore(context: Context) {
                         .put("senderName", s.senderName)
                         .put("senderToken", s.senderToken)
                         .put("createdAtMs", s.createdAtMs)
+                        .put("clientLabel", s.clientLabel)
+                        .put("lastSeenMs", s.lastSeenMs)
                 )
             }
             val tmp = File(sendersFile.parentFile, "${sendersFile.name}.tmp")
@@ -94,16 +100,34 @@ class LocalSenderStore(context: Context) {
 
     fun findByToken(token: String?): LocalSender? {
         if (token.isNullOrBlank()) return null
-        return synchronized(lock) { senders.firstOrNull { it.senderToken == token } }
+        return synchronized(lock) {
+            val index = senders.indexOfFirst { it.senderToken == token }
+            if (index < 0) return@synchronized null
+            val now = System.currentTimeMillis()
+            // Trang web hỏi liên tục: chỉ ghi lại lần dùng cuối tối đa 10 phút một lần.
+            if (now - senders[index].lastSeenMs > 600_000L) {
+                senders[index] = senders[index].copy(lastSeenMs = now)
+                saveSendersLocked()
+            }
+            senders[index]
+        }
     }
 
-    fun registerSender(senderName: String): LocalSender = synchronized(lock) {
+    fun list(): List<LocalSender> = synchronized(lock) { senders.toList() }
+
+    fun revoke(senderId: String) = synchronized(lock) {
+        if (senders.removeAll { it.senderId == senderId }) saveSendersLocked()
+    }
+
+    fun registerSender(senderName: String, clientLabel: String = ""): LocalSender = synchronized(lock) {
         val cleanName = senderName.trim().take(40).ifBlank { "Bố mẹ" }
         val sender = LocalSender(
             senderId = "LOC-${randomHex(4).uppercase()}",
             senderName = cleanName,
             senderToken = randomHex(24),
-            createdAtMs = System.currentTimeMillis()
+            createdAtMs = System.currentTimeMillis(),
+            clientLabel = clientLabel,
+            lastSeenMs = System.currentTimeMillis()
         )
         senders += sender
         // Keep up to 20 paired family phones

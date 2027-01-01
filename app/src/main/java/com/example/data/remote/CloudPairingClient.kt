@@ -35,6 +35,15 @@ data class TvSyncResult(
     val nameUpdatedAtMs: Long = 0L
 )
 
+data class PairedPhone(
+    val senderId: String,
+    val senderName: String,
+    val clientLabel: String,
+    val createdAtMs: Long,
+    val lastSeenMs: Long,
+    val isLocal: Boolean = false
+)
+
 object ServerUrlNormalizer {
     fun toHttpBaseUrl(raw: String): String {
         val trimmed = raw.trim().trimEnd('/')
@@ -317,6 +326,45 @@ class CloudPairingClient {
             }
         }
     }
+
+    suspend fun fetchPairedPhones(rawServerUrl: String, deviceToken: String): Result<List<PairedPhone>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val base = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
+                val req = Request.Builder().url("$base/api/tv/senders")
+                    .addHeader("Authorization", "Bearer $deviceToken")
+                    .build()
+                syncClient.newCall(req).execute().use { res ->
+                    val body = res.body?.string().orEmpty()
+                    if (!res.isSuccessful) error("Không lấy được danh sách từ máy chủ (HTTP ${res.code}).")
+                    val arr = JSONObject(body).getJSONArray("senders")
+                    (0 until arr.length()).map { i ->
+                        val o = arr.getJSONObject(i)
+                        PairedPhone(
+                            senderId = o.getString("senderId"),
+                            senderName = o.optString("senderName"),
+                            clientLabel = o.optString("clientLabel"),
+                            createdAtMs = o.optLong("createdAtMs"),
+                            lastSeenMs = o.optLong("lastSeenMs")
+                        )
+                    }
+                }
+            }
+        }
+
+    suspend fun removePairedPhone(rawServerUrl: String, deviceToken: String, senderId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val base = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
+                val req = Request.Builder().url("$base/api/tv/senders/$senderId")
+                    .addHeader("Authorization", "Bearer $deviceToken")
+                    .delete()
+                    .build()
+                syncClient.newCall(req).execute().use { res ->
+                    if (!res.isSuccessful) error("Không xóa được trên máy chủ (HTTP ${res.code}).")
+                }
+            }
+        }
 
     suspend fun updateDeviceName(
         rawServerUrl: String,

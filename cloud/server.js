@@ -66,9 +66,22 @@ function extractBearer(req) {
   return "";
 }
 
+function describeClient(userAgent) {
+  const ua = String(userAgent || "");
+  const os = /iPad/.test(ua) ? "iPad" : /iPhone/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android"
+    : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
+  const browser = /Zalo/i.test(ua) ? "Zalo" : /FBAN|FBAV/.test(ua) ? "Facebook" : /Edg/.test(ua) ? "Edge"
+    : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /CocCoc|coc_coc/i.test(ua) ? "Cốc Cốc"
+    : /Firefox|FxiOS/.test(ua) ? "Firefox" : /Chrome|CriOS/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "";
+  return [os, browser].filter(Boolean).join(" · ") || "Thiết bị không rõ";
+}
+
 function findSender(token) {
   if (!token) return null;
-  return getState().senders.find((s) => s.senderToken === token && !s.revoked) || null;
+  const sender = getState().senders.find((s) => s.senderToken === token && !s.revoked) || null;
+  // Để TV cho bố mẹ biết điện thoại nào còn dùng; được lưu cùng lần ghi trạng thái kế tiếp.
+  if (sender) sender.lastSeenMs = Date.now();
+  return sender;
 }
 
 function findDevice(token) {
@@ -331,6 +344,8 @@ app.post("/api/pair/claim", (req, res) => {
     deviceId: device.deviceId,
     senderToken,
     createdAtMs: Date.now(),
+    lastSeenMs: Date.now(),
+    clientLabel: describeClient(req.headers["user-agent"]),
     revoked: false
   });
   session.claimedBy = senderId;
@@ -922,6 +937,35 @@ app.get("/api/tv/pin-reset-status", (req, res) => {
   }
   if (request.status === "APPROVED") return res.json({ status: "EXPIRED" });
   return res.json({ status: "PENDING", expiresAtMs: request.expiresAtMs });
+});
+
+// ---- TV quản lý các điện thoại đã ghép nối (màn hình TV yêu cầu PIN trước khi gọi) ----
+app.get("/api/tv/senders", (req, res) => {
+  const device = findDevice(extractBearer(req));
+  if (!device) return res.status(401).json({ error: "Chưa xác thực tivi." });
+  const senders = getState().senders
+    .filter((s) => s.deviceId === device.deviceId && !s.revoked)
+    .map((s) => ({
+      senderId: s.senderId,
+      senderName: s.senderName,
+      clientLabel: s.clientLabel || "",
+      createdAtMs: Number(s.createdAtMs || 0),
+      lastSeenMs: Number(s.lastSeenMs || 0)
+    }));
+  res.json({ senders });
+});
+
+app.delete("/api/tv/senders/:senderId", async (req, res) => {
+  const device = findDevice(extractBearer(req));
+  if (!device) return res.status(401).json({ error: "Chưa xác thực tivi." });
+  const sender = getState().senders.find((s) => s.senderId === req.params.senderId && s.deviceId === device.deviceId && !s.revoked);
+  if (sender) {
+    sender.revoked = true;
+    sender.revokedAtMs = Date.now();
+    await saveStateNow();
+    addAudit("SENDER_REVOKED", `TV xóa kết nối ${sender.senderName} (${sender.senderId})`);
+  }
+  res.json({ ok: true });
 });
 
 app.post("/api/tv/name", async (req, res) => {

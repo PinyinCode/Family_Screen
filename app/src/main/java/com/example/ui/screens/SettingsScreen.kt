@@ -70,6 +70,8 @@ import com.example.data.model.ConnectionMode
 import com.example.data.model.ConnectionState
 import com.example.data.model.OverlayPosition
 import com.example.data.remote.PairCreateResult
+import com.example.data.remote.PairedPhone
+import com.example.ui.components.PairedPhonesDialog
 import com.example.localserver.LocalServerStatus
 import com.example.service.PermissionHelper
 import com.example.ui.SystemStatusUi
@@ -114,6 +116,9 @@ fun SettingsScreen(
     onSubmitTelegramEmailCode: (String) -> Unit = {},
     onSaveLockPin: (currentPin: String, newPin: String, onResult: (ok: Boolean, errorMsg: String?) -> Unit) -> Unit = { _, _, _ -> },
     onTestLockScreen: () -> Unit = {},
+    onCheckParentPin: (pin: String, onResult: (String?) -> Unit) -> Unit = { _, _ -> },
+    onLoadPairedPhones: (onResult: (List<PairedPhone>, String?) -> Unit) -> Unit = {},
+    onRemovePairedPhones: (List<PairedPhone>, onResult: (String?) -> Unit) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -121,6 +126,7 @@ fun SettingsScreen(
     var serverInput by remember(settings.serverUrl) { mutableStateOf(settings.serverUrl) }
     var showAdvanced by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
+    var showPhonesDialog by remember { mutableStateOf(false) }
     var telegramGroupInput by remember(settings.telegramDirectGroupId) { mutableStateOf(settings.telegramDirectGroupId) }
     var telegramUsersInput by remember(settings.telegramDirectAllowedUserIds) { mutableStateOf(settings.telegramDirectAllowedUserIds) }
     var telegramConfigError by remember { mutableStateOf<String?>(null) }
@@ -369,6 +375,16 @@ fun SettingsScreen(
                             Text("Thử khóa")
                         }
                     }
+                }
+                OutlinedButton(
+                    // Chưa có PIN thì phải đặt trước, nếu không ai cầm điều khiển cũng xóa được.
+                    onClick = { if (settings.hasLockPin) showPhonesDialog = true else showPinDialog = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_phones_button")
+                ) {
+                    Text(if (settings.hasLockPin) "Điện thoại đã kết nối (cần PIN)" else "Đặt PIN để quản lý điện thoại đã kết nối")
                 }
             }
         }
@@ -780,6 +796,15 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showPhonesDialog) {
+        PairedPhonesDialog(
+            onCheckPin = onCheckParentPin,
+            onLoad = onLoadPairedPhones,
+            onRemove = onRemovePairedPhones,
+            onDismiss = { showPhonesDialog = false }
+        )
     }
 
     if (showPinDialog) {

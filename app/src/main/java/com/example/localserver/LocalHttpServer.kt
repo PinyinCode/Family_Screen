@@ -229,7 +229,7 @@ class LocalHttpServer(
                 )
             }
 
-            method == "POST" && path == "/api/pair/claim" -> handlePairClaim(body, out)
+            method == "POST" && path == "/api/pair/claim" -> handlePairClaim(headers, body, out)
 
             method == "POST" && path == "/api/media" -> handleMediaUpload(headers, body, out)
 
@@ -291,7 +291,7 @@ class LocalHttpServer(
         }
     }
 
-    private fun handlePairClaim(body: ByteArray, out: OutputStream) {
+    private fun handlePairClaim(headers: Map<String, String>, body: ByteArray, out: OutputStream) {
         val json = runCatching { JSONObject(body.toString(Charsets.UTF_8)) }.getOrNull() ?: JSONObject()
         val pairCode = json.optString("pairCode").replace(Regex("\\D"), "").trim()
         val senderName = json.optString("senderName", "Bố mẹ").trim().take(40).ifBlank { "Bố mẹ" }
@@ -303,7 +303,10 @@ class LocalHttpServer(
             return
         }
 
-        val sender = senderStore.registerSender(senderName)
+        val userAgent = headers["user-agent"].orEmpty()
+        val clientLabel = listOf("iPad", "iPhone", "Android", "Windows", "Mac OS X", "Linux")
+            .firstOrNull { userAgent.contains(it) }?.replace(" OS X", "") ?: "Thiết bị không rõ"
+        val sender = senderStore.registerSender(senderName, clientLabel)
         val deviceId = runBlocking { settingsStore.ensureDeviceId() }
         // Keep FamilyScreenService alive on Xiaomi TV after local Wi-Fi pairing, matching Cloud mode.
         ServiceWatchdogReceiver.schedule(context.applicationContext)
