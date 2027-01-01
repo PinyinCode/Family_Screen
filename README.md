@@ -241,6 +241,105 @@ Ngay phía dưới khung thời gian đã xem trên điện thoại có nhãn tr
 - **Phạm vi khóa trẻ em:** khóa phần mềm này chặn kín mọi thao tác hằng ngày của trẻ nhỏ (bấm **Home**, **Back**, chuyển ứng dụng, tắt/bật nguồn). Chỉ trường hợp người lớn am hiểu kỹ thuật dùng máy tính/khôi phục cài đặt gốc để gỡ ứng dụng thì không app thông thường nào trên Android TV chặn được nếu không reset gốc máy.
 - **Cập nhật khi dùng chế độ Từ xa 4G:** **không cần chỉnh sửa gì ở Neon hay Render** — chỉ cần đẩy mã nguồn mới lên GitHub là Render tự cập nhật, toàn bộ trạng thái khóa và mã PIN đã mã hóa tự động lưu chung trong dữ liệu hiện có của Neon.
 
+
+## Phần 5: Điều khiển TV bằng Telegram Direct
+
+Telegram Direct là kênh điều khiển bổ sung: TV nhận lệnh văn bản trực tiếp từ nhóm Telegram gia đình. Kênh này hoạt động độc lập với Render khi TV có Internet; Wi-Fi nội bộ và Render vẫn được giữ nguyên.
+
+### 1. Phân biệt Telegram Bot (Render) và Telegram Direct
+
+- **Telegram Bot / Render Server:** dùng menu nút bấm của Bot; lệnh được xử lý qua máy chủ Render.
+- **Telegram Direct:** gửi câu lệnh văn bản vào **nhóm Telegram gia đình**; TV nhận trực tiếp qua phiên Telegram đã đăng nhập trên TV.
+- Chọn **Telegram Direct** trong mục **Chế độ điều khiển** của Bot chỉ chuyển hướng dẫn sử dụng Bot cho tài khoản Telegram đó. Đây không phải công tắc bật Direct trên TV và không làm TV phải chuyển khỏi Wi-Fi hay Render.
+- Muốn Direct hoạt động, TV vẫn phải được cài APK có tính năng Direct, đăng nhập Telegram và bật dịch vụ Direct.
+
+### 2. Chuẩn bị thông tin
+
+Cần chuẩn bị:
+
+1. **API ID** và **API Hash** của ứng dụng Telegram.
+2. **Group ID** dạng số của nhóm gia đình (thường là số âm).
+3. **Telegram User ID** dạng số của từng thành viên được phép điều khiển.
+4. Tài khoản Telegram gia đình có mặt trong nhóm.
+
+API ID/API Hash là thông tin cấu hình ứng dụng, không thay thế việc xác thực tài khoản. Không gửi mã đăng nhập, mật khẩu xác minh hai bước hoặc API Hash vào nhóm chat.
+
+**Lưu ý:** Telegram Direct trên TV tạo phiên đăng nhập riêng. Không sao chép file phiên `telegram.session` từ Smart Học Tập sang TV; việc đăng nhập TV không thay thế hay đăng xuất phiên Telegram trên thiết bị khác.
+
+### 3. Cấu hình trên TV
+
+1. Cài/cập nhật APK Family Screen có hỗ trợ Telegram Direct.
+2. Mở Family Screen trên TV, vào phần cài đặt Telegram Direct.
+3. Nhập API ID và API Hash.
+4. Đăng nhập bằng số điện thoại Telegram của tài khoản gia đình; nhập mã xác minh Telegram gửi đến và mật khẩu xác minh hai bước nếu tài khoản yêu cầu.
+5. Nhập Group ID của nhóm gia đình.
+6. Nhập các Telegram User ID được phép điều khiển. Nếu có nhiều thành viên, nhập các ID phân tách bằng dấu phẩy.
+7. Bật Telegram Direct và kiểm tra trạng thái kết nối.
+
+Tên gọi/vị trí từng mục có thể thay đổi theo phiên bản APK. Chỉ cấu hình nhóm gia đình và những thành viên thực sự cần quyền điều khiển.
+
+### 4. Câu lệnh tiếng Việt trong nhóm
+
+Giả sử tên TV đang đặt trong Family Screen là **Phòng khách**. Gửi các câu sau trực tiếp vào nhóm gia đình:
+
+| Tác vụ | Lệnh gửi trong nhóm |
+|---|---|
+| Xem trạng thái TV | `Phòng khách trạng thái` |
+| Khóa TV | `Phòng khách khóa` |
+| Mở khóa TV | `Phòng khách mở khóa` |
+| Gửi tin nhắn lên TV | `Phòng khách nhắn Đến giờ học rồi nhé` |
+| Đóng thông báo đang hiển thị | `Phòng khách đóng thông báo` |
+| Đổi tên TV | `Phòng khách đổi tên TV phòng học` |
+
+Có thể dùng chữ hoa/thường và bỏ dấu trong cụm lệnh, ví dụ `Phong khach trang thai`. Để tránh nhầm TV, nên giữ tên TV đúng như tên đang hiển thị trong ứng dụng.
+
+Sau khi đổi tên thành **TV phòng học**, hãy dùng tên mới ở các lệnh tiếp theo:
+
+- `TV phòng học trạng thái`
+- `TV phòng học nhắn Nhớ chuẩn bị sách nhé`
+
+Tên mới phải dài từ 1 đến 60 ký tự. Nếu điều khiển nhiều TV trong cùng một nhóm, hãy đặt tên riêng, không trùng nhau.
+
+Cú pháp cũ theo Device ID vẫn được hỗ trợ cho các tác vụ cơ bản:
+
+- `/fs status TV-XXXXXXXX`
+- `/fs message TV-XXXXXXXX Nội dung tin nhắn`
+- `/fs lock TV-XXXXXXXX`
+- `/fs unlock TV-XXXXXXXX`
+- `/fs dismiss TV-XXXXXXXX`
+
+Thay `TV-XXXXXXXX` bằng Device ID thực tế của TV. Cú pháp cũ không có lệnh đổi tên; hãy dùng cú pháp tiếng Việt theo tên TV để đổi tên.
+
+### 5. Đổi tên TV và đồng bộ lên Render
+
+Ví dụ gửi: `Phòng khách đổi tên TV phòng học`.
+
+- TV đổi tên cục bộ ngay sau khi nhận lệnh hợp lệ.
+- Nếu TV đã ghép nối Render, có Device Token hợp lệ và đang dùng kết nối Cloud/Render, ứng dụng sẽ gửi tên mới lên máy chủ qua API đổi tên thiết bị.
+- Nếu gửi lên Render chưa thành công, ứng dụng lưu trạng thái chờ và thử đồng bộ lại định kỳ khi điều kiện kết nối Cloud/Render đáp ứng.
+- Nếu TV chưa ghép nối Render hoặc chỉ đang dùng Wi-Fi nội bộ, tên vẫn đổi trên TV nhưng chưa thể cập nhật lên danh sách thiết bị trên web/mobile qua Render. Hãy kết nối lại chế độ Cloud/Render để đồng bộ.
+
+Telegram Direct vẫn nhận lệnh trực tiếp khi Render gặp sự cố, miễn TV còn Internet và phiên Telegram Direct hoạt động.
+
+### 6. Chọn chế độ trong Telegram Bot
+
+1. Gửi `/start` hoặc `/menu` cho Bot để mở menu.
+2. Vào **Cài đặt → Chế độ điều khiển**.
+3. Chọn **Render Server** nếu muốn dùng menu/nút bấm của Bot qua Render.
+4. Chọn **Telegram Direct** nếu muốn dùng câu lệnh văn bản trong nhóm gia đình. Bot sẽ hiển thị hướng dẫn cú pháp và TV đang được chọn.
+
+Việc chọn chế độ là lựa chọn theo tài khoản Telegram khi dùng Bot; nó không tự đăng nhập Direct trên TV, không tắt Wi-Fi và không xóa cấu hình Render.
+
+### 7. Bảo mật và khắc phục sự cố
+
+- TV chỉ xử lý lệnh từ đúng Group ID và User ID đã cho phép, đồng thời lệnh phải nhắm đúng TV.
+- Lệnh chuyển tiếp, tin nhắn đã chỉnh sửa, tin quá hạn, tin nhắn trùng lặp hoặc sai cú pháp sẽ bị từ chối. Lệnh hiện có giới hạn tuổi tối đa 120 giây và độ lệch thời gian tương lai tối đa 30 giây.
+- Nếu TV không phản hồi, kiểm tra Internet, trạng thái đăng nhập Direct, Group ID, danh sách User ID, tên TV và việc gửi lệnh đúng nhóm.
+- Nếu một thành viên không điều khiển được TV, kiểm tra User ID dạng số của chính tài khoản gửi lệnh đã được thêm vào danh sách cho phép trên TV chưa.
+- Nếu lệnh đổi tên thành công trên TV nhưng tên trên web/mobile chưa đổi, kiểm tra TV đã ghép nối Render và đang có kết nối Cloud/Render hay chưa.
+- Nếu có nhiều TV, mỗi TV phải được cấu hình đúng nhóm, quyền thành viên và tên riêng; câu lệnh phải bắt đầu bằng tên của TV đích.
+
+
 ---
 
 ## Lưu ý nhỏ khi sử dụng lâu dài
