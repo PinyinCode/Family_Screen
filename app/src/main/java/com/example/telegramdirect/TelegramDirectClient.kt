@@ -219,7 +219,7 @@ class TelegramDirectClient(
         val active = client ?: return
         active.send(TdApi.GetActiveSessions(), Client.ResultHandler { result ->
             when (result) {
-                is TdApi.ActiveSessions -> {
+                is TdApi.Sessions -> {
                     val sessions = result.sessions.orEmpty()
                     val current = sessions.firstOrNull { it.isCurrent }
                     val sessionSummary = sessions.mapIndexed { index, session ->
