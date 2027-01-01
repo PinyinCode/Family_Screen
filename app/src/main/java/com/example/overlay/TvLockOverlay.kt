@@ -685,7 +685,7 @@ class TvLockOverlay(
                                         AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
                                             .setTitle(if (result.isSuccess) "Đã khôi phục PIN" else "Chưa khôi phục được PIN")
                                             .setMessage(result.exceptionOrNull()?.message ?: "PIN mới đã được lưu. Hãy lưu mã khôi phục ngoại tuyến vừa hiển thị.")
-                                            .setPositiveButton("Đóng", null).show()
+                                            .setPositiveButton("Đóng", null).create().also { showOverlayDialog(it) }
                                     }
                                 }
                             }
@@ -711,7 +711,7 @@ class TvLockOverlay(
                     val valid = verifyRecoveryCode(code)
                     mainHandler.post {
                         if (!valid) codeInput.error = "Mã sai hoặc đang tạm khóa."
-                        else { dialog.dismiss(); promptNewPinAfterRecovery() }
+                        else { dialog.dismiss(); promptNewPinAfterRecovery(code) }
                     }
                 }
             }
@@ -719,7 +719,7 @@ class TvLockOverlay(
         showOverlayDialog(dialog)
     }
 
-    private fun promptNewPinAfterRecovery() {
+    private fun promptNewPinAfterRecovery(code: String) {
         val first = EditText(context).apply {
             hint = "PIN mới gồm 4 số"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
