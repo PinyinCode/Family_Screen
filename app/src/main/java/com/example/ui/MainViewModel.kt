@@ -177,6 +177,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startTelegramDirect() = FamilyScreenService.start(app, FamilyScreenService.ACTION_START_TELEGRAM_DIRECT)
     fun disconnectTelegramDirect() = app.telegramDirectClient.disconnect(logOut = false)
+    fun logoutTelegramDirect() = app.telegramDirectClient.disconnect(logOut = true)
     fun submitTelegramPhone(value: String) = app.telegramDirectClient.submitPhoneNumber(value)
     fun submitTelegramCode(value: String) = app.telegramDirectClient.submitCode(value)
     fun submitTelegramPassword(value: String) = app.telegramDirectClient.submitPassword(value)
