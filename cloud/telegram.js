@@ -17,22 +17,40 @@ function registerTelegram(app, deps) {
     console.error("[Telegram] URL webhook không hợp lệ:", error.message);
     return;
   }
-  const targetDeviceId = String(process.env.TELEGRAM_FAMILY_SCREEN_DEVICE_ID || "").trim();
   const allowed = new Set(String(process.env.TELEGRAM_ALLOWED_USER_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
   const allowedChatIds = new Set(String(process.env.TELEGRAM_ALLOWED_CHAT_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
   if (!token || !secret || !base) {
     console.log("[Telegram] Chưa bật: cần TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET và URL HTTPS công khai (RENDER_EXTERNAL_URL hoặc PUBLIC_BASE_URL).");
     return;
   }
-  // Resolve the paired sender dynamically. The webhook and /start must work
-  // even when no TV is paired yet or the TV is temporarily offline.
-  function getSender() {
+  function pairedTvs() {
     const state = deps.getState();
-    const active = (state.senders || []).find(s =>
-      !s.revoked && (!targetDeviceId || s.deviceId === targetDeviceId) &&
-      (state.devices || []).some(d => d.deviceId === s.deviceId && !d.revoked)
-    );
-    return active || null;
+    return (state.devices || []).filter(d => d && !d.revoked).map(d => {
+      const sender = (state.senders || []).filter(x => x && !x.revoked && x.deviceId === d.deviceId)
+        .sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0))[0];
+      return sender ? { device: d, sender } : null;
+    }).filter(Boolean);
+  }
+  function selectionMap() {
+    const state = deps.getState();
+    if (!state.telegramDeviceSelections || typeof state.telegramDeviceSelections !== "object") state.telegramDeviceSelections = {};
+    return state.telegramDeviceSelections;
+  }
+  function getSender(userId) {
+    const pairs = pairedTvs();
+    const selectedId = String(selectionMap()[String(userId)] || "");
+    if (selectedId) return (pairs.find(x => x.device.deviceId === selectedId) || {}).sender || null;
+    return pairs.length === 1 ? pairs[0].sender : null;
+  }
+  function tvPicker(userId) {
+    const pairs = pairedTvs();
+    if (!pairs.length) return { text: "Chưa có TV ghép nối hợp lệ. Hãy ghép nối TV bằng giao diện Family Screen trước.", keyboard: null };
+    const selectedId = String(selectionMap()[String(userId)] || "");
+    return { text: "📺 Chọn TV cần điều khiển. Lựa chọn được lưu riêng cho tài khoản Telegram của bạn.",
+      keyboard: { inline_keyboard: pairs.slice(0, 30).map(({device:d}) => [{
+        text: (d.deviceName || d.deviceModel || "TV") + (d.deviceId === selectedId ? " ✓" : "") + (deps.isDeviceOnline(d.deviceId) ? " · Online" : " · Offline"),
+        callback_data: "tv:" + d.deviceId
+      }]) } };
   }
   const api = "https://api.telegram.org/bot" + token;
   const processed = new Set();
@@ -54,14 +72,14 @@ function registerTelegram(app, deps) {
     [{ text: "🌙 Khóa + Standby", callback_data: "ask:lockstandby" }, { text: "⏻ Standby", callback_data: "ask:standby" }],
     [{ text: "🕘 Tin nhắn", callback_data: "history" }, { text: "📋 Nhật ký", callback_data: "audit" }]
   ] };
-  function device() {
-    const activeSender = getSender();
+  function device(userId) {
+    const activeSender = getSender(userId);
     if (!activeSender) return null;
     return deps.getState().devices.find(d => d.deviceId === activeSender.deviceId && !d.revoked) || null;
   }
   function isOnline(d) { return Boolean(d && deps.isDeviceOnline(d.deviceId)); }
-  function status() {
-    const d = device();
+  function status(userId) {
+    const d = device(userId);
     if (!d) return "Không tìm thấy TV đã ghép nối.";
     const lock = deps.ensureDeviceLock(d);
     const seen = d.lastSeenMs ? new Date(d.lastSeenMs).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Chưa có dữ liệu";
@@ -72,28 +90,28 @@ function registerTelegram(app, deps) {
       "\nStandby hỗ trợ: " + (lock.canStandby ? "Có" : "Chưa xác nhận") +
       "\nHoạt động gần nhất: " + seen;
   }
-  function history() {
-    const activeSender = getSender();
+  function history(userId) {
+    const activeSender = getSender(userId);
     if (!activeSender) return "Chưa có TV ghép nối.";
     const rows = deps.getState().messages.filter(m => m.deviceId === activeSender.deviceId).slice(0, 10);
     return rows.length ? rows.map(m => "#" + m.seq + " · " + new Date(m.createdAtMs).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) +
       "\n" + m.senderName + ": " + m.text + "\nTrạng thái: " + (m.status === "SKIPPED" ? "Nằm trong lịch sử (không hiện)" : m.status === "CLOSED_BY_REMOTE" ? "Đã tắt bằng điều khiển" : m.status || "QUEUED")).join("\n\n").slice(0, 3900) : "Chưa có tin nhắn.";
   }
-  function audit() {
-    const d = device();
+  function audit(userId) {
+    const d = device(userId);
     if (!d) return "Không tìm thấy TV đã ghép nối.";
     return formatActivityReport(d, deps.getState().messages, Date.now());
   }
-  async function sendMessage(text, updateId, chatId) {
+  async function sendMessage(text, updateId, chatId, userId) {
     const body = String(text || "").trim().slice(0, 500);
     if (!body) throw new Error("Bạn chưa nhập nội dung.");
-    const activeSender = getSender();
+    const activeSender = getSender(userId);
     if (!activeSender) throw new Error("Chưa có TV ghép nối với Family Screen. Hãy ghép nối TV trước.");
     const state = deps.getState();
     const clientMsgId = "tg-" + updateId;
     const duplicate = state.messages.find(m => m.senderId === activeSender.senderId && m.clientMsgId === clientMsgId);
     if (duplicate) return duplicate;
-    if (!device()) throw new Error("Không tìm thấy TV đã ghép nối.");
+    if (!device(userId)) throw new Error("Không tìm thấy TV đã chọn.");
     state.lastSeq += 1;
     const msg = {
       id: "msg-" + crypto.randomUUID().slice(0, 10), seq: state.lastSeq, deviceId: activeSender.deviceId,
@@ -111,8 +129,8 @@ function registerTelegram(app, deps) {
     deps.addAudit("MESSAGE_NEW", msg.senderName + " gửi tin #" + msg.seq + " qua Telegram");
     return msg;
   }
-  async function control(action) {
-    const d = device();
+  async function control(action, userId) {
+    const d = device(userId);
     if (!d) throw new Error("Không tìm thấy TV.");
     const ls = deps.ensureDeviceLock(d);
     const version = Date.now();
@@ -142,24 +160,27 @@ function registerTelegram(app, deps) {
       { text: "Xác nhận", callback_data: "confirm:" + action }, { text: "Hủy", callback_data: "cancel" }
     ]] });
   }
-  async function textHandler(chatId, text, updateId) {
+  async function textHandler(chatId, text, updateId, userId) {
     let raw = String(text || "").trim();
     // Telegram group commands may be addressed as /command@BotUsername.
     raw = raw.replace(/^([/][a-z0-9_]+)@[a-z0-9_]+(?=\s|$)/i, "$1");
     if (raw === "/start" || raw === "/menu" || raw === "Menu") {
-      return send(chatId, "Family Screen – bảng điều khiển.\nChọn nút bên dưới hoặc gửi tin nhắn để chuyển lên TV.", menu);
+      const pick = tvPicker(userId);
+      return send(chatId, "Family Screen – bảng điều khiển.\n" + pick.text + "\nChọn TV trước khi gửi tin nhắn hoặc điều khiển.", pick.keyboard || menu);
     }
-    if (raw === "/help") return send(chatId, "Lệnh: /status, /history, /audit, /send nội dung, /lock, /unlock, /standby, /lockstandby, /menu.\nTin nhắn văn bản thông thường cũng được chuyển lên TV.", menu);
-    if (raw === "/status") return send(chatId, status(), menu);
-    if (raw === "/history") return send(chatId, history(), menu);
-    if (raw === "/audit") return send(chatId, audit(), menu);
+    if (raw === "/tv" || raw === "/devices") { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
+    if (raw === "/help") return send(chatId, "Lệnh: /tv, /status, /history, /audit, /send nội dung, /lock, /unlock, /standby, /lockstandby, /menu.\nTin nhắn văn bản thông thường cũng được chuyển lên TV.", menu);
+    if (raw === "/status") return send(chatId, status(userId), menu);
+    if (raw === "/history") return send(chatId, history(userId), menu);
+    if (raw === "/audit") return send(chatId, audit(userId), menu);
     if (raw === "/lock") return ask(chatId, "lock");
     if (raw === "/unlock") return ask(chatId, "unlock");
     if (raw === "/standby") return ask(chatId, "standby");
     if (raw === "/lockstandby") return ask(chatId, "lockstandby");
     const body = raw.startsWith("/send ") ? raw.slice(6).trim() : raw;
-    const msg = await sendMessage(body, updateId, chatId);
-    return send(chatId, "Đã tiếp nhận tin #" + msg.seq + ". TV " + (isOnline(device()) && buildUsageResponse(device(), Date.now()).tvScreenOn !== false ? "đang mở." : "đang tắt; khi bật lại chỉ tin mới nhất hiện lên."), menu);
+    const msg = await sendMessage(body, updateId, chatId, userId);
+    const selectedDevice = device(userId);
+    return send(chatId, "Đã tiếp nhận tin #" + msg.seq + " cho " + (selectedDevice.deviceName || selectedDevice.deviceId) + ". TV " + (isOnline(selectedDevice) && buildUsageResponse(selectedDevice, Date.now()).tvScreenOn !== false ? "đang mở." : "đang tắt; khi bật lại chỉ tin mới nhất hiện lên."), menu);
   }
   async function callbackHandler(query) {
     const chatId = query.message && query.message.chat && query.message.chat.id;
@@ -167,16 +188,29 @@ function registerTelegram(app, deps) {
     const callbackChat = query.message && query.message.chat;
     if (!callbackChat || !isAllowedChat(callbackChat)) return;
     const data = String(query.data || "");
+    const userId = String(query.from.id);
     await call("answerCallbackQuery", { callback_query_id: query.id });
+    if (data === "picktv") { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
+    if (data.indexOf("tv:") === 0) {
+      const deviceId = data.slice(3);
+      const pair = pairedTvs().find(x => x.device.deviceId === deviceId);
+      if (!pair) return send(chatId, "TV này không còn được ghép nối. Hãy dùng /tv để tải lại danh sách.", menu);
+      selectionMap()[userId] = deviceId;
+      await deps.saveStateNow();
+      return send(chatId, "Đã chọn TV: " + (pair.device.deviceName || pair.device.deviceId) + ". Lựa chọn này chỉ áp dụng cho tài khoản của bạn.", menu);
+    }
     if (data === "compose") return send(chatId, "Hãy nhập nội dung tin nhắn cần gửi lên TV.");
-    if (data === "status") return send(chatId, status(), menu);
-    if (data === "history") return send(chatId, history(), menu);
-    if (data === "audit") return send(chatId, audit(), menu);
-    if (data.indexOf("ask:") === 0) return ask(chatId, data.slice(4));
+    if (data === "status") return send(chatId, status(userId), menu);
+    if (data === "history") return send(chatId, history(userId), menu);
+    if (data === "audit") return send(chatId, audit(userId), menu);
+    if (data.indexOf("ask:") === 0) {
+      if (!device(userId)) { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
+      return ask(chatId, data.slice(4));
+    }
     if (data === "cancel") return send(chatId, "Đã hủy thao tác.", menu);
     if (data.indexOf("confirm:") === 0) {
       const action = data.slice(8);
-      const pushed = await control(action);
+      const pushed = await control(action, userId);
       return send(chatId, "Đã ghi nhận lệnh " + action + ". " + (pushed ? "TV đã nhận lệnh." : "TV đang offline; trạng thái lệnh đã lưu để đồng bộ khi TV kết nối lại."), menu);
     }
   }
@@ -219,7 +253,7 @@ function registerTelegram(app, deps) {
     }
     try {
       if (cb) await callbackHandler(cb);
-      else if (msg && msg.text) await textHandler(chat.id, msg.text, id);
+      else if (msg && msg.text) await textHandler(chat.id, msg.text, id, userId);
       processed.add(id);
       const state = deps.getState();
       state.telegramProcessedUpdateIds = savedIds.concat(id).slice(-2000);
