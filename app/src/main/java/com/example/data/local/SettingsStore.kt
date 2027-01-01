@@ -155,12 +155,13 @@ class SettingsStore(private val context: Context) {
     suspend fun rememberTelegramDirectReplayKey(replayKey: String): Boolean {
         var inserted = false
         context.settingsDataStore.edit { prefs ->
-            val keys = prefs[Keys.TELEGRAM_DIRECT_REPLAY_KEYS]
-                .orEmpty().split("\\n").filter { it.isNotBlank() }.toMutableList()
+            val rawKeys = prefs[Keys.TELEGRAM_DIRECT_REPLAY_KEYS].orEmpty()
+            val keys = rawKeys.split("\n").flatMap { it.split("\\n") }
+                .filter { it.isNotBlank() }.toMutableList()
             if (replayKey !in keys) {
                 keys.add(replayKey)
                 while (keys.size > 500) keys.removeAt(0)
-                prefs[Keys.TELEGRAM_DIRECT_REPLAY_KEYS] = keys.joinToString("\\n")
+                prefs[Keys.TELEGRAM_DIRECT_REPLAY_KEYS] = keys.joinToString("\n")
                 inserted = true
             }
         }
