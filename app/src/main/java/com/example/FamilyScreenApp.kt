@@ -90,8 +90,13 @@ class FamilyScreenApp : Application() {
             logger = logger,
             settingsProvider = { settingsStore.getSnapshot() },
             onUnlockedByPin = {
+                // PIN verification and the unlock state are local. Never wait for Render
+                // before removing the lock; cloud sync is best-effort and retried by the
+                // normal state-sync loop when connectivity returns.
                 appScope.launch {
-                    unlockTv(version = System.currentTimeMillis(), syncToCloud = true)
+                    unlockTv(version = System.currentTimeMillis(), syncToCloud = false)
+                    runCatching { pushTvStateToCloud() }
+                        .onFailure { logger.warn("FS_LOCK", "Đã mở khóa cục bộ; sẽ đồng bộ lại khi có mạng: ${it.message}") }
                 }
             }
         )
@@ -214,6 +219,12 @@ class FamilyScreenApp : Application() {
     ) {
         val prev = settingsStore.getSnapshot()
         if (version < prev.tvLockVersion) return
+        // A locked TV must always have an offline recovery path. Do not enter a
+        // globally key-blocking state until a parent PIN is stored on this device.
+        if (!prev.hasLockPin) {
+            logger.warn("FS_LOCK", "Từ chối khóa TV: chưa cài PIN mở khóa cục bộ. Hãy đặt PIN trong Cài đặt trước.")
+            return
+        }
         val updated = settingsStore.setTvLocked(locked = true, message = message, version = version)
         isTvLockedCached = true
         overlayManager.clearAll()
