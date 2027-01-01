@@ -1,5 +1,8 @@
 package com.example.telegramdirect
 
+import java.text.Normalizer
+import java.util.Locale
+
 /**
  * Parses a deliberately small set of Telegram group commands.
  * Authentication of chatId/senderId must come from the Telegram client update;
@@ -38,6 +41,7 @@ object TelegramDirectCommandParser {
         chatId: Long,
         senderUserId: Long,
         targetDeviceId: String,
+        targetDeviceName: String = "",
         telegramMessageId: Long,
         messageDateSeconds: Long,
         nowSeconds: Long,
@@ -63,19 +67,27 @@ object TelegramDirectCommandParser {
         if (normalized.isEmpty() || normalized.length > MAX_MESSAGE_LENGTH + 64) {
             return reject(Rejection.MALFORMED_COMMAND)
         }
-        val match = Regex("^/fs\\s+(status|message|lock|unlock|dismiss)\\s+(TV-[A-Z0-9]{8})(?:\\s+([\\s\\S]*))?$").matchEntire(normalized)
-            ?: return reject(Rejection.UNSUPPORTED_COMMAND)
-        val action = when (match.groupValues[1]) {
-            "status" -> Action.STATUS
-            "message" -> Action.MESSAGE
-            "lock" -> Action.LOCK
-            "unlock" -> Action.UNLOCK
-            "dismiss" -> Action.DISMISS
-            else -> return reject(Rejection.UNSUPPORTED_COMMAND)
+        val legacyMatch = Regex("^/fs\\s+(status|message|lock|unlock|dismiss)\\s+(TV-[A-Z0-9]{8})(?:\\s+([\\s\\S]*))?$").matchEntire(normalized)
+        val actionAndBody: Pair<Action, String?> = if (legacyMatch != null) {
+            val legacyAction = when (legacyMatch.groupValues[1]) {
+                "status" -> Action.STATUS
+                "message" -> Action.MESSAGE
+                "lock" -> Action.LOCK
+                "unlock" -> Action.UNLOCK
+                "dismiss" -> Action.DISMISS
+                else -> return reject(Rejection.UNSUPPORTED_COMMAND)
+            }
+            if (legacyMatch.groupValues[2] != targetDeviceId) return reject(Rejection.WRONG_DEVICE)
+            legacyAction to legacyMatch.groupValues.getOrNull(3)?.trim()?.takeIf { it.isNotEmpty() }
+        } else {
+            val name = targetDeviceName.trim()
+            if (name.isEmpty() || !normalizedStartsWithName(normalized, name)) return reject(Rejection.UNSUPPORTED_COMMAND)
+            val remainder = normalized.substring(name.length).trim()
+            parseVietnameseAction(remainder) ?: return reject(Rejection.UNSUPPORTED_COMMAND)
         }
-        val parsedDeviceId = match.groupValues[2]
-        if (parsedDeviceId != targetDeviceId) return reject(Rejection.WRONG_DEVICE)
-        val body = match.groupValues.getOrNull(3)?.trim()?.takeIf { it.isNotEmpty() }
+        val action = actionAndBody.first
+        val body = actionAndBody.second
+        val parsedDeviceId = targetDeviceId
         if (action == Action.MESSAGE && (body.isNullOrBlank() || body.length > MAX_MESSAGE_LENGTH)) {
             return reject(Rejection.MALFORMED_COMMAND)
         }
@@ -85,6 +97,45 @@ object TelegramDirectCommandParser {
             Command(action, parsedDeviceId, body, chatId, senderUserId, telegramMessageId),
             replayKey
         )
+    }
+
+
+    private fun normalizeCommand(value: String): String {
+        val decomposed = Normalizer.normalize(value, Normalizer.Form.NFD)
+        return decomposed.replace("\\p{Mn}+".toRegex(), "")
+            .replace('đ', 'd').replace('Đ', 'D')
+            .lowercase(Locale.ROOT)
+    }
+
+    private fun normalizedStartsWithName(text: String, name: String): Boolean {
+        val normalizedText = normalizeCommand(text)
+        val normalizedName = normalizeCommand(name)
+        return normalizedText.startsWith(normalizedName) &&
+            normalizedText.length > normalizedName.length &&
+            normalizedText[normalizedName.length].isWhitespace()
+    }
+
+    private fun parseVietnameseAction(remainder: String): Pair<Action, String?>? {
+        val value = normalizeCommand(remainder).trim()
+        val actions = listOf(
+            "dong thong bao" to Action.DISMISS,
+            "mo khoa" to Action.UNLOCK,
+            "trang thai" to Action.STATUS,
+            "nhan tin" to Action.MESSAGE,
+            "dong" to Action.DISMISS,
+            "khoa" to Action.LOCK,
+            "mo" to Action.UNLOCK,
+            "xem" to Action.STATUS,
+            "nhan" to Action.MESSAGE
+        )
+        for ((phrase, action) in actions) {
+            if (value == phrase) return action to null
+            if (action == Action.MESSAGE && value.startsWith("$phrase ")) {
+                val body = remainder.substringAfter(' ', "").trim()
+                if (body.isNotBlank()) return action to body
+            }
+        }
+        return null
     }
 
     private fun reject(reason: Rejection) = Result.Rejected(reason)
