@@ -1,0 +1,82 @@
+package com.example
+
+import com.example.telegramdirect.TelegramDirectCommandParser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TelegramDirectCommandParserTest {
+    private fun parse(
+        text: String = "/fs status TV-ABC12345",
+        chatId: Long = -100123L,
+        sender: Long = 42L,
+        messageId: Long = 7L,
+        date: Long = 1_000L,
+        now: Long = 1_010L,
+        seen: Set<String> = emptySet(),
+        forwarded: Boolean = false,
+        edited: Boolean = false
+    ) = TelegramDirectCommandParser.parse(
+        text = text,
+        chatId = chatId,
+        senderUserId = sender,
+        targetDeviceId = "TV-ABC12345",
+        telegramMessageId = messageId,
+        messageDateSeconds = date,
+        nowSeconds = now,
+        allowedGroupId = -100123L,
+        allowedSenderIds = setOf(42L, 84L),
+        seenReplayKeys = seen,
+        isForwarded = forwarded,
+        isEdited = edited
+    )
+
+    @Test fun acceptsAuthorizedStatusCommand() {
+        val result = parse()
+        assertTrue(result is TelegramDirectCommandParser.Result.Accepted)
+        val command = (result as TelegramDirectCommandParser.Result.Accepted).command
+        assertEquals(TelegramDirectCommandParser.Action.STATUS, command.action)
+        assertEquals("TV-ABC12345", command.targetDeviceId)
+    }
+
+    @Test fun acceptsMessageAndPreservesBody() {
+        val result = parse(text = "/fs message TV-ABC12345 Nhắc con học bài nhé")
+        val command = (result as TelegramDirectCommandParser.Result.Accepted).command
+        assertEquals(TelegramDirectCommandParser.Action.MESSAGE, command.action)
+        assertEquals("Nhắc con học bài nhé", command.message)
+    }
+
+    @Test fun rejectsWrongGroupAndUnknownSender() {
+        assertEquals(TelegramDirectCommandParser.Rejection.WRONG_GROUP,
+            (parse(chatId = -100999L) as TelegramDirectCommandParser.Result.Rejected).reason)
+        assertEquals(TelegramDirectCommandParser.Rejection.UNKNOWN_SENDER,
+            (parse(sender = 999L) as TelegramDirectCommandParser.Result.Rejected).reason)
+    }
+
+    @Test fun rejectsStaleFutureAndReplayedMessages() {
+        assertEquals(TelegramDirectCommandParser.Rejection.STALE_MESSAGE,
+            (parse(date = 800L) as TelegramDirectCommandParser.Result.Rejected).reason)
+        assertEquals(TelegramDirectCommandParser.Rejection.FUTURE_MESSAGE,
+            (parse(date = 1_100L) as TelegramDirectCommandParser.Result.Rejected).reason)
+        assertEquals(TelegramDirectCommandParser.Rejection.REPLAYED_MESSAGE,
+            (parse(seen = setOf("-100123:7")) as TelegramDirectCommandParser.Result.Rejected).reason)
+    }
+
+    @Test fun rejectsForwardedEditedAndWrongDeviceCommands() {
+        assertEquals(TelegramDirectCommandParser.Rejection.FORWARDED_MESSAGE,
+            (parse(forwarded = true) as TelegramDirectCommandParser.Result.Rejected).reason)
+        assertEquals(TelegramDirectCommandParser.Rejection.EDITED_MESSAGE,
+            (parse(edited = true) as TelegramDirectCommandParser.Result.Rejected).reason)
+        assertEquals(TelegramDirectCommandParser.Rejection.WRONG_DEVICE,
+            (parse(text = "/fs lock TV-12345678") as TelegramDirectCommandParser.Result.Rejected).reason)
+    }
+
+    @Test fun rejectsMalformedOrUnapprovedCommands() {
+        assertEquals(TelegramDirectCommandParser.Rejection.UNSUPPORTED_COMMAND,
+            (parse(text = "/fs reboot TV-ABC12345") as TelegramDirectCommandParser.Result.Rejected).reason)
+        assertEquals(TelegramDirectCommandParser.Rejection.MALFORMED_COMMAND,
+            (parse(text = "/fs message TV-ABC12345") as TelegramDirectCommandParser.Result.Rejected).reason)
+        assertEquals(TelegramDirectCommandParser.Rejection.MALFORMED_COMMAND,
+            (parse(text = "/fs lock TV-ABC12345 extra") as TelegramDirectCommandParser.Result.Rejected).reason)
+    }
+}
