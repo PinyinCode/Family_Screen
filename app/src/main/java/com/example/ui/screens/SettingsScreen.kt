@@ -602,7 +602,7 @@ fun SettingsScreen(
 
                     SectionCard(
                         title = "Telegram Direct (kết nối độc lập)",
-                        subtitle = "Chuẩn bị danh sách nhóm và người được phép điều khiển. Chức năng đăng nhập Telegram trực tiếp trên TV chưa được kích hoạt ở phiên bản này."
+                        subtitle = "Đăng nhập tài khoản Telegram gia đình trực tiếp trên TV; không cần Render cho lệnh Telegram."
                     ) {
                         Text(
                             "TV sẽ dùng cùng tài khoản Telegram gia đình nhưng tạo phiên đăng nhập riêng. API ID và API Hash lấy từ cấu hình Smart Học Tập; mã xác minh và mật khẩu 2FA chỉ nhập ở bước đăng nhập Telegram.",
