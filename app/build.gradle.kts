@@ -9,6 +9,59 @@ plugins {
   // alias(libs.plugins.google.services)
 }
 
+// Pinned, checksum-verified TDLib Android distribution. Sources and JNI binaries are
+// generated into build/ (never committed) from the reproducible upstream build release.
+val tdlibArchiveSha256 = "2afded561d458183fe71de7a5cca37efda4e8f3e1b246ac6b62020729d20da8b"
+val tdlibArchiveUrl = "https://github.com/codaki-apps/tdlib-android/releases/download/tdlib-1.8.70-c8828d5/tdlib-android-tdlib-1.8.70-c8828d5.zip"
+val tdlibRoot = layout.buildDirectory.dir("generated/tdlib")
+val prepareTdlib by tasks.registering {
+  outputs.dir(tdlibRoot)
+  doLast {
+    val root = tdlibRoot.get().asFile
+    val archive = layout.buildDirectory.file("tdlib-cache/tdlib-android.zip").get().asFile
+    if (!archive.exists()) {
+      archive.parentFile.mkdirs()
+      val connection = java.net.URL(tdlibArchiveUrl).openConnection()
+      connection.connectTimeout = 30_000
+      connection.readTimeout = 120_000
+      connection.getInputStream().use { input -> archive.outputStream().use { output -> input.copyTo(output) } }
+    }
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+      .digest(archive.readBytes()).joinToString("") { "%02x".format(it) }
+    check(digest == tdlibArchiveSha256) { "TDLib archive SHA-256 mismatch: $digest" }
+
+    if (root.exists()) root.deleteRecursively()
+    root.mkdirs()
+    var extractedBytes = 0L
+    java.util.zip.ZipInputStream(archive.inputStream().buffered()).use { zip ->
+      while (true) {
+        val entry = zip.nextEntry ?: break
+        val target = root.resolve(entry.name).canonicalFile
+        check(target.toPath().startsWith(root.canonicalFile.toPath())) { "Unsafe path in TDLib archive" }
+        if (entry.isDirectory) target.mkdirs() else {
+          target.parentFile.mkdirs()
+          target.outputStream().buffered().use { output ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+              val count = zip.read(buffer)
+              if (count < 0) break
+              extractedBytes += count
+              check(extractedBytes <= 300L * 1024L * 1024L) { "TDLib archive exceeds extraction limit" }
+              output.write(buffer, 0, count)
+            }
+          }
+        }
+        zip.closeEntry()
+      }
+    }
+    check(root.resolve("java/org/drinkless/tdlib/Client.java").isFile) { "TDLib Client.java missing" }
+    check(root.resolve("java/org/drinkless/tdlib/TdApi.java").isFile) { "TDLib TdApi.java missing" }
+    listOf("arm64-v8a", "armeabi-v7a", "x86_64").forEach { abi ->
+      check(root.resolve("jniLibs/$abi/libtdjni.so").isFile) { "TDLib JNI binary missing for $abi" }
+    }
+  }
+}
+
 android {
   namespace = "com.example"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
@@ -72,6 +125,11 @@ android {
     includeInBundle = true
   }
 }
+
+// TDLib Java API and native libraries are supplied by the checksum-verified prepare task.
+android.sourceSets.getByName("main").java.srcDir(tdlibRoot.map { it.dir("java") })
+android.sourceSets.getByName("main").jniLibs.srcDir(tdlibRoot.map { it.dir("jniLibs") })
+tasks.named("preBuild").configure { dependsOn(prepareTdlib) }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
