@@ -412,7 +412,7 @@ class LocalHttpServer(
             imageUrl = overlayImageUrl,
             priority = priority,
             createdAtMs = now,
-            displayedAtMs = now,
+            displayedAtMs = null,
             isLocalTest = false,
             durationSeconds = durationSeconds,
             turnOffTvAfter = turnOffTvAfter,

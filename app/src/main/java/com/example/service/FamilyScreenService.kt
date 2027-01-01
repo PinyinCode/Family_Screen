@@ -471,16 +471,20 @@ class FamilyScreenService : Service() {
         }
         brieflyWakeScreenHint()
         val effectiveDuration = (message.durationSeconds ?: settings.overlayDurationSeconds).coerceIn(5, 3600)
-        app.overlayManager.enqueue(
-            message = message,
-            options = OverlayDisplayOptions(
-                durationSeconds = effectiveDuration,
-                position = settings.overlayPosition,
-                allowFocusForImportant = false,
-                turnOffTvAfter = message.turnOffTvAfter,
-                lockTvAfter = message.lockTvAfter
+        val show = {
+            app.overlayManager.enqueue(
+                message = message,
+                options = OverlayDisplayOptions(
+                    durationSeconds = effectiveDuration,
+                    position = settings.overlayPosition,
+                    allowFocusForImportant = false,
+                    turnOffTvAfter = message.turnOffTvAfter,
+                    lockTvAfter = message.lockTvAfter
+                )
             )
-        )
+        }
+        // The test button must always show immediately.
+        if (message.isLocalTest) show() else app.messageGate.submit(message, show)
     }
 
     private fun schedulePocOverlay(delaySeconds: Int, includeImage: Boolean, important: Boolean) {

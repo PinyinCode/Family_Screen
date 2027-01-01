@@ -44,6 +44,9 @@ class FamilyScreenApp : Application() {
     lateinit var updateManager: com.example.service.UpdateManager
         private set
 
+    lateinit var messageGate: com.example.service.PendingMessageGate
+        private set
+
     lateinit var localSenderStore: LocalSenderStore
         private set
 
@@ -122,6 +125,17 @@ class FamilyScreenApp : Application() {
             }
         )
         updateManager = com.example.service.UpdateManager(this, appScope, logger)
+        messageGate = com.example.service.PendingMessageGate(
+            scope = appScope,
+            isScreenOn = { com.example.service.WatchSessionTracker.isScreenOn() },
+            onSkipped = { msg ->
+                logger.info("FS_OVERLAY", "Chỉ hiện tin mới nhất, tin ${msg.id} nằm trong lịch sử")
+                appScope.launch {
+                    val s = settingsStore.getSnapshot()
+                    cloudClient.sendMessageAck(s.serverUrl, s.deviceToken, msg.id, "SKIPPED")
+                }
+            }
+        )
         localSenderStore = LocalSenderStore(this)
         localHttpServer = LocalHttpServer(
             context = this,
@@ -133,16 +147,18 @@ class FamilyScreenApp : Application() {
                 database.messageDao().insertIgnore(com.example.data.local.MessageEntity.fromDomain(msg))
                 val settings = settingsStore.getSnapshot()
                 val effectiveDuration = (msg.durationSeconds ?: settings.overlayDurationSeconds).coerceIn(5, 3600)
-                overlayManager.enqueue(
-                    message = msg,
-                    options = com.example.overlay.OverlayDisplayOptions(
-                        durationSeconds = effectiveDuration,
-                        position = settings.overlayPosition,
-                        allowFocusForImportant = false,
-                        turnOffTvAfter = msg.turnOffTvAfter,
-                        lockTvAfter = msg.lockTvAfter
+                messageGate.submit(msg) {
+                    overlayManager.enqueue(
+                        message = msg,
+                        options = com.example.overlay.OverlayDisplayOptions(
+                            durationSeconds = effectiveDuration,
+                            position = settings.overlayPosition,
+                            allowFocusForImportant = false,
+                            turnOffTvAfter = msg.turnOffTvAfter,
+                            lockTvAfter = msg.lockTvAfter
+                        )
                     )
-                )
+                }
             },
             onDismissRequested = { messageId ->
                 overlayManager.dismissCurrent(messageId)

@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const { formatActivityReport, buildUsageResponse } = require("./usage");
 
 function registerTelegram(app, deps) {
   const token = String(process.env.TELEGRAM_BOT_TOKEN || "").trim();
@@ -76,11 +77,12 @@ function registerTelegram(app, deps) {
     if (!activeSender) return "Chưa có TV ghép nối.";
     const rows = deps.getState().messages.filter(m => m.deviceId === activeSender.deviceId).slice(0, 10);
     return rows.length ? rows.map(m => "#" + m.seq + " · " + new Date(m.createdAtMs).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) +
-      "\n" + m.senderName + ": " + m.text + "\nTrạng thái: " + (m.status || "QUEUED")).join("\n\n").slice(0, 3900) : "Chưa có tin nhắn.";
+      "\n" + m.senderName + ": " + m.text + "\nTrạng thái: " + (m.status === "SKIPPED" ? "Nằm trong lịch sử (không hiện)" : m.status || "QUEUED")).join("\n\n").slice(0, 3900) : "Chưa có tin nhắn.";
   }
   function audit() {
-    const rows = deps.getState().audit.slice(0, 12);
-    return rows.length ? rows.map(x => new Date(x.ts).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) + " · " + x.type + "\n" + x.detail).join("\n\n").slice(0, 3900) : "Chưa có nhật ký.";
+    const d = device();
+    if (!d) return "Không tìm thấy TV đã ghép nối.";
+    return formatActivityReport(d, deps.getState().messages, Date.now());
   }
   async function sendMessage(text, updateId) {
     const body = String(text || "").trim().slice(0, 500);
@@ -156,7 +158,7 @@ function registerTelegram(app, deps) {
     if (raw === "/lockstandby") return ask(chatId, "lockstandby");
     const body = raw.startsWith("/send ") ? raw.slice(6).trim() : raw;
     const msg = await sendMessage(body, updateId);
-    return send(chatId, "Đã tiếp nhận tin #" + msg.seq + ". TV " + (isOnline(device()) ? "đang online." : "đang offline; tin sẽ chờ khi TV kết nối lại."), menu);
+    return send(chatId, "Đã tiếp nhận tin #" + msg.seq + ". TV " + (isOnline(device()) && buildUsageResponse(device(), Date.now()).tvScreenOn !== false ? "đang mở." : "đang tắt; khi bật lại chỉ tin mới nhất hiện lên."), menu);
   }
   async function callbackHandler(query) {
     const chatId = query.message && query.message.chat && query.message.chat.id;

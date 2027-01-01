@@ -262,6 +262,9 @@ object WatchSessionTracker {
             .apply()
     }
 
+    /** False in standby, including the software blackout. */
+    fun isScreenOn(): Boolean = synchronized(lock) { isScreenInteractive && !isBlackoutStandbyActive }
+
     /** Newest last. */
     fun getUsageSessions(): List<TvUsageSession> = synchronized(lock) { usageLog.sessions() }
 

@@ -614,8 +614,8 @@
       clearSelectedPhoto();
       updateTvPill(Boolean(res.tvOnline), res.tvSessionStartedAtMs, res);
       let okText = "Đã gửi! Tin nhắn đang hiện trên tivi.";
-      if (!res.tvOnline) {
-        okText = "Đã lưu! Tin sẽ tự hiện ngay khi tivi bật lại.";
+      if (!res.tvOnline || tvUsage?.tvScreenOn === false) {
+        okText = "Đã lưu! Khi tivi bật, chỉ tin mới nhất hiện lên.";
       } else if (willLock && willTurnOff) {
         okText = "Đã gửi! Hết giờ thông báo TV sẽ tự khóa & tắt.";
       } else if (willLock) {
@@ -715,6 +715,7 @@
 
   function formatStatusLabel(status) {
     if (status === "DISPLAYED") return { label: "Tivi đã hiện", cls: "pill-ok" };
+    if (status === "SKIPPED") return { label: "Trong lịch sử", cls: "pill-muted" };
     if (status === "SENT") return { label: "Đã chuyển tới TV", cls: "pill-ok" };
     return { label: "Đang chờ TV", cls: "pill-warn" };
   }

@@ -47,4 +47,39 @@ function buildUsageResponse(device, now) {
   };
 }
 
-module.exports = { mergeUsageSessions, buildUsageResponse };
+const VN = { timeZone: "Asia/Ho_Chi_Minh" };
+const clock = (ms) => new Date(ms).toLocaleTimeString("vi-VN", { ...VN, hour: "2-digit", minute: "2-digit", hour12: false });
+const date = (ms) => new Date(ms).toLocaleDateString("vi-VN", { ...VN, day: "2-digit", month: "2-digit" });
+
+function duration(ms) {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000);
+  if (minutes < 1) return "dưới 1 phút";
+  return minutes < 60 ? `${minutes} phút` : `${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`;
+}
+
+/** Nội dung nút "Nhật ký" trên Telegram: vài lần mở TV và vài tin đã đọc gần nhất. */
+function formatActivityReport(device, messages, now) {
+  const usage = buildUsageResponse(device, now);
+  const opened = usage.sessions.slice(-5).reverse().map((s) => {
+    const open = s.offAtMs === null;
+    const end = open ? now : s.offAtMs;
+    return `${date(s.onAtMs)}  ${clock(s.onAtMs)} → ${open ? "đang mở" : clock(end)} (${duration(end - s.onAtMs)})`;
+  });
+  const read = messages
+    .filter((m) => m.deviceId === device.deviceId && m.status === "DISPLAYED")
+    .sort((a, b) => (b.displayedAtMs || 0) - (a.displayedAtMs || 0))
+    .slice(0, 5)
+    .map((m) => {
+      const at = m.displayedAtMs || m.createdAtMs;
+      return `${date(at)} ${clock(at)} · ${m.senderName}: ${String(m.text || "(ảnh)").slice(0, 100)}`;
+    });
+  return [
+    "📺 Mở TV gần đây",
+    opened.length ? opened.join("\n") : "Chưa có dữ liệu (TV cần bản ứng dụng mới).",
+    "",
+    "✅ Tin đã đọc gần đây",
+    read.length ? read.join("\n") : "Chưa có tin nào đã đọc."
+  ].join("\n");
+}
+
+module.exports = { mergeUsageSessions, buildUsageResponse, formatActivityReport };
