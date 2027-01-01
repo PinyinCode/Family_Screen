@@ -142,7 +142,7 @@ function registerTelegram(app, deps) {
   async function textHandler(chatId, text, updateId) {
     let raw = String(text || "").trim();
     // Telegram group commands may be addressed as /command@BotUsername.
-    raw = raw.replace(/^(\\/[a-z0-9_]+)@[a-z0-9_]+(?=\\s|$)/i, "$1");
+    raw = raw.replace(/^([/][a-z0-9_]+)@[a-z0-9_]+(?=\s|$)/i, "$1");
     if (raw === "/start" || raw === "/menu" || raw === "Menu") {
       return send(chatId, "Family Screen – bảng điều khiển.\nChọn nút bên dưới hoặc gửi tin nhắn để chuyển lên TV.", menu);
     }
@@ -208,7 +208,7 @@ function registerTelegram(app, deps) {
       return res.sendStatus(200);
     }
     if (!isAllowedChat(chat)) {
-      if (msg && (chat.type === "group" || chat.type === "supergroup") && /^\\/start(?:@[a-z0-9_]+)?$/i.test(String(msg.text || "").trim())) {
+      if (msg && (chat.type === "group" || chat.type === "supergroup") && /^[/]start(?:@[a-z0-9_]+)?$/i.test(String(msg.text || "").trim())) {
         await send(chat.id, "Nhóm này chưa được cấp quyền sử dụng Family Screen.\nGroup ID: " + chat.id + "\nHãy thêm ID này vào TELEGRAM_ALLOWED_CHAT_IDS trên Render rồi khởi động lại dịch vụ.");
       }
       processed.add(id);
