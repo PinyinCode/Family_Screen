@@ -81,6 +81,10 @@ class TelegramGatewayPoller(
         val me = api("getMe", JSONObject())
         botId = me.optLong("id")
         require(botId > 0L && me.optBoolean("is_bot")) { "Không xác minh được Bot ID." }
+        app.settingsStore.updateTelegramDirectAuthorization(
+            settings.telegramDirectGroupId,
+            (allowedUsers + botId).joinToString(",")
+        )
         app.logger.info("FS_TG_GATEWAY", "Gateway đã xác minh Bot ID $botId (@${me.optString("username")}).")
         val lastAnnounced = prefs.getLong("announced_bot_id", 0L)
         if (lastAnnounced != botId) {
@@ -90,8 +94,8 @@ class TelegramGatewayPoller(
 
         // Delete the Render webhook before long polling. Render observes the lease below
         // and will not reclaim it while this Gateway is alive.
-        api("deleteWebhook", JSONObject().put("drop_pending_updates", false))
         lease(settings.serverUrl, "acquire", botToken)
+        api("deleteWebhook", JSONObject().put("drop_pending_updates", false))
         var offset = prefs.getLong("update_offset", 0L)
         var lastHeartbeat = 0L
 
@@ -101,10 +105,18 @@ class TelegramGatewayPoller(
                 runCatching { lease(settings.serverUrl, "heartbeat", botToken) }
                 lastHeartbeat = now
             }
-            val updates = api("getUpdates", JSONObject()
-                .put("offset", offset)
-                .put("timeout", 25)
-                .put("allowed_updates", JSONArray().put("callback_query")))
+            val updates = try {
+                api("getUpdates", JSONObject()
+                    .put("offset", offset)
+                    .put("timeout", 25)
+                    .put("allowed_updates", JSONArray().put("callback_query")))
+            } catch (error: Exception) {
+                app.logger.warn("FS_TG_GATEWAY", "Polling lỗi, sẽ thử nhận lại webhook: ${error.message}")
+                delay(5_000L)
+                runCatching { lease(settings.serverUrl, "acquire", botToken) }
+                runCatching { api("deleteWebhook", JSONObject().put("drop_pending_updates", false)) }
+                continue
+            }
             val array = updates as? JSONArray ?: JSONArray()
             for (i in 0 until array.length()) {
                 val update = array.optJSONObject(i) ?: continue
