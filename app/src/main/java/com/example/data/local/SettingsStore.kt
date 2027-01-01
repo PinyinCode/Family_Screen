@@ -47,6 +47,7 @@ class SettingsStore(private val context: Context) {
         val PENDING_PIN_UNLOCK_EVENT_ID = longPreferencesKey("pending_pin_unlock_event_id")
         val TELEGRAM_DIRECT_GROUP_ID = stringPreferencesKey("telegram_direct_group_id")
         val TELEGRAM_DIRECT_ALLOWED_USER_IDS = stringPreferencesKey("telegram_direct_allowed_user_ids")
+        val TELEGRAM_DIRECT_API_CONFIGURED = booleanPreferencesKey("telegram_direct_api_configured")
         val TELEGRAM_DIRECT_REPLAY_KEYS = stringPreferencesKey("telegram_direct_replay_keys")
     }
 
@@ -86,7 +87,8 @@ class SettingsStore(private val context: Context) {
             tvPinRecoverySalt = prefs[Keys.TV_PIN_RECOVERY_SALT] ?: "",
             tvPinRecoveryHash = prefs[Keys.TV_PIN_RECOVERY_HASH] ?: "",
             telegramDirectGroupId = prefs[Keys.TELEGRAM_DIRECT_GROUP_ID] ?: "",
-            telegramDirectAllowedUserIds = prefs[Keys.TELEGRAM_DIRECT_ALLOWED_USER_IDS] ?: ""
+            telegramDirectAllowedUserIds = prefs[Keys.TELEGRAM_DIRECT_ALLOWED_USER_IDS] ?: "",
+            telegramDirectApiConfigured = prefs[Keys.TELEGRAM_DIRECT_API_CONFIGURED] ?: false
         )
     }
 
@@ -143,6 +145,10 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.TELEGRAM_DIRECT_GROUP_ID] = cleanGroup
             prefs[Keys.TELEGRAM_DIRECT_ALLOWED_USER_IDS] = cleanUsers.joinToString(",")
         }
+    }
+
+    suspend fun setTelegramDirectApiConfigured(configured: Boolean) {
+        context.settingsDataStore.edit { prefs -> prefs[Keys.TELEGRAM_DIRECT_API_CONFIGURED] = configured }
     }
 
     /** Atomically remembers a Telegram message ID once; retains a bounded replay window. */
