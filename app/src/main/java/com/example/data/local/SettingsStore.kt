@@ -49,6 +49,7 @@ class SettingsStore(private val context: Context) {
         val TELEGRAM_DIRECT_ALLOWED_USER_IDS = stringPreferencesKey("telegram_direct_allowed_user_ids")
         val TELEGRAM_DIRECT_API_CONFIGURED = booleanPreferencesKey("telegram_direct_api_configured")
         val TELEGRAM_DIRECT_REPLAY_KEYS = stringPreferencesKey("telegram_direct_replay_keys")
+        val DEVICE_NAME_SYNC_PENDING = booleanPreferencesKey("device_name_sync_pending")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -179,6 +180,13 @@ class SettingsStore(private val context: Context) {
     suspend fun updateDeviceName(name: String) {
         context.settingsDataStore.edit { it[Keys.DEVICE_NAME] = name.trim().ifEmpty { "Xiaomi TV" } }
     }
+
+    suspend fun setDeviceNameSyncPending(pending: Boolean) {
+        context.settingsDataStore.edit { it[Keys.DEVICE_NAME_SYNC_PENDING] = pending }
+    }
+
+    suspend fun isDeviceNameSyncPending(): Boolean =
+        context.settingsDataStore.data.first()[Keys.DEVICE_NAME_SYNC_PENDING] ?: false
 
     suspend fun updateDeviceCredentials(deviceId: String, token: String) {
         context.settingsDataStore.edit {
