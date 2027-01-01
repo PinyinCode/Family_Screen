@@ -56,6 +56,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -170,8 +171,40 @@ fun SettingsScreen(
                         onValueChange = { onChangeDuration(it.roundToInt()) },
                         valueRange = 5f..60f,
                         steps = 10,
-                        modifier = Modifier.testTag("settings_duration_slider")
+                        modifier = Modifier
+                            .focusProperties { canFocus = false }
+                            .testTag("settings_duration_slider")
                     )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Điều chỉnh bằng remote:",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                onChangeDuration((settings.overlayDurationSeconds - 5).coerceAtLeast(5))
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .testTag("settings_duration_decrease_button")
+                        ) {
+                            Text("−5 giây")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onChangeDuration((settings.overlayDurationSeconds + 5).coerceAtMost(60))
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .testTag("settings_duration_increase_button")
+                        ) {
+                            Text("+5 giây")
+                        }
+                    }
                 }
 
                 Row(
