@@ -41,6 +41,15 @@ class TelegramDirectClient(
     @Synchronized
     fun start() {
         if (client != null) return
+        if (android.os.Build.VERSION.SDK_INT < 26) {
+            mutableState.value = State.Error("Telegram Direct cần Android 8.0 trở lên; Wi-Fi và Render vẫn dùng bình thường.")
+            return
+        }
+        val supportedAbis = android.os.Build.SUPPORTED_ABIS.toSet()
+        if (supportedAbis.none { it in setOf("arm64-v8a", "armeabi-v7a", "x86_64") }) {
+            mutableState.value = State.Error("Thiết bị không có ABI được hỗ trợ bởi TDLib.")
+            return
+        }
         val credentials = app.telegramDirectSecretStore.getApiCredentials()
         if (credentials == null) {
             mutableState.value = State.NeedsApiCredentials
