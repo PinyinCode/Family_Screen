@@ -175,8 +175,23 @@ function registerTelegram(app, deps) {
     const d = device(userId);
     if (!d) return "Không tìm thấy TV đã ghép nối.";
     const lock = deps.ensureDeviceLock(d);
-    const seen = d.lastSeenMs ? new Date(d.lastSeenMs).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Chưa có dữ liệu";
-    const usage = buildUsageResponse(d, Date.now());
+    const now = Date.now();
+    const usage = buildUsageResponse(d, now);
+    const lastSession = usage.sessions.length ? usage.sessions[usage.sessions.length - 1] : null;
+    const formatDateTime = (ms) => new Date(ms).toLocaleString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+    });
+    const formatDuration = (ms) => {
+      const totalMinutes = Math.max(0, Math.floor(ms / 60_000));
+      const hours = Math.floor(totalMinutes / 60);
+      const minutes = totalMinutes % 60;
+      return hours > 0 ? hours + " giờ " + minutes + " phút" : minutes + " phút";
+    };
+    const lastActivity = lastSession
+      ? formatDateTime(lastSession.onAtMs) + " · thời lượng " +
+        formatDuration((lastSession.offAtMs == null ? now : lastSession.offAtMs) - lastSession.onAtMs)
+      : "Chưa có dữ liệu bật/tắt TV";
     const screenState = usage.tvScreenOn === true ? "🟢 Đang bật" :
       usage.tvScreenOn === false ? "⚫ Đang tắt / Standby" : "⚪ Chưa có dữ liệu";
     return "📺 " + (d.deviceName || d.deviceId) +
@@ -185,7 +200,7 @@ function registerTelegram(app, deps) {
       "\nKhóa: " + (lock.locked ? "🔒 Đang khóa" : "🔓 Đang mở") +
       "\nPIN: " + (lock.hasPin || (lock.pinSalt && lock.pinHash) ? "Đã thiết lập" : "Chưa thiết lập") +
       "\nStandby hỗ trợ: " + (lock.canStandby ? "Có" : "Chưa xác nhận") +
-      "\nHoạt động gần nhất: " + seen +
+      "\nHoạt động gần nhất: " + lastActivity +
       "\nChế độ Telegram: " + (controlMode(userId) === "DIRECT" ? "Telegram Direct" : "Render Server");
   }
   function history(userId) {
