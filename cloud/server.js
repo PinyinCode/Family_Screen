@@ -1118,7 +1118,34 @@ async function startServer() {
     saveState,
     saveStateNow,
     addAudit,
-    maxMessagesHistory: MAX_MESSAGES_HISTORY
+    maxMessagesHistory: MAX_MESSAGES_HISTORY,
+    revokeDevice: async (deviceId, source) => {
+      const state = getState();
+      const device = state.devices.find((d) => d.deviceId === deviceId && !d.revoked);
+      if (!device) return { ok: false, error: "TV đã được xóa hoặc không còn ghép nối." };
+      device.revoked = true;
+      device.deviceToken = randomToken(24);
+      device.revokedAtMs = Date.now();
+      for (const item of state.senders) if (item.deviceId === deviceId) item.revoked = true;
+      const pendingPairs = state.pairSessions.filter((p) => p.deviceId === deviceId);
+      state.pairSessions = state.pairSessions.filter((p) => p.deviceId !== deviceId);
+      for (const pending of pendingPairs) {
+        const waiting = pairingSockets.get(pending.pairToken);
+        if (waiting && waiting.readyState === WebSocket.OPEN) waiting.close(4001, "TV pairing removed");
+        pairingSockets.delete(pending.pairToken);
+      }
+      for (const [userId, selectedId] of Object.entries(state.telegramDeviceSelections || {})) {
+        if (String(selectedId) === deviceId) delete state.telegramDeviceSelections[userId];
+      }
+      const sockets = tvSockets.get(deviceId);
+      if (sockets) {
+        for (const ws of sockets) if (ws.readyState === WebSocket.OPEN) ws.close(4001, "TV pairing revoked");
+        tvSockets.delete(deviceId);
+      }
+      await saveStateNow();
+      addAudit("DEVICE_REVOKE", "Đã xóa ghép nối TV " + (device.deviceName || deviceId) + " qua " + source + "; thu hồi tất cả điện thoại và lựa chọn Telegram.");
+      return { ok: true, deviceName: device.deviceName || deviceId };
+    }
   });
   server.listen(PORT, "0.0.0.0", () => {
     console.log("");

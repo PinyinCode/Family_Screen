@@ -52,6 +52,15 @@ function registerTelegram(app, deps) {
         callback_data: "tv:" + d.deviceId
       }]) } };
   }
+  function removeTvPicker() {
+    const pairs = pairedTvs();
+    if (!pairs.length) return { text: "Không còn TV ghép nối nào cần xóa.", keyboard: null };
+    return { text: "⚠️ Chọn TV cũ cần xóa. Thao tác sẽ thu hồi ghép nối và ngắt quyền của tất cả điện thoại đang kết nối TV đó.",
+      keyboard: { inline_keyboard: pairs.slice(0, 30).map(({device:d}) => [{
+        text: "🗑 " + (d.deviceName || d.deviceModel || "TV") + (deps.isDeviceOnline(d.deviceId) ? " · Online" : " · Offline"),
+        callback_data: "rmask:" + d.deviceId
+      }]) } };
+  }
   const api = "https://api.telegram.org/bot" + token;
   const processed = new Set();
 
@@ -71,7 +80,7 @@ function registerTelegram(app, deps) {
     [{ text: "🔒 Khóa TV", callback_data: "ask:lock" }, { text: "🔓 Mở khóa", callback_data: "ask:unlock" }],
     [{ text: "🌙 Khóa + Standby", callback_data: "ask:lockstandby" }, { text: "⏻ Standby", callback_data: "ask:standby" }],
     [{ text: "🕘 Tin nhắn", callback_data: "history" }, { text: "📋 Nhật ký", callback_data: "audit" }],
-    [{ text: "📺 Đổi TV", callback_data: "picktv" }]
+    [{ text: "📺 Đổi TV", callback_data: "picktv" }, { text: "🗑 Xóa TV cũ", callback_data: "removetv" }]
   ] };
   function device(userId) {
     const activeSender = getSender(userId);
@@ -170,7 +179,8 @@ function registerTelegram(app, deps) {
       return send(chatId, "Family Screen – bảng điều khiển.\n" + pick.text + "\nChọn TV trước khi gửi tin nhắn hoặc điều khiển.", pick.keyboard || menu);
     }
     if (raw === "/tv" || raw === "/devices") { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
-    if (raw === "/help") return send(chatId, "Lệnh: /tv, /status, /history, /audit, /send nội dung, /lock, /unlock, /standby, /lockstandby, /menu.\nTin nhắn văn bản thông thường cũng được chuyển lên TV.", menu);
+    if (raw === "/remove_tv" || raw === "/cleanup_tv") { const pick = removeTvPicker(); return send(chatId, pick.text, pick.keyboard || menu); }
+    if (raw === "/help") return send(chatId, "Lệnh: /tv, /remove_tv, /status, /history, /audit, /send nội dung, /lock, /unlock, /standby, /lockstandby, /menu.\nTin nhắn văn bản thông thường cũng được chuyển lên TV.", menu);
     if (raw === "/status") return send(chatId, status(userId), menu);
     if (raw === "/history") return send(chatId, history(userId), menu);
     if (raw === "/audit") return send(chatId, audit(userId), menu);
@@ -193,6 +203,24 @@ function registerTelegram(app, deps) {
     const userId = String(query.from.id);
     await call("answerCallbackQuery", { callback_query_id: query.id });
     if (data === "picktv") { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
+    if (data === "removetv") { const pick = removeTvPicker(); return send(chatId, pick.text, pick.keyboard || menu); }
+    if (data.indexOf("rmask:") === 0) {
+      const targetId = data.slice(6);
+      const target = pairedTvs().find(x => x.device.deviceId === targetId);
+      if (!target) return send(chatId, "TV này đã được xóa hoặc không còn ghép nối. Hãy mở lại danh sách.", menu);
+      return send(chatId, "Xác nhận xóa ghép nối TV: " + (target.device.deviceName || target.device.deviceId) + "?\nTất cả điện thoại đang kết nối TV này sẽ phải ghép nối lại.", { inline_keyboard: [[
+        { text: "🗑 Xác nhận xóa", callback_data: "rmconfirm:" + targetId },
+        { text: "Hủy", callback_data: "cancel" }
+      ]] });
+    }
+    if (data.indexOf("rmconfirm:") === 0) {
+      const targetId = data.slice(10);
+      const target = pairedTvs().find(x => x.device.deviceId === targetId);
+      if (!target) return send(chatId, "TV này đã được xóa hoặc không còn ghép nối.", menu);
+      const result = await deps.revokeDevice(targetId, "Telegram");
+      if (!result || !result.ok) return send(chatId, "Không thể xóa TV: " + ((result && result.error) || "TV không còn ghép nối."), menu);
+      return send(chatId, "✅ Đã xóa TV " + (result.deviceName || target.device.deviceName || targetId) + ". TV đã bị thu hồi ghép nối và sẽ không còn xuất hiện trong danh sách Đổi TV. Các điện thoại cần ghép nối lại nếu muốn sử dụng.", menu);
+    }
     if (data.indexOf("tv:") === 0) {
       const deviceId = data.slice(3);
       const pair = pairedTvs().find(x => x.device.deviceId === deviceId);
