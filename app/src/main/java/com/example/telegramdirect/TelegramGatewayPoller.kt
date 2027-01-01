@@ -109,7 +109,7 @@ class TelegramGatewayPoller(
                 api("getUpdates", JSONObject()
                     .put("offset", offset)
                     .put("timeout", 25)
-                    .put("allowed_updates", JSONArray().put("callback_query")))
+                    .put("allowed_updates", JSONArray().put("message").put("callback_query")))
             } catch (error: Exception) {
                 app.logger.warn("FS_TG_GATEWAY", "Polling lỗi, sẽ thử nhận lại webhook: ${error.message}")
                 delay(5_000L)
@@ -125,11 +125,61 @@ class TelegramGatewayPoller(
                     offset = updateId + 1L
                     prefs.edit().putLong("update_offset", offset).apply()
                 }
-                val callback = update.optJSONObject("callback_query") ?: continue
-                handleCallback(callback, groupId, allowedUsers, settings.serverUrl)
+                val callback = update.optJSONObject("callback_query")
+                if (callback != null) {
+                    handleCallback(callback, groupId, allowedUsers, settings.serverUrl)
+                } else {
+                    val message = update.optJSONObject("message")
+                    if (message != null) handleMessage(message, groupId, allowedUsers)
+                }
                 if (stopping) break
             }
         }
+    }
+
+    private suspend fun handleMessage(message: JSONObject, groupId: Long, allowedUsers: Set<Long>) {
+        val userId = message.optJSONObject("from")?.optLong("id") ?: return
+        if (userId !in allowedUsers) return
+        val chat = message.optJSONObject("chat") ?: return
+        val chatId = chat.optLong("id")
+        val type = chat.optString("type")
+        if (type != "private" && chatId != groupId) return
+        val raw = message.optString("text").trim()
+        if (raw.isBlank()) return
+        val targetId = prefs.getString("target_$userId", null) ?: app.settingsStore.getSnapshot().deviceId
+        val command = raw.replace(Regex("^/([a-zA-Z0-9_]+)@[^\\s]+"), "/$1")
+        when {
+            command == "/status" -> relayAction("status", targetId, groupId, chatId, "")
+            command == "/lock" -> sendActionConfirmation(chatId, "lock", targetId)
+            command == "/unlock" -> sendActionConfirmation(chatId, "unlock", targetId)
+            command == "/standby" -> sendActionConfirmation(chatId, "standby", targetId)
+            command == "/lockstandby" -> sendActionConfirmation(chatId, "lockstandby", targetId)
+            command.startsWith("/send ") -> relayMessage(command.removePrefix("/send ").trim(), targetId, groupId, chatId)
+            command.startsWith("/") && type != "private" -> Unit
+            command.startsWith("/") -> sendMessage(chatId, "Lệnh hỗ trợ: /status, /lock, /unlock, /standby, /lockstandby, /send nội dung.")
+            type == "private" -> relayMessage(command, targetId, groupId, chatId)
+        }
+    }
+
+    private suspend fun sendActionConfirmation(chatId: Long, action: String, targetId: String) {
+        if (!targetId.matches(Regex("TV-[A-Z0-9]{8}"))) {
+            sendMessage(chatId, "Hãy chọn TV trước bằng menu Đổi TV.")
+            return
+        }
+        sendMessage(chatId, "Xác nhận ${actionLabel(action)} trên TV $targetId?", JSONObject()
+            .put("inline_keyboard", JSONArray().put(JSONArray()
+                .put(JSONObject().put("text", "Xác nhận").put("callback_data", "fsconfirm:$action:$targetId"))
+                .put(JSONObject().put("text", "Hủy").put("callback_data", "fscancel")))))
+    }
+
+    private suspend fun relayMessage(text: String, targetId: String, groupId: Long, replyChat: Long) {
+        if (text.isBlank() || text.length > 500 || !targetId.matches(Regex("TV-[A-Z0-9]{8}"))) {
+            sendMessage(replyChat, "Tin nhắn trống, quá dài hoặc chưa chọn TV.")
+            return
+        }
+        runCatching { sendMessage(groupId, "/fs message $targetId $text") }
+            .onSuccess { sendMessage(replyChat, "Đã chuyển tin nhắn đến $targetId.") }
+            .onFailure { sendMessage(replyChat, "Không gửi được tin nhắn: ${it.message}") }
     }
 
     private suspend fun handleCallback(
@@ -188,6 +238,10 @@ class TelegramGatewayPoller(
             }
             data == "fscancel" || data == "cancel" -> answerCallback(callbackId, "Đã hủy.")
             data == "status" -> relayAction("status", targetId, groupId, chatId, callbackId)
+            data == "compose" -> {
+                answerCallback(callbackId, "Gửi nội dung tin nhắn cho Bot.")
+                sendMessage(chatId, "Hãy gửi nội dung cần hiển thị trên TV tại đây, hoặc dùng /send nội dung.")
+            }
             data == "mode:render" -> {
                 answerCallback(callbackId, "Đang chuyển về Render…")
                 restoreWebhook(serverUrl)
