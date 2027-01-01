@@ -123,10 +123,10 @@ class TelegramGatewayPoller(
                 if (updateId >= 0L) offset = updateId + 1L
                 val callback = update.optJSONObject("callback_query")
                 if (callback != null) {
-                    handleCallback(callback, groupId, allowedUsers, settings.serverUrl)
+                    handleCallback(callback, groupId, allowedUsers)
                 } else {
                     val message = update.optJSONObject("message")
-                    if (message != null) handleMessage(message, groupId, allowedUsers, settings.serverUrl)
+                    if (message != null) handleMessage(message, groupId, allowedUsers)
                 }
                 if (updateId >= 0L) prefs.edit().putLong("update_offset", offset).apply()
                 if (stopping) break
