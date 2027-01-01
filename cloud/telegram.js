@@ -18,6 +18,7 @@ function registerTelegram(app, deps) {
   }
   const targetDeviceId = String(process.env.TELEGRAM_FAMILY_SCREEN_DEVICE_ID || "").trim();
   const allowed = new Set(String(process.env.TELEGRAM_ALLOWED_USER_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
+  const allowedChatIds = new Set(String(process.env.TELEGRAM_ALLOWED_CHAT_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
   if (!token || !secret || !base) {
     console.log("[Telegram] Chưa bật: cần TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET và URL HTTPS công khai (RENDER_EXTERNAL_URL hoặc PUBLIC_BASE_URL).");
     return;
@@ -139,7 +140,9 @@ function registerTelegram(app, deps) {
     ]] });
   }
   async function textHandler(chatId, text, updateId) {
-    const raw = String(text || "").trim();
+    let raw = String(text || "").trim();
+    // Telegram group commands may be addressed as /command@BotUsername.
+    raw = raw.replace(/^(\\/[a-z0-9_]+)@[a-z0-9_]+(?=\\s|$)/i, "$1");
     if (raw === "/start" || raw === "/menu" || raw === "Menu") {
       return send(chatId, "Family Screen – bảng điều khiển.\nChọn nút bên dưới hoặc gửi tin nhắn để chuyển lên TV.", menu);
     }
@@ -158,6 +161,8 @@ function registerTelegram(app, deps) {
   async function callbackHandler(query) {
     const chatId = query.message && query.message.chat && query.message.chat.id;
     if (!chatId || !allowed.has(String(query.from && query.from.id))) return;
+    const callbackChat = query.message && query.message.chat;
+    if (!callbackChat || !isAllowedChat(callbackChat)) return;
     const data = String(query.data || "");
     await call("answerCallbackQuery", { callback_query_id: query.id });
     if (data === "compose") return send(chatId, "Hãy nhập nội dung tin nhắn cần gửi lên TV.");
@@ -171,6 +176,12 @@ function registerTelegram(app, deps) {
       const pushed = await control(action);
       return send(chatId, "Đã ghi nhận lệnh " + action + ". " + (pushed ? "TV đã nhận lệnh." : "TV đang offline; trạng thái lệnh đã lưu để đồng bộ khi TV kết nối lại."), menu);
     }
+  }
+
+  function isAllowedChat(chat) {
+    if (!chat) return false;
+    if (chat.type === "private") return true;
+    return (chat.type === "group" || chat.type === "supergroup") && allowedChatIds.has(String(chat.id));
   }
 
   app.post("/api/telegram/webhook", async (req, res) => {
