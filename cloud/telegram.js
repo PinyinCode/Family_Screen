@@ -201,7 +201,7 @@ function registerTelegram(app, deps) {
       await deps.saveStateNow();
       return send(chatId, "Đã chọn TV: " + (pair.device.deviceName || pair.device.deviceId) + ". Lựa chọn này chỉ áp dụng cho tài khoản của bạn.", menu);
     }
-    if (data === "compose") return send(chatId, "Hãy nhập nội dung tin nhắn cần gửi lên TV.");
+    if (data === "compose") return send(chatId, "Hãy nhập nội dung để gửi lên TV bằng cách trả lời trực tiếp tin nhắn này.", { force_reply: true, selective: true, input_field_placeholder: "Nhập tin nhắn gửi lên TV..." });
     if (data === "status") return send(chatId, status(userId), menu);
     if (data === "history") return send(chatId, history(userId), menu);
     if (data === "audit") return send(chatId, audit(userId), menu);
