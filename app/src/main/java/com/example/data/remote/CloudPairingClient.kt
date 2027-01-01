@@ -144,6 +144,55 @@ class CloudPairingClient {
         }
     }
 
+    suspend fun requestPinReset(rawServerUrl: String, deviceToken: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val base = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
+                val req = Request.Builder().url("$base/api/tv/pin-reset-request")
+                    .addHeader("Authorization", "Bearer $deviceToken")
+                    .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+                client.newCall(req).execute().use { res ->
+                    val body = res.body?.string().orEmpty()
+                    if (!res.isSuccessful) error(runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty().ifBlank { "Không gửi được yêu cầu Telegram (HTTP \${res.code})." })
+                }
+            }
+        }
+
+    data class PinResetStatus(val status: String, val resetToken: String = "")
+
+    suspend fun getPinResetStatus(rawServerUrl: String, deviceToken: String): Result<PinResetStatus> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val base = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
+                val req = Request.Builder().url("$base/api/tv/pin-reset-status")
+                    .addHeader("Authorization", "Bearer $deviceToken").get().build()
+                client.newCall(req).execute().use { res ->
+                    val body = res.body?.string().orEmpty()
+                    if (!res.isSuccessful) error("Không kiểm tra được duyệt Telegram (HTTP \${res.code}).")
+                    val json = JSONObject(body)
+                    PinResetStatus(json.optString("status", "PENDING"), json.optString("resetToken"))
+                }
+            }
+        }
+
+    suspend fun setPinWithReset(
+        rawServerUrl: String, deviceToken: String, pin: String, resetToken: String
+    ): Result<Triple<String, String, Long>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
+            val payload = JSONObject().put("pin", pin).put("confirmPin", pin).put("resetToken", resetToken).toString()
+            val req = Request.Builder().url("$base/api/tv/pin")
+                .addHeader("Authorization", "Bearer $deviceToken")
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+            client.newCall(req).execute().use { res ->
+                val body = res.body?.string().orEmpty()
+                if (!res.isSuccessful) error(runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty().ifBlank { "Không lưu được PIN mới (HTTP \${res.code})." })
+                val json = JSONObject(body)
+                Triple(json.getString("pinSalt"), json.getString("pinHash"), json.getLong("pinVersion"))
+            }
+        }
+    }
+
     /** Reports a locally PIN-unlocked TV; the server forwards a notification to the family Telegram group. */
     suspend fun reportPinUnlock(
         rawServerUrl: String,

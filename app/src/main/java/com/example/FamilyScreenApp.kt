@@ -90,6 +90,7 @@ class FamilyScreenApp : Application() {
             logger = logger,
             settingsProvider = { settingsStore.getSnapshot() },
             verifyRecoveryCode = { code -> settingsStore.verifyRecoveryCode(code) },
+            onOnlinePinReset = { pin -> resetPinViaTelegram(pin) },
             onPinRecovered = { code, pin ->
                 if (settingsStore.consumeRecoveryCode(code)) updatePinFromTv(pin)
                 else logger.warn("FS_LOCK", "Mã khôi phục đã hết hiệu lực trước khi lưu PIN mới.")
@@ -300,6 +301,35 @@ class FamilyScreenApp : Application() {
         settingsStore.setLockPinHash(salt, hash, version)
         settingsStore.createRecoveryCodeIfMissing()?.let { tvLockOverlay.showRecoveryCodeOnce(it) }
         tvLockOverlay.refreshContent()
+    }
+
+    suspend fun resetPinViaTelegram(pin: String): Result<Unit> {
+        val settings = settingsStore.getSnapshot()
+        if (settings.connectionMode != com.example.data.model.ConnectionMode.CLOUD_REMOTE ||
+            settings.serverUrl.isBlank() || settings.deviceToken.isBlank()
+        ) return Result.failure(IllegalStateException("TV chưa kết nối máy chủ từ xa. Khôi phục Telegram cần Internet và ghép nối Cloud."))
+        val request = cloudClient.requestPinReset(settings.serverUrl, settings.deviceToken)
+        if (request.isFailure) return Result.failure(request.exceptionOrNull()!!)
+        var token = ""
+        val deadline = System.currentTimeMillis() + 10 * 60_000L
+        while (System.currentTimeMillis() < deadline && token.isBlank()) {
+            kotlinx.coroutines.delay(4_000L)
+            val status = cloudClient.getPinResetStatus(settings.serverUrl, settings.deviceToken)
+            if (status.isFailure) return Result.failure(status.exceptionOrNull()!!)
+            when (status.getOrThrow().status) {
+                "APPROVED" -> token = status.getOrThrow().resetToken
+                "REJECTED" -> return Result.failure(IllegalStateException("Gia đình đã từ chối yêu cầu khôi phục PIN."))
+                "EXPIRED" -> return Result.failure(IllegalStateException("Yêu cầu đã hết hạn. Hãy thử lại."))
+            }
+        }
+        if (token.isBlank()) return Result.failure(IllegalStateException("Chưa được duyệt trong 10 phút. Hãy thử lại."))
+        val updated = cloudClient.setPinWithReset(settings.serverUrl, settings.deviceToken, pin, token)
+        if (updated.isFailure) return Result.failure(updated.exceptionOrNull()!!)
+        val (salt, hash, version) = updated.getOrThrow()
+        settingsStore.setLockPinHash(salt, hash, version)
+        settingsStore.createRecoveryCodeIfMissing()?.let { tvLockOverlay.showRecoveryCodeOnce(it) }
+        tvLockOverlay.refreshContent()
+        return Result.success(Unit)
     }
 
     suspend fun reportPendingPinUnlockNotification() {

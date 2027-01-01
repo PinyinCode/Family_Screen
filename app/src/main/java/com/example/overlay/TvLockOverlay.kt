@@ -52,7 +52,8 @@ class TvLockOverlay(
     private val settingsProvider: suspend () -> AppSettings,
     private val onUnlockedByPin: () -> Unit,
     private val verifyRecoveryCode: suspend (String) -> Boolean = { false },
-    private val onPinRecovered: suspend (String, String) -> Unit = { _, _ -> }
+    private val onPinRecovered: suspend (String, String) -> Unit = { _, _ -> },
+    private val onOnlinePinReset: suspend (String) -> Result<Unit> = { Result.failure(IllegalStateException("Không hỗ trợ khôi phục trực tuyến.")) }
 ) {
     private val tag = "FS_LOCK"
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -524,7 +525,7 @@ class TvLockOverlay(
         }
         view.findViewById<Button>(R.id.pin_forgot)?.apply {
             mainFont?.let { typeface = it }
-            setOnClickListener { showOfflineRecoveryDialog() }
+            setOnClickListener { showRecoveryOptions() }
         }
         view.findViewById<Button>(R.id.pin_key_ok)?.apply {
             mainFont?.let { typeface = it }
@@ -637,6 +638,54 @@ class TvLockOverlay(
                 .setCancelable(false)
                 .show()
         }
+    }
+
+    private fun showRecoveryOptions() {
+        AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("Quên mã PIN")
+            .setItems(arrayOf("Khôi phục ngoại tuyến bằng mã riêng", "Xin duyệt khôi phục qua Telegram")) { _, which ->
+                if (which == 0) showOfflineRecoveryDialog() else promptOnlinePinReset()
+            }.setNegativeButton("Đóng", null).show()
+    }
+
+    private fun promptOnlinePinReset() {
+        val first = EditText(context).apply {
+            hint = "PIN mới gồm 4 số"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            isSingleLine = true
+        }
+        AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("Xin duyệt qua Telegram")
+            .setMessage("Yêu cầu sẽ được gửi đến nhóm gia đình. Chỉ đặt PIN mới sau khi thành viên được phép duyệt.")
+            .setView(first).setNegativeButton("Hủy", null)
+            .setPositiveButton("Tiếp tục") { _, _ ->
+                val pin = first.text?.toString().orEmpty()
+                if (!PinSecurity.isValidPin(pin)) showRecoveryError("PIN phải gồm đúng 4 chữ số.")
+                else {
+                    val confirm = EditText(context).apply {
+                        hint = "Nhập lại PIN mới"
+                        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                        isSingleLine = true
+                    }
+                    AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+                        .setTitle("Xác nhận PIN mới").setView(confirm).setNegativeButton("Hủy", null)
+                        .setPositiveButton("Gửi yêu cầu") { _, _ ->
+                            if (confirm.text?.toString() != pin) showRecoveryError("Hai lần nhập PIN không trùng nhau.")
+                            else {
+                                showRecoveryError("Đang gửi yêu cầu và chờ nhóm gia đình duyệt. TV cần giữ kết nối Internet.")
+                                scope.launch {
+                                    val result = onOnlinePinReset(pin)
+                                    mainHandler.post {
+                                        AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+                                            .setTitle(if (result.isSuccess) "Đã khôi phục PIN" else "Chưa khôi phục được PIN")
+                                            .setMessage(result.exceptionOrNull()?.message ?: "PIN mới đã được lưu. Hãy lưu mã khôi phục ngoại tuyến vừa hiển thị.")
+                                            .setPositiveButton("Đóng", null).show()
+                                    }
+                                }
+                            }
+                        }.show()
+                }
+            }.show()
     }
 
     private fun showOfflineRecoveryDialog() {

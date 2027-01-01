@@ -858,7 +858,7 @@ app.post("/api/tv/pin", (req, res) => {
   sendToTv(device.deviceId, { type: "TV_SET_PIN", pinSalt: salt, pinHash: hash, pinVersion: version, ts: version });
   addAudit("TV_PIN_SET", `${sender.senderName} đã ${resetToken ? "khôi phục" : "cập nhật"} mã PIN 4 số`);
   if (resetToken && telegramBot?.notifyPinResetComplete) telegramBot.notifyPinResetComplete(device);
-  res.json({ ok: true, tvOnline: isDeviceOnline(device.deviceId), ...publicLockFieldsForPhone(device) });
+  res.json({ ok: true, tvOnline: isDeviceOnline(device.deviceId), pinSalt: salt, pinHash: hash, pinVersion: version, ...publicLockFieldsForPhone(device) });
 });
 
 app.post("/api/tv/pin-reset-request", async (req, res) => {
