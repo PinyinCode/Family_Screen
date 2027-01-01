@@ -768,6 +768,11 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                             keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false, keyboardType = KeyboardType.Number),
                             modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings_telegram_group_id")
                         )
+                        Text(
+                            "Khi dùng Redirect qua Bot, Gateway sẽ gửi Bot ID vào nhóm. Hãy thêm Bot ID đó vào danh sách User ID được phép trên các TV đích (ngăn cách bằng dấu phẩy), rồi lưu cấu hình. Gateway tự thêm Bot ID vào danh sách của chính nó.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         OutlinedTextField(
                             value = telegramUsersInput,
                             onValueChange = { telegramUsersInput = it; telegramConfigError = null; telegramConfigSaved = false },
@@ -792,7 +797,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                         }
                         Text("Bot API Token cho TV Gateway", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Chỉ nhập token trên TV được chọn làm Gateway. Token được mã hóa bằng Android Keystore và không hiển thị lại sau khi lưu. Không nhập token này trên các TV đích.",
+                            "Chỉ nhập token trên TV đã chọn làm Gateway. Sau khi xác thực, TV bắt đầu nhận callback Telegram và tự giữ quyền polling. Token được mã hóa bằng Android Keystore; không nhập token này trên các TV đích.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
