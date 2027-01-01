@@ -59,6 +59,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val logs: StateFlow<List<DiagnosticLogEntry>> = app.logger.entries
     val overlayShowing: StateFlow<Boolean> = app.overlayManager.isShowing
     val testCountdown: StateFlow<Int?> = FamilyScreenService.countdownSeconds
+    val telegramDirectState: StateFlow<com.example.telegramdirect.TelegramDirectClient.State> = app.telegramDirectClient.state
 
     private val pairingClient = CloudPairingClient()
 
@@ -173,6 +174,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             FamilyScreenService.start(app, FamilyScreenService.ACTION_CONNECT_WS)
         }
     }
+
+    fun startTelegramDirect() = app.telegramDirectClient.start()
+    fun disconnectTelegramDirect() = app.telegramDirectClient.disconnect(logOut = false)
+    fun submitTelegramPhone(value: String) = app.telegramDirectClient.submitPhoneNumber(value)
+    fun submitTelegramCode(value: String) = app.telegramDirectClient.submitCode(value)
+    fun submitTelegramPassword(value: String) = app.telegramDirectClient.submitPassword(value)
+    fun submitTelegramEmail(value: String) = app.telegramDirectClient.submitEmail(value)
+    fun submitTelegramEmailCode(value: String) = app.telegramDirectClient.submitEmailCode(value)
 
     fun saveTelegramDirectApiCredentials(apiId: String, apiHash: String, onResult: (String?) -> Unit = {}) {
         viewModelScope.launch {
