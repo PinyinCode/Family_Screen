@@ -27,6 +27,7 @@ import com.example.data.local.DiagnosticLogBuffer
 import com.example.data.local.PinSecurity
 import com.example.data.model.AppSettings
 import com.example.service.PermissionHelper
+import com.example.service.TvPowerAccessibilityService
 import com.example.service.WatchSessionTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -86,6 +87,7 @@ class TvLockOverlay(
     private var cooldownUntilElapsedMs = 0L
     private var cooldownJob: Job? = null
     private var watchTickJob: Job? = null
+    private var inactivityStandbyJob: Job? = null
 
     fun show(messageOverride: String? = null, startBlackout: Boolean = false) {
         scope.launch {
@@ -148,8 +150,10 @@ class TvLockOverlay(
         mainHandler.post {
             cooldownJob?.cancel()
             watchTickJob?.cancel()
+            inactivityStandbyJob?.cancel()
             cooldownJob = null
             watchTickJob = null
+            inactivityStandbyJob = null
             currentPinBuffer.clear()
             wrongAttempts = 0
             cooldownUntilElapsedMs = 0L
@@ -205,6 +209,7 @@ class TvLockOverlay(
                 hide()
                 return@post
             }
+            resetInactivityStandbyTimerLocked()
             handleLockedKeyDownLocked(keyCode, repeatCount)
         }
     }
@@ -427,6 +432,7 @@ class TvLockOverlay(
             }
             if (!standbyOnly) {
                 startWatchDurationTicker(contentView)
+                resetInactivityStandbyTimerLocked()
             }
         } catch (e: Exception) {
             logger.error(tag, "Không thể hiện cửa sổ khóa trẻ em", e)
@@ -561,6 +567,37 @@ class TvLockOverlay(
         val formatted = WatchSessionTracker.formatDurationVi(WatchSessionTracker.getCurrentSessionDurationMs())
         view.findViewById<TextView>(R.id.lock_watch_duration)?.text =
             context.getString(R.string.tv_lock_watch_duration_format, formatted)
+    }
+
+    /**
+     * While Child Lock is active, any remote key resets the idle timer. If the
+     * parent leaves the locked TV untouched for five minutes, request Android TV
+     * standby; when the firmware blocks it, keep the child lock and use blackout.
+     */
+    private fun resetInactivityStandbyTimerLocked() {
+        inactivityStandbyJob?.cancel()
+        if (lockView == null || isStandbyOnlyMode) return
+        inactivityStandbyJob = scope.launch {
+            delay(LOCK_IDLE_STANDBY_MS)
+            mainHandler.post {
+                if (lockView == null || isStandbyOnlyMode) return@post
+                logger.info(tag, "Không có thao tác remote 5 phút khi TV đang khóa; yêu cầu tắt màn hình")
+                val requested = TvPowerAccessibilityService.sleepOnlyIfConnected(delayMs = 0L) { hardwareSlept ->
+                    if (!hardwareSlept) {
+                        mainHandler.post {
+                            if (lockView != null && !isStandbyOnlyMode) {
+                                applyBlackoutVisualLocked(true)
+                                logger.info(tag, "Firmware không hỗ trợ Standby; giữ khóa và chuyển màn hình sang đen")
+                            }
+                        }
+                    }
+                }
+                if (!requested) {
+                    applyBlackoutVisualLocked(true)
+                    logger.info(tag, "Chưa bật Trợ năng; giữ khóa và chuyển màn hình sang đen")
+                }
+            }
+        }
     }
 
     private fun startWatchDurationTicker(view: View) {
@@ -797,6 +834,7 @@ class TvLockOverlay(
     }
 
     companion object {
+        private const val LOCK_IDLE_STANDBY_MS = 5 * 60_000L
         private const val MAX_ATTEMPTS = 5
         private const val COOLDOWN_SECONDS = 30
     }

@@ -14,7 +14,7 @@ object TelegramDirectCommandParser {
     private const val MAX_MESSAGE_LENGTH = 500
     private val deviceIdPattern = Regex("TV-[A-Z0-9]{8}")
 
-    enum class Action { STATUS, MESSAGE, LOCK, UNLOCK, DISMISS, RENAME }
+    enum class Action { STATUS, MESSAGE, LOCK, UNLOCK, DISMISS, RENAME, STANDBY, CONFIRM_STANDBY }
 
     data class Command(
         val action: Action,
@@ -67,7 +67,7 @@ object TelegramDirectCommandParser {
         if (normalized.isEmpty() || normalized.length > MAX_MESSAGE_LENGTH + 64) {
             return reject(Rejection.MALFORMED_COMMAND)
         }
-        val legacyMatch = Regex("^/fs\\s+(status|message|lock|unlock|dismiss)\\s+(TV-[A-Z0-9]{8})(?:\\s+([\\s\\S]*))?$").matchEntire(normalized)
+        val legacyMatch = Regex("^/fs\\s+(status|message|lock|unlock|dismiss|off|confirm-off)\\s+(TV-[A-Z0-9]{8})(?:\\s+([\\s\\S]*))?$").matchEntire(normalized)
         val actionAndBody: Pair<Action, String?> = if (legacyMatch != null) {
             val legacyAction = when (legacyMatch.groupValues[1]) {
                 "status" -> Action.STATUS
@@ -75,6 +75,8 @@ object TelegramDirectCommandParser {
                 "lock" -> Action.LOCK
                 "unlock" -> Action.UNLOCK
                 "dismiss" -> Action.DISMISS
+                "off" -> Action.STANDBY
+                "confirm-off" -> Action.CONFIRM_STANDBY
                 else -> return reject(Rejection.UNSUPPORTED_COMMAND)
             }
             if (legacyMatch.groupValues[2] != targetDeviceId) return reject(Rejection.WRONG_DEVICE)
@@ -128,6 +130,11 @@ object TelegramDirectCommandParser {
     private fun parseVietnameseAction(remainder: String): Pair<Action, String?>? {
         val value = normalizeCommand(remainder).trim()
         val actions = listOf(
+            "xac nhan tat tv" to Action.CONFIRM_STANDBY,
+            "xac nhan tat man hinh" to Action.CONFIRM_STANDBY,
+            "tat man hinh" to Action.STANDBY,
+            "tat tv" to Action.STANDBY,
+            "ngu" to Action.STANDBY,
             "dong thong bao" to Action.DISMISS,
             "mo khoa" to Action.UNLOCK,
             "trang thai" to Action.STATUS,

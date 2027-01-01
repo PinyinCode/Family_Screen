@@ -82,6 +82,12 @@ class TelegramDirectCommandParserTest {
         assertEquals(TelegramDirectCommandParser.Action.UNLOCK, unlock.command.action)
         val dismiss = parse(text = "Phòng khách đóng thông báo") as TelegramDirectCommandParser.Result.Accepted
         assertEquals(TelegramDirectCommandParser.Action.DISMISS, dismiss.command.action)
+        val standby = parse(text = "Phòng khách tắt TV") as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.STANDBY, standby.command.action)
+        val confirm = parse(text = "Phòng khách xác nhận tắt TV") as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.CONFIRM_STANDBY, confirm.command.action)
+        val legacyOff = parse(text = "/fs off TV-ABC12345") as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.STANDBY, legacyOff.command.action)
     }
 
     @Test fun acceptsVietnameseMessageAndPreservesOriginalBody() {

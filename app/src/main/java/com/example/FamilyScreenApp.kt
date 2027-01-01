@@ -75,6 +75,15 @@ class FamilyScreenApp : Application() {
     @Volatile
     private var lastExecutedStandbyAtMs: Long = 0L
 
+    @Volatile
+    private var pendingDirectStandbyUntilMs: Long = 0L
+
+    @Volatile
+    private var pendingDirectStandbyChatId: Long = 0L
+
+    @Volatile
+    private var pendingDirectStandbySenderId: Long = 0L
+
     override fun onCreate() {
         super.onCreate()
         logger = DiagnosticLogBuffer()
@@ -387,6 +396,26 @@ class FamilyScreenApp : Application() {
                 overlayManager.dismissCurrent()
                 "Đã đóng thông báo hiện tại."
             }
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.STANDBY -> {
+                pendingDirectStandbyChatId = command.chatId
+                pendingDirectStandbySenderId = command.senderUserId
+                pendingDirectStandbyUntilMs = System.currentTimeMillis() + 30_000L
+                "TV ${settings.deviceName} sắp tắt màn hình. Gửi ' ${settings.deviceName} xác nhận tắt TV ' trong 30 giây để xác nhận."
+            }
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.CONFIRM_STANDBY -> {
+                val confirmed = System.currentTimeMillis() <= pendingDirectStandbyUntilMs &&
+                    command.chatId == pendingDirectStandbyChatId &&
+                    command.senderUserId == pendingDirectStandbySenderId
+                pendingDirectStandbyUntilMs = 0L
+                pendingDirectStandbyChatId = 0L
+                pendingDirectStandbySenderId = 0L
+                if (!confirmed) {
+                    "Không có yêu cầu tắt TV đang chờ xác nhận hoặc yêu cầu đã hết hạn. Hãy gửi lệnh 'tắt TV' trước."
+                } else {
+                    sleepTvDisplay()
+                    "Đã xác nhận. TV đang chuyển sang Standby; nếu firmware không hỗ trợ, màn hình sẽ chuyển đen và vẫn giữ trạng thái khóa."
+                }
+            }
         }
     }
 
@@ -462,6 +491,25 @@ class FamilyScreenApp : Application() {
             if (usedA11y) "Đã gửi lệnh tắt TV (Standby) từ xa — sẽ chuyển màn đen nếu TV vẫn sáng"
             else "Chưa bật Trợ năng — đã đưa về màn hình chính và bật màn đen Standby dự phòng"
         )
+    }
+
+    /**
+     * Requests Android TV screen standby without navigating away from the current app.
+     * If the device/firmware blocks the system action, retain the lock and use blackout.
+     */
+    fun sleepTvDisplay() {
+        val requested = TvPowerAccessibilityService.sleepOnlyIfConnected(delayMs = 0L) { hardwareSlept ->
+            if (!hardwareSlept) {
+                if (isTvLockedCached) tvLockOverlay.enterBlackout()
+                else tvLockOverlay.showStandbyBlackoutOnly()
+                logger.info("FS_LOCK", "Thiết bị không thực hiện được Standby phần cứng; đã chuyển màn hình sang đen")
+            }
+        }
+        if (!requested) {
+            if (isTvLockedCached) tvLockOverlay.enterBlackout()
+            else tvLockOverlay.showStandbyBlackoutOnly()
+            logger.info("FS_LOCK", "Chưa bật Trợ năng; dùng màn đen Standby dự phòng")
+        }
     }
 
     suspend fun updatePinFromTv(pin: String) {
