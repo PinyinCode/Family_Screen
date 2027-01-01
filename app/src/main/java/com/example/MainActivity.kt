@@ -343,6 +343,9 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                     onSaveTelegramDirectAuthorization = { groupId, userIds, result ->
                         viewModel.updateTelegramDirectAuthorization(groupId, userIds, result)
                     },
+                    onSaveTelegramDirectApiCredentials = { apiId, apiHash, result ->
+                        viewModel.saveTelegramDirectApiCredentials(apiId, apiHash, result)
+                    },
                     onSaveLockPin = { currentPin, newPin, onResult ->
                         viewModel.setLockPinFromTv(currentPin, newPin, onResult)
                     },
