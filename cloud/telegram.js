@@ -402,6 +402,7 @@ function registerTelegram(app, deps) {
     return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
   }
 
+  let webhookRegistered = false;
   async function registerRenderWebhook() {
     await call("setWebhook", {
       url: base + "/api/telegram/webhook",
@@ -409,6 +410,7 @@ function registerTelegram(app, deps) {
       allowed_updates: ["message", "callback_query"],
       drop_pending_updates: false
     });
+    webhookRegistered = true;
     console.log("[Telegram] Render webhook registered:", base + "/api/telegram/webhook");
   }
 
@@ -420,9 +422,11 @@ function registerTelegram(app, deps) {
     if (owner === "GATEWAY") {
       state.telegramUpdateOwner = "RENDER";
       state.telegramGatewayHeartbeatAtMs = 0;
+      webhookRegistered = false;
       await deps.saveStateNow();
       deps.addAudit("TELEGRAM_GATEWAY_TIMEOUT", "Gateway mất heartbeat; Render tự nhận lại webhook.");
     }
+    if (webhookRegistered) return;
     try { await registerRenderWebhook(); }
     catch (error) { console.error("[Telegram] Webhook setup failed for " + new URL(base).hostname + ":", error.message); }
   }
@@ -434,6 +438,7 @@ function registerTelegram(app, deps) {
     const state = deps.getState();
     if (action === "acquire" || action === "heartbeat") {
       state.telegramUpdateOwner = "GATEWAY";
+      webhookRegistered = false;
       state.telegramGatewayHeartbeatAtMs = Date.now();
       await deps.saveStateNow();
       return res.json({ ok: true, owner: "GATEWAY", heartbeatAtMs: state.telegramGatewayHeartbeatAtMs });
@@ -441,6 +446,7 @@ function registerTelegram(app, deps) {
     if (action === "release") {
       state.telegramUpdateOwner = "RENDER";
       state.telegramGatewayHeartbeatAtMs = 0;
+      webhookRegistered = false;
       await deps.saveStateNow();
       try {
         await registerRenderWebhook();
