@@ -76,11 +76,16 @@ function registerTelegram(app, deps) {
     return call("sendMessage", { chat_id: chatId, text: String(text).slice(0, 3900), reply_markup: keyboard, disable_web_page_preview: true });
   }
   const menu = { inline_keyboard: [
-    [{ text: "💬 Nhắn tin", callback_data: "compose" }, { text: "📺 Trạng thái TV", callback_data: "status" }],
-    [{ text: "🔒 Khóa TV", callback_data: "ask:lock" }, { text: "🔓 Mở khóa", callback_data: "ask:unlock" }],
+    [{ text: "💬 Nhắn tin", callback_data: "compose" }],
+    [{ text: "📺 Trạng thái", callback_data: "status" }],
+    [{ text: "⚙️ Cài đặt", callback_data: "settings" }]
+  ] };
+  const settingsMenu = { inline_keyboard: [
+    [{ text: "🔒 Khóa TV", callback_data: "ask:lock" }, { text: "🔓 Mở khóa TV", callback_data: "ask:unlock" }],
     [{ text: "🌙 Khóa + Standby", callback_data: "ask:lockstandby" }, { text: "⏻ Standby", callback_data: "ask:standby" }],
     [{ text: "🕘 Tin nhắn", callback_data: "history" }, { text: "📋 Nhật ký", callback_data: "audit" }],
-    [{ text: "📺 Đổi TV", callback_data: "picktv" }, { text: "🗑 Xóa TV cũ", callback_data: "removetv" }]
+    [{ text: "📺 Đổi TV", callback_data: "picktv" }, { text: "🗑 Xóa TV cũ", callback_data: "removetv" }],
+    [{ text: "⬅️ Menu chính", callback_data: "mainmenu" }]
   ] };
   function device(userId) {
     const activeSender = getSender(userId);
@@ -180,7 +185,8 @@ function registerTelegram(app, deps) {
     }
     if (raw === "/tv" || raw === "/devices") { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
     if (raw === "/remove_tv" || raw === "/cleanup_tv") { const pick = removeTvPicker(); return send(chatId, pick.text, pick.keyboard || menu); }
-    if (raw === "/help") return send(chatId, "Lệnh: /tv, /remove_tv, /status, /history, /audit, /send nội dung, /lock, /unlock, /standby, /lockstandby, /menu.\nTin nhắn văn bản thông thường cũng được chuyển lên TV.", menu);
+    if (raw === "/settings") return send(chatId, "⚙️ Cài đặt Family Screen", settingsMenu);
+    if (raw === "/help") return send(chatId, "Lệnh: /tv, /remove_tv, /status, /settings, /history, /audit, /send nội dung, /menu. Tin nhắn văn bản thông thường cũng được chuyển lên TV.", menu);
     if (raw === "/status") return send(chatId, status(userId), menu);
     if (raw === "/history") return send(chatId, history(userId), menu);
     if (raw === "/audit") return send(chatId, audit(userId), menu);
@@ -228,8 +234,10 @@ function registerTelegram(app, deps) {
         return send(chatId, "Đã từ chối yêu cầu khôi phục PIN cho " + (target.deviceName || target.deviceId) + ".", menu);
       }
     }
-    if (data === "picktv") { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
-    if (data === "removetv") { const pick = removeTvPicker(); return send(chatId, pick.text, pick.keyboard || menu); }
+    if (data === "settings") return send(chatId, "⚙️ Cài đặt Family Screen – chọn chức năng cần dùng.", settingsMenu);
+    if (data === "mainmenu") return send(chatId, "Family Screen – menu chính.", menu);
+    if (data === "picktv") { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || settingsMenu); }
+    if (data === "removetv") { const pick = removeTvPicker(); return send(chatId, pick.text, pick.keyboard || settingsMenu); }
     if (data.indexOf("rmask:") === 0) {
       const targetId = data.slice(6);
       const target = pairedTvs().find(x => x.device.deviceId === targetId);
@@ -257,17 +265,17 @@ function registerTelegram(app, deps) {
     }
     if (data === "compose") return send(chatId, "Hãy nhập nội dung để gửi lên TV bằng cách trả lời trực tiếp tin nhắn này.", { force_reply: true, input_field_placeholder: "Nhập tin nhắn gửi lên TV..." });
     if (data === "status") return send(chatId, status(userId), menu);
-    if (data === "history") return send(chatId, history(userId), menu);
-    if (data === "audit") return send(chatId, audit(userId), menu);
+    if (data === "history") return send(chatId, history(userId), settingsMenu);
+    if (data === "audit") return send(chatId, audit(userId), settingsMenu);
     if (data.indexOf("ask:") === 0) {
       if (!device(userId)) { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
       return ask(chatId, data.slice(4));
     }
-    if (data === "cancel") return send(chatId, "Đã hủy thao tác.", menu);
+    if (data === "cancel") return send(chatId, "Đã hủy thao tác.", settingsMenu);
     if (data.indexOf("confirm:") === 0) {
       const action = data.slice(8);
       const pushed = await control(action, userId);
-      return send(chatId, "Đã ghi nhận lệnh " + action + ". " + (pushed ? "TV đã nhận lệnh." : "TV đang offline; trạng thái lệnh đã lưu để đồng bộ khi TV kết nối lại."), menu);
+      return send(chatId, "Đã ghi nhận lệnh " + action + ". " + (pushed ? "TV đã nhận lệnh." : "TV đang offline; trạng thái lệnh đã lưu để đồng bộ khi TV kết nối lại."), settingsMenu);
     }
   }
 
