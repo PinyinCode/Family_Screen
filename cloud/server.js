@@ -682,6 +682,23 @@ app.get("/api/messages", (req, res) => {
 
 // ---- Child Lock, PIN & Remote Standby ----
 // ---- TV on/off history ----
+app.post("/api/tv/pin-unlocked", async (req, res) => {
+  const device = findDevice(extractBearer(req));
+  if (!device) return res.status(401).json({ error: "Chưa xác thực tivi." });
+  const eventId = Number(req.body?.eventId);
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) return res.status(400).json({ error: "eventId không hợp lệ." });
+  if (Number(device.lastPinUnlockEventId || 0) >= eventId) return res.json({ ok: true, duplicate: true });
+  device.lastPinUnlockEventId = eventId;
+  device.lastPinUnlockAtMs = Date.now();
+  await saveStateNow();
+  addAudit("TV_PIN_UNLOCK", `${device.deviceName || device.deviceId} đã mở khóa TV bằng PIN trên điều khiển TV`);
+  const notified = await telegramBot?.notifyPinUnlock(device, eventId).catch((error) => {
+    console.error("[Telegram] Không gửi được thông báo mở khóa PIN:", error.message);
+    return false;
+  });
+  res.json({ ok: true, telegramNotified: Boolean(notified) });
+});
+
 app.post("/api/tv/usage", (req, res) => {
   const device = findDevice(extractBearer(req));
   if (!device) return res.status(401).json({ error: "Chưa xác thực tivi." });

@@ -275,6 +275,17 @@ function registerTelegram(app, deps) {
     drop_pending_updates: false
   }).then(() => console.log("[Telegram] Webhook registered:", base + "/api/telegram/webhook"))
     .catch(error => console.error("[Telegram] Webhook setup failed for " + new URL(base).hostname + ":", error.message));
+  async function notifyPinUnlock(device, eventId) {
+    const chats = Array.from(allowedChatIds);
+    if (!chats.length) return false;
+    const time = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+    const message = "🔓 TV đã được mở khóa bằng mã PIN trên điều khiển TV.\n" +
+      "📺 Thiết bị: " + String(device.deviceName || device.deviceId) + "\n" +
+      "🕒 Thời gian: " + time;
+    const results = await Promise.allSettled(chats.map(chatId => send(chatId, message)));
+    return results.some(result => result.status === "fulfilled");
+  }
+
   function notifyClosed(msg) {
     if (!msg.telegramChatId) return;
     const time = new Date().toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" });
@@ -282,7 +293,7 @@ function registerTelegram(app, deps) {
       .catch(error => console.error("[Telegram] Không báo được tin đã tắt:", error.message));
   }
   console.log("[Telegram] Bot enabled for " + allowed.size + " authorized account(s).");
-  return { notifyClosed };
+  return { notifyClosed, notifyPinUnlock };
 }
 
 module.exports = { registerTelegram };

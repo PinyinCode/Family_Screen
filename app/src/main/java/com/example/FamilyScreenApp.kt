@@ -94,7 +94,10 @@ class FamilyScreenApp : Application() {
                 // before removing the lock; cloud sync is best-effort and retried by the
                 // normal state-sync loop when connectivity returns.
                 appScope.launch {
-                    unlockTv(version = System.currentTimeMillis(), syncToCloud = false)
+                    val unlockEventId = System.currentTimeMillis()
+                    settingsStore.queuePinUnlockNotification(unlockEventId)
+                    unlockTv(version = unlockEventId, syncToCloud = false)
+                    runCatching { reportPendingPinUnlockNotification() }
                     runCatching { pushTvStateToCloud() }
                         .onFailure { logger.warn("FS_LOCK", "Đã mở khóa cục bộ; sẽ đồng bộ lại khi có mạng: ${it.message}") }
                 }
@@ -287,6 +290,18 @@ class FamilyScreenApp : Application() {
     suspend fun updatePinHashFromRemote(salt: String, hash: String, version: Long) {
         settingsStore.setLockPinHash(salt, hash, version)
         tvLockOverlay.refreshContent()
+    }
+
+    suspend fun reportPendingPinUnlockNotification() {
+        val settings = settingsStore.getSnapshot()
+        if (settings.connectionMode != com.example.data.model.ConnectionMode.CLOUD_REMOTE ||
+            settings.serverUrl.isBlank() || settings.deviceToken.isBlank()
+        ) return
+        val eventId = settingsStore.getPendingPinUnlockNotification()
+        if (eventId <= 0L) return
+        cloudClient.reportPinUnlock(settings.serverUrl, settings.deviceToken, eventId)
+            .onSuccess { settingsStore.clearPendingPinUnlockNotification(eventId) }
+            .onFailure { logger.warn("FS_LOCK", "Chưa gửi được thông báo mở khóa PIN lên Telegram; sẽ thử lại: ${it.message}") }
     }
 
     suspend fun pushTvStateToCloud(settingsOverride: com.example.data.model.AppSettings? = null) {

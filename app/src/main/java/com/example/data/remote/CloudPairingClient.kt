@@ -144,6 +144,29 @@ class CloudPairingClient {
         }
     }
 
+    /** Reports a locally PIN-unlocked TV; the server forwards a notification to the family Telegram group. */
+    suspend fun reportPinUnlock(
+        rawServerUrl: String,
+        deviceToken: String,
+        eventId: Long
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val httpBase = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
+        if (httpBase.isBlank() || deviceToken.isBlank() || eventId <= 0L) {
+            return@withContext Result.failure(IllegalArgumentException("Thiếu thông tin máy chủ hoặc TV."))
+        }
+        runCatching {
+            val payload = JSONObject().put("eventId", eventId).toString()
+            val req = Request.Builder()
+                .url("$httpBase/api/tv/pin-unlocked")
+                .addHeader("Authorization", "Bearer $deviceToken")
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            syncClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) error("HTTP ${res.code}")
+            }
+        }
+    }
+
     /** Uploads the TV on/off history so the phone can show it while away from home. */
     suspend fun reportUsage(
         rawServerUrl: String,

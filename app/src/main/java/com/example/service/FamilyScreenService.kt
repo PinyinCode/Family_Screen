@@ -426,6 +426,7 @@ class FamilyScreenService : Service() {
                             app.webSocketManager.reconnectNowIfDesired("HttpSyncLoop")
                         }
                         reportUsageIfNeeded()
+                        app.reportPendingPinUnlockNotification()
                         syncOnceIfPaired()
                     } else if (settings.connectionMode == ConnectionMode.LOCAL_WIFI) {
                         if (!app.localHttpServer.isRunning()) {

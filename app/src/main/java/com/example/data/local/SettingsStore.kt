@@ -40,6 +40,7 @@ class SettingsStore(private val context: Context) {
         val TV_LOCK_PIN_SALT = stringPreferencesKey("tv_lock_pin_salt")
         val TV_LOCK_PIN_HASH = stringPreferencesKey("tv_lock_pin_hash")
         val TV_LOCK_PIN_VERSION = longPreferencesKey("tv_lock_pin_version")
+        val PENDING_PIN_UNLOCK_EVENT_ID = longPreferencesKey("pending_pin_unlock_event_id")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -79,6 +80,21 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun getSnapshot(): AppSettings = settingsFlow.first()
+
+    suspend fun queuePinUnlockNotification(eventId: Long) {
+        context.settingsDataStore.edit { prefs -> prefs[Keys.PENDING_PIN_UNLOCK_EVENT_ID] = eventId }
+    }
+
+    suspend fun getPendingPinUnlockNotification(): Long =
+        context.settingsDataStore.data.first()[Keys.PENDING_PIN_UNLOCK_EVENT_ID] ?: 0L
+
+    suspend fun clearPendingPinUnlockNotification(eventId: Long) {
+        context.settingsDataStore.edit { prefs ->
+            if ((prefs[Keys.PENDING_PIN_UNLOCK_EVENT_ID] ?: 0L) == eventId) {
+                prefs.remove(Keys.PENDING_PIN_UNLOCK_EVENT_ID)
+            }
+        }
+    }
 
     suspend fun ensureDeviceId(): String {
         val current = context.settingsDataStore.data.first()[Keys.DEVICE_ID]
