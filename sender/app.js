@@ -1,5 +1,6 @@
 (() => {
   const STORAGE_KEY = "family_screen_sender_session_v1";
+  const SESSIONS_KEY = "family_screen_sender_sessions_v1";
 
   const el = {
     headerSubtitle: document.getElementById("header-subtitle"),
@@ -54,14 +55,20 @@
     refreshUsageBtn: document.getElementById("refresh-usage-btn"),
     updateTvBtn: document.getElementById("update-tv-btn"),
     tvVersionText: document.getElementById("tv-version-text"),
-    tvUpdateStatus: document.getElementById("tv-update-status")
+    tvUpdateStatus: document.getElementById("tv-update-status"),
+    deviceManager: document.getElementById("device-manager"),
+    deviceList: document.getElementById("device-list"),
+    addDeviceBtn: document.getElementById("add-device-btn"),
+    cancelPairBtn: document.getElementById("cancel-pair-btn")
   };
 
   const USAGE_KEY = "family_screen_usage_v1";
   const DURATION_KEY = "family_screen_duration_v1";
   const SENDER_CHOICE_KEY = "family_screen_sender_choice_v1";
   const SENDER_CUSTOM_KEY = "family_screen_sender_custom_v1";
+  let sessions = loadSessions();
   let session = loadSession();
+  let isAddingDevice = false;
   let selectedDuration = loadDuration();
   let selectedSenderChoice = localStorage.getItem(SENDER_CHOICE_KEY) || "Bố mẹ";
   let compressedBlob = null;
@@ -133,25 +140,88 @@
     return `${s}s`;
   }
 
+  function loadSessions() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SESSIONS_KEY) || "[]");
+      return Array.isArray(saved) ? saved.filter((item) => item?.senderToken) : [];
+    } catch { return []; }
+  }
+
   function loadSession() {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    } catch {
-      return null;
-    }
+      const active = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (active?.senderToken && !sessions.some((item) => item.senderToken === active.senderToken)) {
+        sessions.push(active);
+        localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
+      }
+      return active?.senderToken ? active : (sessions[0] || null);
+    } catch { return sessions[0] || null; }
+  }
+
+  function persistSessions() {
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
+    if (session) localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+    else localStorage.removeItem(STORAGE_KEY);
   }
 
   function saveSession(next) {
-    if (!next || next.senderToken !== session?.senderToken) {
-      localStorage.removeItem(USAGE_KEY);
-      tvUsage = null;
-    }
-    session = next;
     if (next) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      const index = sessions.findIndex((item) => item.senderToken === next.senderToken);
+      if (index >= 0) sessions[index] = next;
+      else sessions.push(next);
+      session = next;
     } else {
-      localStorage.removeItem(STORAGE_KEY);
+      sessions = sessions.filter((item) => item.senderToken !== session?.senderToken);
+      session = sessions[0] || null;
     }
+    localStorage.removeItem(USAGE_KEY);
+    tvUsage = null;
+    persistSessions();
+  }
+
+  function switchSession(senderToken) {
+    const next = sessions.find((item) => item.senderToken === senderToken);
+    if (!next || next.senderToken === session?.senderToken) return;
+    session = next;
+    localStorage.removeItem(USAGE_KEY);
+    tvUsage = null;
+    persistSessions();
+    isAddingDevice = false;
+    renderView();
+  }
+
+  function renderDeviceManager() {
+    if (!el.deviceManager || !el.deviceList) return;
+    el.deviceManager.classList.toggle("hidden", sessions.length === 0);
+    el.deviceList.innerHTML = "";
+    sessions.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "device-row";
+      const info = document.createElement("div");
+      info.className = "device-row-info";
+      const name = document.createElement("strong");
+      name.textContent = item.device?.deviceName || "Tivi gia đình";
+      const detail = document.createElement("small");
+      detail.textContent = item.senderName || "Bố mẹ";
+      info.append(name, detail);
+      const actions = document.createElement("div");
+      actions.className = "device-row-actions";
+      if (item.senderToken === session?.senderToken) {
+        const current = document.createElement("span");
+        current.className = "pill pill-ok";
+        current.textContent = "Đang chọn";
+        actions.appendChild(current);
+      } else {
+        const select = document.createElement("button");
+        select.type = "button";
+        select.className = "btn btn-secondary";
+        select.textContent = "Chuyển sang";
+        select.addEventListener("click", () => switchSession(item.senderToken));
+        actions.appendChild(select);
+      }
+      row.append(info, actions);
+      el.deviceList.appendChild(row);
+    });
   }
 
   function showError(node, text) {
@@ -184,9 +254,10 @@
       if (sessionTickTimer) clearInterval(sessionTickTimer);
       return;
     }
-    el.pairView.classList.add("hidden");
+    el.pairView.classList.toggle("hidden", !isAddingDevice);
     el.mainView.classList.remove("hidden");
     el.tvStatusPill.classList.remove("hidden");
+    renderDeviceManager();
     el.headerSubtitle.textContent = `${session.device?.deviceName || "Tivi gia đình"} • ${session.senderName}`;
     el.headerSubtitle.classList.remove("hidden");
     fetchHistory();
@@ -560,6 +631,8 @@
         body: JSON.stringify({ pairCode, senderName })
       });
       saveSession(data);
+      isAddingDevice = false;
+      el.pairCodeInput.value = "";
       showTab("compose");
       renderView();
     } catch (err) {
@@ -867,10 +940,22 @@
   });
   el.pairSubmitBtn.addEventListener("click", handlePair);
   el.unpairBtn.addEventListener("click", () => {
-    if (confirm("Ngắt kết nối điện thoại khỏi tivi này?")) {
+    if (confirm("Xóa TV đang chọn khỏi danh sách trên điện thoại này? TV vẫn giữ kết nối với các điện thoại khác.")) {
       saveSession(null);
       renderView();
     }
+  });
+  el.addDeviceBtn?.addEventListener("click", () => {
+    isAddingDevice = true;
+    el.pairCodeInput.value = "";
+    showError(el.pairError, "");
+    renderView();
+    el.pairCodeInput.focus();
+  });
+  el.cancelPairBtn?.addEventListener("click", () => {
+    isAddingDevice = false;
+    showError(el.pairError, "");
+    renderView();
   });
   el.cameraInput.addEventListener("change", (e) => handlePickedFile(e.target.files?.[0]));
   el.galleryInput.addEventListener("change", (e) => handlePickedFile(e.target.files?.[0]));
