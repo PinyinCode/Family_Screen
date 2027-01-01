@@ -176,8 +176,12 @@ function registerTelegram(app, deps) {
     if (!d) return "Không tìm thấy TV đã ghép nối.";
     const lock = deps.ensureDeviceLock(d);
     const seen = d.lastSeenMs ? new Date(d.lastSeenMs).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Chưa có dữ liệu";
+    const usage = buildUsageResponse(d, Date.now());
+    const screenState = usage.tvScreenOn === true ? "🟢 Đang bật" :
+      usage.tvScreenOn === false ? "⚫ Đang tắt / Standby" : "⚪ Chưa có dữ liệu";
     return "📺 " + (d.deviceName || d.deviceId) +
-      "\nKết nối: " + (isOnline(d) ? "🟢 Online" : "⚪ Offline") +
+      "\nKết nối ứng dụng: " + (isOnline(d) ? "🟢 Online" : "⚪ Offline") +
+      "\nMàn hình TV: " + screenState +
       "\nKhóa: " + (lock.locked ? "🔒 Đang khóa" : "🔓 Đang mở") +
       "\nPIN: " + (lock.hasPin || (lock.pinSalt && lock.pinHash) ? "Đã thiết lập" : "Chưa thiết lập") +
       "\nStandby hỗ trợ: " + (lock.canStandby ? "Có" : "Chưa xác nhận") +
