@@ -231,12 +231,18 @@ class TvLockOverlay(
 
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> {
-                if (selectedKeypadIndex % 3 > 0) {
+                if (selectedKeypadIndex == 12) return
+                if (selectedKeypadIndex % 3 == 0) {
+                    // Recovery button is visually placed in the left information panel.
+                    selectKeypadIndexLocked(12)
+                } else {
                     selectKeypadIndexLocked(selectedKeypadIndex - 1)
                 }
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (selectedKeypadIndex % 3 < 2 && selectedKeypadIndex + 1 < keypadButtons.size) {
+                if (selectedKeypadIndex == 12) {
+                    selectKeypadIndexLocked(0)
+                } else if (selectedKeypadIndex % 3 < 2 && selectedKeypadIndex + 1 < keypadButtons.size) {
                     selectKeypadIndexLocked(selectedKeypadIndex + 1)
                 }
             }
