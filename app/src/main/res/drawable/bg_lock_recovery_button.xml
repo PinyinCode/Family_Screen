@@ -4,21 +4,21 @@
         <shape android:shape="rectangle">
             <solid android:color="#FF0284C7" />
             <corners android:radius="16dp" />
-            <stroke android:width="3dp" android:color="#FFE0F2FE" />
+            <stroke android:width="4dp" android:color="#FFE0F2FE" />
         </shape>
     </item>
     <item android:state_selected="true">
         <shape android:shape="rectangle">
-            <solid android:color="#FF075985" />
+            <solid android:color="#FF0369A1" />
             <corners android:radius="16dp" />
-            <stroke android:width="3dp" android:color="#FF7DD3FC" />
+            <stroke android:width="4dp" android:color="#FFA5F3FC" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="#FF075985" />
+            <solid android:color="#FF0369A1" />
             <corners android:radius="16dp" />
-            <stroke android:width="3dp" android:color="#FF7DD3FC" />
+            <stroke android:width="4dp" android:color="#FFA5F3FC" />
         </shape>
     </item>
     <item>
