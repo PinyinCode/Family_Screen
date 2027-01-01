@@ -1,3 +1,8 @@
+import java.io.File
+import java.net.URL
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
+
 // Google Services plugin intentionally disabled — Family Screen has zero GMS/Play Store dependency.
 // import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 
@@ -21,22 +26,22 @@ val prepareTdlib by tasks.registering {
     val archive = layout.buildDirectory.file("tdlib-cache/tdlib-android.zip").get().asFile
     if (!archive.exists()) {
       archive.parentFile.mkdirs()
-      val connection = java.net.URL(tdlibArchiveUrl).openConnection()
+      val connection = URL(tdlibArchiveUrl).openConnection()
       connection.connectTimeout = 30_000
       connection.readTimeout = 120_000
       connection.getInputStream().use { input -> archive.outputStream().use { output -> input.copyTo(output) } }
     }
-    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    val digest = MessageDigest.getInstance("SHA-256")
       .digest(archive.readBytes()).joinToString("") { "%02x".format(it) }
     check(digest == tdlibArchiveSha256) { "TDLib archive SHA-256 mismatch: $digest" }
 
     if (root.exists()) root.deleteRecursively()
     root.mkdirs()
     var extractedBytes = 0L
-    java.util.zip.ZipInputStream(archive.inputStream().buffered()).use { zip ->
+    ZipInputStream(archive.inputStream().buffered()).use { zip ->
       while (true) {
         val entry = zip.nextEntry ?: break
-        val target = root.resolve(entry.name).canonicalFile
+        val target = File(root, entry.name).canonicalFile
         check(target.toPath().startsWith(root.canonicalFile.toPath())) { "Unsafe path in TDLib archive" }
         if (entry.isDirectory) target.mkdirs() else {
           target.parentFile.mkdirs()
