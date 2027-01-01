@@ -36,6 +36,31 @@ function registerTelegram(app, deps) {
     if (!state.telegramDeviceSelections || typeof state.telegramDeviceSelections !== "object") state.telegramDeviceSelections = {};
     return state.telegramDeviceSelections;
   }
+  function controlModeMap() {
+    const state = deps.getState();
+    if (!state.telegramControlModes || typeof state.telegramControlModes !== "object") state.telegramControlModes = {};
+    return state.telegramControlModes;
+  }
+  function controlMode(userId) { return controlModeMap()[String(userId)] === "DIRECT" ? "DIRECT" : "RENDER"; }
+  function modeMenu(userId) {
+    const current = controlMode(userId);
+    return { inline_keyboard: [
+      [{ text: (current === "RENDER" ? "✓ " : "") + "Render Server", callback_data: "mode:render" }],
+      [{ text: (current === "DIRECT" ? "✓ " : "") + "Telegram Direct", callback_data: "mode:direct" }],
+      [{ text: "⬅️ Cài đặt", callback_data: "settings" }]
+    ] };
+  }
+  function directHelp(userId) {
+    const d = device(userId);
+    if (!d) return "Chưa chọn TV. Vào Cài đặt → Đổi TV trước.";
+    return "Gửi bằng tài khoản Telegram gia đình trong nhóm (không gửi cho Bot):\\n" +
+      "/fs status " + d.deviceId + "\\n" +
+      "/fs message " + d.deviceId + " nội dung tin nhắn\\n" +
+      "/fs lock " + d.deviceId + "\\n" +
+      "/fs unlock " + d.deviceId + "\\n" +
+      "/fs dismiss " + d.deviceId + "\\n\\n" +
+      "TV cần đăng nhập Telegram Direct và cấp quyền cho nhóm cùng thành viên trong ứng dụng TV.";
+  }
   function getSender(userId) {
     const pairs = pairedTvs();
     const selectedId = String(selectionMap()[String(userId)] || "");
@@ -85,6 +110,7 @@ function registerTelegram(app, deps) {
     [{ text: "🌙 Khóa + Standby", callback_data: "ask:lockstandby" }, { text: "⏻ Standby", callback_data: "ask:standby" }],
     [{ text: "🕘 Tin nhắn", callback_data: "history" }, { text: "📋 Nhật ký", callback_data: "audit" }],
     [{ text: "📺 Đổi TV", callback_data: "picktv" }, { text: "🗑 Xóa TV cũ", callback_data: "removetv" }],
+    [{ text: "🔀 Chế độ điều khiển", callback_data: "controlmode" }],
     [{ text: "⬅️ Menu chính", callback_data: "mainmenu" }]
   ] };
   function device(userId) {
@@ -103,7 +129,8 @@ function registerTelegram(app, deps) {
       "\nKhóa: " + (lock.locked ? "🔒 Đang khóa" : "🔓 Đang mở") +
       "\nPIN: " + (lock.hasPin || (lock.pinSalt && lock.pinHash) ? "Đã thiết lập" : "Chưa thiết lập") +
       "\nStandby hỗ trợ: " + (lock.canStandby ? "Có" : "Chưa xác nhận") +
-      "\nHoạt động gần nhất: " + seen;
+      "\nHoạt động gần nhất: " + seen +
+      "\nChế độ Telegram: " + (controlMode(userId) === "DIRECT" ? "Telegram Direct" : "Render Server");
   }
   function history(userId) {
     const activeSender = getSender(userId);
@@ -189,6 +216,7 @@ function registerTelegram(app, deps) {
     if (raw === "/tv" || raw === "/devices") { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
     if (raw === "/remove_tv" || raw === "/cleanup_tv") { const pick = removeTvPicker(); return send(chatId, pick.text, pick.keyboard || menu); }
     if (raw === "/settings") return send(chatId, "⚙️ Cài đặt Family Screen", settingsMenu);
+    if (raw === "/mode") return send(chatId, "🔀 Chọn chế độ điều khiển:", modeMenu(userId));
     if (raw === "/help") return send(chatId, "Lệnh: /tv, /remove_tv, /status, /settings, /history, /audit, /send nội dung, /menu. Tin nhắn văn bản thông thường cũng được chuyển lên TV.", menu);
     if (raw === "/status") return send(chatId, status(userId), menu);
     if (raw === "/history") return send(chatId, history(userId), menu);
@@ -198,6 +226,7 @@ function registerTelegram(app, deps) {
       return ask(chatId, raw.slice(1));
     }
     if (!device(userId)) { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
+    if (controlMode(userId) === "DIRECT") return send(chatId, "Bạn đang chọn Telegram Direct. Gửi lệnh trong nhóm bằng tài khoản Telegram gia đình, không gửi cho Bot.\\n\\n" + directHelp(userId), menu);
     const body = raw.startsWith("/send ") ? raw.slice(6).trim() : raw;
     const msg = await sendMessage(body, updateId, chatId, userId);
     const selectedDevice = device(userId);
@@ -238,6 +267,15 @@ function registerTelegram(app, deps) {
       }
     }
     if (data === "settings") return send(chatId, "⚙️ Cài đặt Family Screen – chọn chức năng cần dùng.", settingsMenu);
+    if (data === "controlmode") return send(chatId, "🔀 Chọn chế độ điều khiển:", modeMenu(userId));
+    if (data === "mode:render" || data === "mode:direct") {
+      controlModeMap()[userId] = data === "mode:direct" ? "DIRECT" : "RENDER";
+      await deps.saveStateNow();
+      deps.addAudit("TELEGRAM_CONTROL_MODE", "Telegram user " + userId + " chọn " + controlMode(userId));
+      return send(chatId, data === "mode:direct"
+        ? "✅ Đã chọn Telegram Direct. Từ giờ hãy gửi lệnh bằng tài khoản Telegram gia đình trong nhóm, không gửi cho Bot.\\n\\n" + directHelp(userId)
+        : "✅ Đã chọn Render Server. Các nút Bot điều khiển TV qua Render.", settingsMenu);
+    }
     if (data === "mainmenu") return send(chatId, "Family Screen – menu chính.", menu);
     if (data === "picktv") { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || settingsMenu); }
     if (data === "removetv") { const pick = removeTvPicker(); return send(chatId, pick.text, pick.keyboard || settingsMenu); }
@@ -272,6 +310,7 @@ function registerTelegram(app, deps) {
     if (data === "audit") return send(chatId, audit(userId), settingsMenu);
     if (data.indexOf("ask:") === 0) {
       if (!device(userId)) { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
+      if (controlMode(userId) === "DIRECT") return send(chatId, "Đang dùng Telegram Direct. Hãy gửi lệnh trực tiếp trong nhóm bằng tài khoản gia đình.\\n\\n" + directHelp(userId), settingsMenu);
       return ask(chatId, data.slice(4));
     }
     if (data === "cancel") return send(chatId, "Đã hủy thao tác.", settingsMenu);
