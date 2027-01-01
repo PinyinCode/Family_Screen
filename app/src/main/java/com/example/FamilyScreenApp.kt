@@ -123,7 +123,7 @@ class FamilyScreenApp : Application() {
             onMessageDisplayed = { msg ->
                 appScope.launch {
                     database.messageDao().markDisplayed(msg.id, System.currentTimeMillis())
-                    if (!msg.isLocalTest) {
+                    if (!msg.isLocalTest && !msg.id.startsWith("tg-direct-")) {
                         webSocketManager.sendAck(msg.id, "DISPLAYED")
                         val s = settingsStore.getSnapshot()
                         cloudClient.sendMessageAck(s.serverUrl, s.deviceToken, msg.id, "DISPLAYED")
@@ -131,9 +131,11 @@ class FamilyScreenApp : Application() {
                 }
             },
             onClosedByRemote = { msg ->
-                appScope.launch {
-                    val s = settingsStore.getSnapshot()
-                    cloudClient.sendMessageAck(s.serverUrl, s.deviceToken, msg.id, "CLOSED_BY_REMOTE")
+                if (!msg.id.startsWith("tg-direct-")) {
+                    appScope.launch {
+                        val s = settingsStore.getSnapshot()
+                        cloudClient.sendMessageAck(s.serverUrl, s.deviceToken, msg.id, "CLOSED_BY_REMOTE")
+                    }
                 }
             },
             onLockRequestedAfterCountdown = { standbyAfter ->
@@ -281,9 +283,9 @@ class FamilyScreenApp : Application() {
         return when (command.action) {
             com.example.telegramdirect.TelegramDirectCommandParser.Action.STATUS -> {
                 val current = settingsStore.getSnapshot()
-                "TV: ${current.deviceName} ( ${current.deviceId} )\\n" +
-                    "Trạng thái: ${if (current.tvLocked) "ĐANG KHÓA" else "ĐANG MỞ"}\\n" +
-                    "Mạng: Wi-Fi/Render độc lập với Telegram Direct\\n" +
+                "TV: ${current.deviceName} (${current.deviceId})\n" +
+                    "Trạng thái: ${if (current.tvLocked) "ĐANG KHÓA" else "ĐANG MỞ"}\n" +
+                    "Mạng: Wi-Fi/Render độc lập với Telegram Direct\n" +
                     "PIN cục bộ: ${if (current.hasLockPin) "Đã cài" else "Chưa cài"}"
             }
             com.example.telegramdirect.TelegramDirectCommandParser.Action.MESSAGE -> {
