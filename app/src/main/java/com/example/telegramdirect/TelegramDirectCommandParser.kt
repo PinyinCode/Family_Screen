@@ -133,6 +133,7 @@ object TelegramDirectCommandParser {
             "xac nhan tat tv" to Action.CONFIRM_STANDBY,
             "xac nhan tat man hinh" to Action.CONFIRM_STANDBY,
             "tat man hinh" to Action.STANDBY,
+            "tat" to Action.STANDBY,
             "tat tv" to Action.STANDBY,
             "ngu" to Action.STANDBY,
             "dong thong bao" to Action.DISMISS,
