@@ -23,7 +23,7 @@ class TelegramDirectSecretStore(context: Context) {
         val cleanId = apiId.trim()
         val cleanHash = apiHash.trim()
         require(cleanId.matches(Regex("[1-9][0-9]{3,9}"))) { "API ID phải là số hợp lệ." }
-        require(cleanHash.matches(Regex("[a-fA-F0-9]{20,64}"))) { "API Hash không đúng định dạng." }
+        require(cleanHash.matches(Regex("[a-fA-F0-9]{32}"))) { "API Hash phải có đúng 32 ký tự hexadecimal." }
         val encrypted = encrypt(cleanHash.toByteArray(Charsets.UTF_8))
         check(preferences.edit()
             .putString(KEY_API_ID, cleanId)

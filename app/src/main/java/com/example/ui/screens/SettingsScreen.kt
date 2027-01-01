@@ -33,6 +33,8 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -54,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -135,6 +138,7 @@ fun SettingsScreen(
     var telegramApiHashInput by remember { mutableStateOf("") }
     var telegramApiError by remember { mutableStateOf<String?>(null) }
     var telegramApiSaved by remember { mutableStateOf(false) }
+    var showTelegramApiHash by remember { mutableStateOf(false) }
     var telegramPhoneInput by remember { mutableStateOf("") }
     var telegramCodeInput by remember { mutableStateOf("") }
     var telegramPasswordInput by remember { mutableStateOf("") }
@@ -637,18 +641,53 @@ fun SettingsScreen(
                         )
                         OutlinedTextField(
                             value = telegramApiHashInput,
-                            onValueChange = { telegramApiHashInput = it; telegramApiError = null; telegramApiSaved = false },
-                            label = { Text("API Hash (được mã hóa khi lưu)") },
+                            onValueChange = {
+                                telegramApiHashInput = it.filterNot(Char::isWhitespace)
+                                telegramApiError = null
+                                telegramApiSaved = false
+                            },
+                            label = { Text("API Hash (32 ký tự hex)") },
                             singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
+                            visualTransformation = if (showTelegramApiHash) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { showTelegramApiHash = !showTelegramApiHash },
+                                    modifier = Modifier.testTag("settings_telegram_api_hash_visibility")
+                                ) {
+                                    Icon(
+                                        imageVector = if (showTelegramApiHash) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                        contentDescription = if (showTelegramApiHash) "Ẩn API Hash" else "Hiện API Hash"
+                                    )
+                                }
+                            },
+                            supportingText = {
+                                val validHash = telegramApiHashInput.matches(Regex("[a-fA-F0-9]{32}"))
+                                Text(
+                                    when {
+                                        telegramApiHashInput.isBlank() -> "Nhập đủ 32 ký tự hexadecimal. Bấm biểu tượng con mắt để kiểm tra."
+                                        validHash -> "Đúng định dạng: 32/32 ký tự hexadecimal."
+                                        else -> "Chưa đúng định dạng: ${telegramApiHashInput.length}/32 ký tự hexadecimal."
+                                    },
+                                    color = if (telegramApiHashInput.isBlank() || validHash) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                                )
+                            },
                             modifier = Modifier.fillMaxWidth().testTag("settings_telegram_api_hash")
                         )
                         Button(
                             onClick = {
-                                onSaveTelegramDirectApiCredentials(telegramApiIdInput, telegramApiHashInput) { error ->
+                                if (!telegramApiHashInput.matches(Regex("[a-fA-F0-9]{32}"))) {
+                                    telegramApiError = "API Hash phải có đúng 32 ký tự hexadecimal (0–9, a–f)."
+                                    telegramApiSaved = false
+                                } else {
+                                    onSaveTelegramDirectApiCredentials(telegramApiIdInput, telegramApiHashInput) { error ->
                                     telegramApiError = error
                                     telegramApiSaved = error == null
-                                    if (error == null) { telegramApiIdInput = ""; telegramApiHashInput = "" }
+                                        if (error == null) {
+                                            telegramApiIdInput = ""
+                                            telegramApiHashInput = ""
+                                            showTelegramApiHash = false
+                                        }
+                                    }
                                 }
                             },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_telegram_save_api_credentials")
