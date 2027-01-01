@@ -41,6 +41,15 @@ class TelegramGatewayPoller(
     @Volatile private var botToken = ""
 
     fun start() {
+        prefs.edit().putBoolean("enabled", true).apply()
+        startInternal()
+    }
+
+    fun startIfEnabled() {
+        if (prefs.getBoolean("enabled", false)) startInternal()
+    }
+
+    private fun startInternal() {
         if (job?.isActive == true) return
         stopping = false
         job = scope.launch {
@@ -51,6 +60,7 @@ class TelegramGatewayPoller(
     }
 
     fun stop() {
+        prefs.edit().putBoolean("enabled", false).apply()
         stopping = true
         job?.cancel()
         job = null
@@ -119,8 +129,8 @@ class TelegramGatewayPoller(
         val userId = callback.optJSONObject("from")?.optLong("id") ?: return
         val callbackId = callback.optString("id")
         val message = callback.optJSONObject("message")
-        val chat = message?.optJSONObject("chat")
-        val chatId = chat?.optLong("id") ?: return
+        val chat = message?.optJSONObject("chat") ?: return
+        val chatId = chat.optLong("id")
         val chatType = chat.optString("type")
         if (userId !in allowedUsers || (chatType != "private" && chatId != groupId)) {
             answerCallback(callbackId, "Tài khoản hoặc nhóm chưa được cấp quyền.")
@@ -170,6 +180,7 @@ class TelegramGatewayPoller(
                 answerCallback(callbackId, "Đang chuyển về Render…")
                 restoreWebhook(serverUrl)
                 runCatching { lease(serverUrl, "release", botToken) }
+                prefs.edit().putBoolean("enabled", false).apply()
                 stopping = true
                 app.logger.info("FS_TG_GATEWAY", "Đã nhường quyền nhận callback về Render.")
             }
@@ -186,19 +197,19 @@ class TelegramGatewayPoller(
             answerCallback(callbackId, "Hãy chọn TV trước.")
             return
         }
-        val command = when (action) {
-            "lock" -> "lock"
-            "unlock" -> "unlock"
-            "standby" -> "off"
-            "lockstandby" -> "lock"
-            "status" -> "status"
+        val commands = when (action) {
+            "lock" -> listOf("lock")
+            "unlock" -> listOf("unlock")
+            "standby" -> listOf("off", "confirm-off")
+            "lockstandby" -> listOf("lock", "off", "confirm-off")
+            "status" -> listOf("status")
             else -> {
                 answerCallback(callbackId, "Thao tác không hỗ trợ.")
                 return
             }
         }
         runCatching {
-            sendMessage(groupId, "/fs $command $targetId")
+            commands.forEach { command -> sendMessage(groupId, "/fs $command $targetId") }
         }.onSuccess {
             answerCallback(callbackId, "Đã chuyển lệnh đến $targetId.")
             if (action == "lockstandby") sendMessage(replyChat, "Đã gửi lệnh khóa. Muốn tắt màn hình, gửi tiếp lệnh Standby.")
