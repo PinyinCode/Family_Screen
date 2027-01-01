@@ -233,7 +233,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         check(result.optBoolean("is_bot")) { "Token này không thuộc Telegram Bot." }
                         result.optString("username").takeIf { it.isNotBlank() }
                     }
-                }.also { app.telegramDirectSecretStore.saveBotToken(clean) }
+                }.also {
+                    app.telegramDirectSecretStore.saveBotToken(clean)
+                    FamilyScreenService.start(app, FamilyScreenService.ACTION_START_TELEGRAM_GATEWAY)
+                }
             }.onSuccess { username ->
                 onResult(if (username.isNullOrBlank()) "Đã xác thực và lưu Bot Token." else "Đã xác thực bot @$username và lưu token mã hóa trên TV này.")
             }.onFailure { onResult(it.message ?: "Không xác thực được Bot Token.") }
@@ -241,6 +244,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearTelegramGatewayBotToken() {
+        FamilyScreenService.start(app, FamilyScreenService.ACTION_STOP_TELEGRAM_GATEWAY)
         app.telegramDirectSecretStore.clearBotToken()
     }
 
