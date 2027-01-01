@@ -347,6 +347,10 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                     onSaveTelegramDirectApiCredentials = { apiId, apiHash, result ->
                         viewModel.saveTelegramDirectApiCredentials(apiId, apiHash, result)
                     },
+                    onSaveTelegramGatewayBotToken = { token, result ->
+                        viewModel.saveTelegramGatewayBotToken(token, result)
+                    },
+                    onClearTelegramGatewayBotToken = { viewModel.clearTelegramGatewayBotToken() },
                     telegramDirectState = telegramDirectState,
                     onStartTelegramDirect = { viewModel.startTelegramDirect() },
                     onDisconnectTelegramDirect = { viewModel.disconnectTelegramDirect() },

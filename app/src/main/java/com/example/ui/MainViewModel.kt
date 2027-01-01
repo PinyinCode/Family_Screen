@@ -31,6 +31,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
 
 enum class AppDestination(val labelVi: String) {
     HOME("Thử ngay"),
@@ -211,6 +216,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun submitTelegramPassword(value: String) = app.telegramDirectClient.submitPassword(value)
     fun submitTelegramEmail(value: String) = app.telegramDirectClient.submitEmail(value)
     fun submitTelegramEmailCode(value: String) = app.telegramDirectClient.submitEmailCode(value)
+
+    fun saveTelegramGatewayBotToken(token: String, onResult: (String?) -> Unit = {}) {
+        viewModelScope.launch {
+            val clean = token.trim()
+            runCatching {
+                require(clean.matches(Regex("[0-9]{5,15}:[A-Za-z0-9_-]{20,}"))) { "Bot Token không đúng định dạng." }
+                withContext(Dispatchers.IO) {
+                    val request = Request.Builder().url("https://api.telegram.org/bot$clean/getMe").get().build()
+                    OkHttpClient().newCall(request).execute().use { response ->
+                        val body = response.body?.string().orEmpty()
+                        check(response.isSuccessful) { "Telegram không xác thực được Bot Token (HTTP ${response.code})." }
+                        val json = JSONObject(body)
+                        check(json.optBoolean("ok")) { "Bot Token không hợp lệ hoặc bot chưa sẵn sàng." }
+                        val result = json.optJSONObject("result") ?: error("Telegram không trả thông tin bot.")
+                        check(result.optBoolean("is_bot")) { "Token này không thuộc Telegram Bot." }
+                        result.optString("username").takeIf { it.isNotBlank() }
+                    }
+                }.also { app.telegramDirectSecretStore.saveBotToken(clean) }
+            }.onSuccess { username ->
+                onResult(if (username.isNullOrBlank()) "Đã xác thực và lưu Bot Token." else "Đã xác thực bot @$username và lưu token mã hóa trên TV này.")
+            }.onFailure { onResult(it.message ?: "Không xác thực được Bot Token.") }
+        }
+    }
+
+    fun clearTelegramGatewayBotToken() {
+        app.telegramDirectSecretStore.clearBotToken()
+    }
 
     fun saveTelegramDirectApiCredentials(apiId: String, apiHash: String, onResult: (String?) -> Unit = {}) {
         viewModelScope.launch {

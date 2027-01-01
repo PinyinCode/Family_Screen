@@ -112,6 +112,8 @@ fun SettingsScreen(
     onToggleFocusImportant: (Boolean) -> Unit,
     onSaveTelegramDirectAuthorization: (groupId: String, allowedUserIds: String, onResult: (String?) -> Unit) -> Unit = { _, _, result -> result(null) },
     onSaveTelegramDirectApiCredentials: (apiId: String, apiHash: String, onResult: (String?) -> Unit) -> Unit = { _, _, result -> result(null) },
+    onSaveTelegramGatewayBotToken: (token: String, onResult: (String?) -> Unit) -> Unit = { _, result -> result(null) },
+    onClearTelegramGatewayBotToken: () -> Unit = {},
     telegramDirectState: com.example.telegramdirect.TelegramDirectClient.State = com.example.telegramdirect.TelegramDirectClient.State.Stopped,
     onStartTelegramDirect: () -> Unit = {},
     onDisconnectTelegramDirect: () -> Unit = {},
@@ -144,6 +146,9 @@ fun SettingsScreen(
     var telegramApiError by remember { mutableStateOf<String?>(null) }
     var telegramApiSaved by remember { mutableStateOf(false) }
     var showTelegramApiHash by remember { mutableStateOf(false) }
+    var telegramGatewayTokenInput by remember { mutableStateOf("") }
+    var telegramGatewayTokenError by remember { mutableStateOf<String?>(null) }
+    var telegramGatewayTokenSaved by remember { mutableStateOf(false) }
     var telegramPhoneInput by remember { mutableStateOf("") }
     var telegramCodeInput by remember { mutableStateOf("") }
     var telegramPasswordInput by remember { mutableStateOf("") }
@@ -784,6 +789,42 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                             Text(telegramConfigError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                         } else if (telegramConfigSaved) {
                             Text("Đã lưu Group ID và danh sách User ID.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Text("Bot API Token cho TV Gateway", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Chỉ nhập token trên TV được chọn làm Gateway. Token được mã hóa bằng Android Keystore và không hiển thị lại sau khi lưu. Không nhập token này trên các TV đích.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = telegramGatewayTokenInput,
+                            onValueChange = { telegramGatewayTokenInput = it.trim(); telegramGatewayTokenError = null; telegramGatewayTokenSaved = false },
+                            label = { Text("TELEGRAM_BOT_TOKEN") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
+                            modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings_telegram_gateway_bot_token")
+                        )
+                        Button(
+                            onClick = {
+                                onSaveTelegramGatewayBotToken(telegramGatewayTokenInput) { result ->
+                                    telegramGatewayTokenError = result?.takeIf { !it.startsWith("Đã xác thực") }
+                                    telegramGatewayTokenSaved = result?.startsWith("Đã xác thực") == true
+                                    if (telegramGatewayTokenSaved) telegramGatewayTokenInput = ""
+                                    if (result != null && !telegramGatewayTokenSaved) telegramGatewayTokenError = result
+                                }
+                            },
+                            enabled = telegramGatewayTokenInput.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_telegram_gateway_bot_token_save")
+                        ) { Text("Xác thực và lưu token Gateway") }
+                        OutlinedButton(
+                            onClick = { onClearTelegramGatewayBotToken(); telegramGatewayTokenInput = ""; telegramGatewayTokenSaved = false; telegramGatewayTokenError = null },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Xóa token đã lưu trên TV này") }
+                        if (!telegramGatewayTokenError.isNullOrBlank()) {
+                            Text(telegramGatewayTokenError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                        } else if (telegramGatewayTokenSaved) {
+                            Text("Đã lưu token Gateway an toàn.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                         }
                         Text("Đăng nhập Telegram trên TV", style = MaterialTheme.typography.titleMedium)
                         Text(

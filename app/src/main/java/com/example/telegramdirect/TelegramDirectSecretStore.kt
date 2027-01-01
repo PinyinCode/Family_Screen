@@ -55,6 +55,29 @@ class TelegramDirectSecretStore(context: Context) {
     @Synchronized
     fun hasApiCredentials(): Boolean = getApiCredentials() != null
 
+    /** Bot token is stored only on the selected Gateway TV, encrypted with Android Keystore. */
+    @Synchronized
+    fun saveBotToken(token: String) {
+        val clean = token.trim()
+        require(clean.matches(Regex("[0-9]{5,15}:[A-Za-z0-9_-]{20,}"))) { "Bot Token không đúng định dạng." }
+        val encrypted = encrypt(clean.toByteArray(Charsets.UTF_8))
+        check(preferences.edit().putString(KEY_BOT_TOKEN, encrypted).commit()) { "Không lưu được Bot Token." }
+    }
+
+    @Synchronized
+    fun getBotToken(): String? {
+        val encrypted = preferences.getString(KEY_BOT_TOKEN, null) ?: return null
+        return runCatching { decrypt(encrypted).toString(Charsets.UTF_8) }.getOrNull()
+    }
+
+    @Synchronized
+    fun hasBotToken(): Boolean = !getBotToken().isNullOrBlank()
+
+    @Synchronized
+    fun clearBotToken() {
+        preferences.edit().remove(KEY_BOT_TOKEN).commit()
+    }
+
     @Synchronized
     fun clear() {
         preferences.edit().clear().commit()
@@ -102,6 +125,7 @@ class TelegramDirectSecretStore(context: Context) {
         const val KEY_API_ID = "api_id"
         const val KEY_API_HASH = "api_hash"
         const val KEY_DATABASE_KEY = "database_encryption_key"
+        const val KEY_BOT_TOKEN = "bot_api_token"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_SIZE = 12
     }
