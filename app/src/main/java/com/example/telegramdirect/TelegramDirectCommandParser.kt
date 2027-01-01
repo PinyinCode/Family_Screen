@@ -1,0 +1,91 @@
+package com.example.telegramdirect
+
+/**
+ * Parses a deliberately small set of Telegram group commands.
+ * Authentication of chatId/senderId must come from the Telegram client update;
+ * this class never treats message text or a hash as proof of identity.
+ */
+object TelegramDirectCommandParser {
+    private const val MAX_AGE_SECONDS = 120L
+    private const val MAX_FUTURE_SKEW_SECONDS = 30L
+    private const val MAX_MESSAGE_LENGTH = 500
+    private val deviceIdPattern = Regex("TV-[A-Z0-9]{8}")
+
+    enum class Action { STATUS, MESSAGE, LOCK, UNLOCK, DISMISS }
+
+    data class Command(
+        val action: Action,
+        val targetDeviceId: String,
+        val message: String? = null,
+        val chatId: Long,
+        val senderUserId: Long,
+        val telegramMessageId: Long
+    )
+
+    enum class Rejection {
+        WRONG_GROUP, UNKNOWN_SENDER, WRONG_DEVICE, INVALID_MESSAGE_ID,
+        STALE_MESSAGE, FUTURE_MESSAGE, REPLAYED_MESSAGE, FORWARDED_MESSAGE,
+        EDITED_MESSAGE, MALFORMED_COMMAND, UNSUPPORTED_COMMAND
+    }
+
+    sealed interface Result {
+        data class Accepted(val command: Command, val replayKey: String) : Result
+        data class Rejected(val reason: Rejection) : Result
+    }
+
+    fun parse(
+        text: String,
+        chatId: Long,
+        senderUserId: Long,
+        targetDeviceId: String,
+        telegramMessageId: Long,
+        messageDateSeconds: Long,
+        nowSeconds: Long,
+        allowedGroupId: Long,
+        allowedSenderIds: Set<Long>,
+        seenReplayKeys: Set<String> = emptySet(),
+        isForwarded: Boolean = false,
+        isEdited: Boolean = false
+    ): Result {
+        if (chatId != allowedGroupId) return reject(Rejection.WRONG_GROUP)
+        if (senderUserId !in allowedSenderIds) return reject(Rejection.UNKNOWN_SENDER)
+        if (!deviceIdPattern.matches(targetDeviceId)) return reject(Rejection.WRONG_DEVICE)
+        if (telegramMessageId <= 0L) return reject(Rejection.INVALID_MESSAGE_ID)
+        if (isForwarded) return reject(Rejection.FORWARDED_MESSAGE)
+        if (isEdited) return reject(Rejection.EDITED_MESSAGE)
+        if (messageDateSeconds > nowSeconds + MAX_FUTURE_SKEW_SECONDS) return reject(Rejection.FUTURE_MESSAGE)
+        if (nowSeconds - messageDateSeconds > MAX_AGE_SECONDS) return reject(Rejection.STALE_MESSAGE)
+
+        val replayKey = "$chatId:$telegramMessageId"
+        if (replayKey in seenReplayKeys) return reject(Rejection.REPLAYED_MESSAGE)
+
+        val normalized = text.trim()
+        if (normalized.isEmpty() || normalized.length > MAX_MESSAGE_LENGTH + 64) {
+            return reject(Rejection.MALFORMED_COMMAND)
+        }
+        val match = Regex("^/fs\\s+(status|message|lock|unlock|dismiss)\\s+(TV-[A-Z0-9]{8})(?:\\s+([\\s\\S]*))?$").matchEntire(normalized)
+            ?: return reject(Rejection.UNSUPPORTED_COMMAND)
+        val action = when (match.groupValues[1]) {
+            "status" -> Action.STATUS
+            "message" -> Action.MESSAGE
+            "lock" -> Action.LOCK
+            "unlock" -> Action.UNLOCK
+            "dismiss" -> Action.DISMISS
+            else -> return reject(Rejection.UNSUPPORTED_COMMAND)
+        }
+        val parsedDeviceId = match.groupValues[2]
+        if (parsedDeviceId != targetDeviceId) return reject(Rejection.WRONG_DEVICE)
+        val body = match.groupValues.getOrNull(3)?.trim()?.takeIf { it.isNotEmpty() }
+        if (action == Action.MESSAGE && (body.isNullOrBlank() || body.length > MAX_MESSAGE_LENGTH)) {
+            return reject(Rejection.MALFORMED_COMMAND)
+        }
+        if (action != Action.MESSAGE && body != null) return reject(Rejection.MALFORMED_COMMAND)
+
+        return Result.Accepted(
+            Command(action, parsedDeviceId, body, chatId, senderUserId, telegramMessageId),
+            replayKey
+        )
+    }
+
+    private fun reject(reason: Rejection) = Result.Rejected(reason)
+}
