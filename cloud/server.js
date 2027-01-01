@@ -910,8 +910,12 @@ app.get("/api/tv/pin-reset-status", (req, res) => {
 });
 
 app.post("/api/tv/name", async (req, res) => {
-  const device = findDevice(extractBearer(req));
-  if (!device) return res.status(401).json({ error: "Chưa xác thực tivi." });
+  const token = extractBearer(req);
+  const sender = findSender(token);
+  const device = sender
+    ? getState().devices.find((item) => item.deviceId === sender.deviceId && !item.revoked)
+    : findDevice(token);
+  if (!device) return res.status(401).json({ error: "Chưa xác thực TV hoặc kết nối điện thoại." });
   const deviceName = String(req.body?.deviceName || "").trim();
   if (!deviceName || deviceName.length > 60) {
     return res.status(400).json({ error: "Tên TV phải có từ 1 đến 60 ký tự." });
