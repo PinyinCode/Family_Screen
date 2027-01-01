@@ -263,6 +263,7 @@ class FamilyScreenApp : Application() {
             chatId = chatId,
             senderUserId = senderUserId,
             targetDeviceId = settings.deviceId,
+            targetDeviceName = settings.deviceName,
             telegramMessageId = telegramMessageId,
             messageDateSeconds = messageDateSeconds,
             nowSeconds = System.currentTimeMillis() / 1000L,
