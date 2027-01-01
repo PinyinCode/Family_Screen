@@ -70,7 +70,8 @@ function registerTelegram(app, deps) {
     [{ text: "💬 Nhắn tin", callback_data: "compose" }, { text: "📺 Trạng thái TV", callback_data: "status" }],
     [{ text: "🔒 Khóa TV", callback_data: "ask:lock" }, { text: "🔓 Mở khóa", callback_data: "ask:unlock" }],
     [{ text: "🌙 Khóa + Standby", callback_data: "ask:lockstandby" }, { text: "⏻ Standby", callback_data: "ask:standby" }],
-    [{ text: "🕘 Tin nhắn", callback_data: "history" }, { text: "📋 Nhật ký", callback_data: "audit" }]
+    [{ text: "🕘 Tin nhắn", callback_data: "history" }, { text: "📋 Nhật ký", callback_data: "audit" }],
+    [{ text: "📺 Đổi TV", callback_data: "picktv" }]
   ] };
   function device(userId) {
     const activeSender = getSender(userId);
@@ -173,10 +174,11 @@ function registerTelegram(app, deps) {
     if (raw === "/status") return send(chatId, status(userId), menu);
     if (raw === "/history") return send(chatId, history(userId), menu);
     if (raw === "/audit") return send(chatId, audit(userId), menu);
-    if (raw === "/lock") return ask(chatId, "lock");
-    if (raw === "/unlock") return ask(chatId, "unlock");
-    if (raw === "/standby") return ask(chatId, "standby");
-    if (raw === "/lockstandby") return ask(chatId, "lockstandby");
+    if (raw === "/lock" || raw === "/unlock" || raw === "/standby" || raw === "/lockstandby") {
+      if (!device(userId)) { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
+      return ask(chatId, raw.slice(1));
+    }
+    if (!device(userId)) { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
     const body = raw.startsWith("/send ") ? raw.slice(6).trim() : raw;
     const msg = await sendMessage(body, updateId, chatId, userId);
     const selectedDevice = device(userId);
