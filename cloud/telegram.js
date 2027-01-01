@@ -180,8 +180,11 @@ function registerTelegram(app, deps) {
     // Telegram group commands may be addressed as /command@BotUsername.
     raw = raw.replace(/^([/][a-z0-9_]+)@[a-z0-9_]+(?=\s|$)/i, "$1");
     if (raw === "/start" || raw === "/menu" || raw === "Menu") {
-      const pick = tvPicker(userId);
-      return send(chatId, "Family Screen – bảng điều khiển.\n" + pick.text + "\nChọn TV trước khi gửi tin nhắn hoặc điều khiển.", pick.keyboard || menu);
+      const selected = device(userId);
+      const selectedLabel = selected
+        ? "\nTV đang chọn: " + (selected.deviceName || selected.deviceId)
+        : "\nChưa chọn TV. Mở Cài đặt → Đổi TV để chọn thiết bị.";
+      return send(chatId, "Family Screen – bảng điều khiển." + selectedLabel, menu);
     }
     if (raw === "/tv" || raw === "/devices") { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
     if (raw === "/remove_tv" || raw === "/cleanup_tv") { const pick = removeTvPicker(); return send(chatId, pick.text, pick.keyboard || menu); }
