@@ -153,7 +153,7 @@ class CloudPairingClient {
                     .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType())).build()
                 client.newCall(req).execute().use { res ->
                     val body = res.body?.string().orEmpty()
-                    if (!res.isSuccessful) error(runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty().ifBlank { "Không gửi được yêu cầu Telegram (HTTP \${res.code})." })
+                    if (!res.isSuccessful) error(runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty().ifBlank { "Không gửi được yêu cầu Telegram (HTTP ${res.code})." })
                 }
             }
         }
@@ -168,7 +168,7 @@ class CloudPairingClient {
                     .addHeader("Authorization", "Bearer $deviceToken").get().build()
                 client.newCall(req).execute().use { res ->
                     val body = res.body?.string().orEmpty()
-                    if (!res.isSuccessful) error("Không kiểm tra được duyệt Telegram (HTTP \${res.code}).")
+                    if (!res.isSuccessful) error("Không kiểm tra được duyệt Telegram (HTTP ${res.code}).")
                     val json = JSONObject(body)
                     PinResetStatus(json.optString("status", "PENDING"), json.optString("resetToken"))
                 }
@@ -186,7 +186,7 @@ class CloudPairingClient {
                 .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
             client.newCall(req).execute().use { res ->
                 val body = res.body?.string().orEmpty()
-                if (!res.isSuccessful) error(runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty().ifBlank { "Không lưu được PIN mới (HTTP \${res.code})." })
+                if (!res.isSuccessful) error(runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty().ifBlank { "Không lưu được PIN mới (HTTP ${res.code})." })
                 val json = JSONObject(body)
                 Triple(json.getString("pinSalt"), json.getString("pinHash"), json.getLong("pinVersion"))
             }
