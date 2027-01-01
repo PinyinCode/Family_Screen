@@ -106,6 +106,7 @@ fun SettingsScreen(
     telegramDirectState: com.example.telegramdirect.TelegramDirectClient.State = com.example.telegramdirect.TelegramDirectClient.State.Stopped,
     onStartTelegramDirect: () -> Unit = {},
     onDisconnectTelegramDirect: () -> Unit = {},
+    onLogoutTelegramDirect: () -> Unit = {},
     onSubmitTelegramPhone: (String) -> Unit = {},
     onSubmitTelegramCode: (String) -> Unit = {},
     onSubmitTelegramPassword: (String) -> Unit = {},
@@ -720,6 +721,7 @@ fun SettingsScreen(
                             }
                             com.example.telegramdirect.TelegramDirectClient.State.Connected -> {
                                 OutlinedButton(onClick = onDisconnectTelegramDirect, modifier = Modifier.fillMaxWidth()) { Text("Ngắt kết nối tạm thời") }
+                                OutlinedButton(onClick = onLogoutTelegramDirect, modifier = Modifier.fillMaxWidth()) { Text("Đăng xuất tài khoản Telegram khỏi TV") }
                             }
                             else -> Unit
                         }
