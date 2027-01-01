@@ -340,6 +340,9 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                     onChangeDuration = { viewModel.updateOverlayDuration(it) },
                     onChangePosition = { viewModel.updateOverlayPosition(it) },
                     onToggleFocusImportant = { viewModel.updateAllowFocusForImportant(it) },
+                    onSaveTelegramDirectAuthorization = { groupId, userIds, result ->
+                        viewModel.updateTelegramDirectAuthorization(groupId, userIds, result)
+                    },
                     onSaveLockPin = { currentPin, newPin, onResult ->
                         viewModel.setLockPinFromTv(currentPin, newPin, onResult)
                     },
