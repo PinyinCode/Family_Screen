@@ -121,10 +121,7 @@ class TelegramGatewayPoller(
             for (i in 0 until array.length()) {
                 val update = array.optJSONObject(i) ?: continue
                 val updateId = update.optLong("update_id", -1L)
-                if (updateId >= 0L) {
-                    offset = updateId + 1L
-                    prefs.edit().putLong("update_offset", offset).apply()
-                }
+                if (updateId >= 0L) offset = updateId + 1L
                 val callback = update.optJSONObject("callback_query")
                 if (callback != null) {
                     handleCallback(callback, groupId, allowedUsers, settings.serverUrl)
@@ -132,6 +129,7 @@ class TelegramGatewayPoller(
                     val message = update.optJSONObject("message")
                     if (message != null) handleMessage(message, groupId, allowedUsers)
                 }
+                if (updateId >= 0L) prefs.edit().putLong("update_offset", offset).apply()
                 if (stopping) break
             }
         }
