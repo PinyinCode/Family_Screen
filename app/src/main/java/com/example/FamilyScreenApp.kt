@@ -1,6 +1,9 @@
 package com.example
 
 import android.app.Application
+import android.media.AudioManager
+import android.view.KeyEvent
+import android.os.SystemClock
 import coil.ImageLoader
 import com.example.data.local.AppDatabase
 import com.example.data.local.DiagnosticLogBuffer
@@ -384,7 +387,14 @@ class FamilyScreenApp : Application() {
         val updated = settingsStore.setTvLocked(locked = true, message = message, version = version)
         isTvLockedCached = true
         overlayManager.clearAll()
-        TvPowerAccessibilityService.goHomeOrIntent(this)
+        // Keep the currently viewed app in the foreground. Pause its media session
+        // before covering it with the local child-lock overlay; never navigate Home.
+        runCatching {
+            val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+            val downTime = SystemClock.uptimeMillis()
+            audio.dispatchMediaKeyEvent(KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
+            audio.dispatchMediaKeyEvent(KeyEvent(downTime, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
+        }.onFailure { logger.warn("FS_LOCK", "Không gửi được lệnh tạm dừng media: ${it.message}") }
         tvLockOverlay.show(updated.tvLockMessage)
         if (standby) {
             val triedA11y = TvPowerAccessibilityService.sleepOnlyIfConnected(delayMs = 450L) { hardwareSlept ->
