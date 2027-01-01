@@ -853,6 +853,7 @@ app.post("/api/tv/pin", (req, res) => {
   ls.hasPin = true;
   ls.pinVersion = version;
   ls.pinResetRequest = null;
+  ls.pinResetGrant = null;
   saveStateNow();
   sendToTv(device.deviceId, { type: "TV_SET_PIN", pinSalt: salt, pinHash: hash, pinVersion: version, ts: version });
   addAudit("TV_PIN_SET", `${sender.senderName} đã ${resetToken ? "khôi phục" : "cập nhật"} mã PIN 4 số`);
