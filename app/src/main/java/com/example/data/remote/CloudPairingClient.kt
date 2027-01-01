@@ -311,6 +311,27 @@ class CloudPairingClient {
         }
     }
 
+    suspend fun updateDeviceName(
+        rawServerUrl: String,
+        deviceToken: String,
+        deviceName: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
+            val payload = JSONObject().put("deviceName", deviceName.trim()).toString()
+            val req = Request.Builder().url("$base/api/tv/name")
+                .addHeader("Authorization", "Bearer $deviceToken")
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            syncClient.newCall(req).execute().use { res ->
+                val body = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    error(runCatching { JSONObject(body).optString("error") }.getOrNull().orEmpty().ifBlank { "Không đồng bộ được tên TV (HTTP \${res.code})." })
+                }
+            }
+        }
+    }
+
     suspend fun postTvState(
         rawServerUrl: String,
         deviceToken: String,
