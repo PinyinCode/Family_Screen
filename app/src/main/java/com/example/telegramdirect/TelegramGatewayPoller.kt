@@ -252,7 +252,7 @@ class TelegramGatewayPoller(
         val keyboard = JSONObject().put("inline_keyboard", JSONArray()
             .put(JSONArray().put(JSONObject().put("text", "↩️ Render Server").put("callback_data", "mode:render")))
             .put(JSONArray().put(JSONObject().put("text", "✓ Telegram Direct").put("callback_data", "mode:direct")))
-            .put(JSONArray().put(JSONObject().put("text", "📡 Đổi Gateway (cần Render)").put("callback_data", "gatewaypick"))))
+            .put(JSONArray().put(JSONObject().put("text", "📡 Đổi Gateway").put("callback_data", "gatewaypick"))))
         sendMessage(chatId, "Chọn chế độ điều khiển:", keyboard)
     }
 
@@ -340,15 +340,15 @@ class TelegramGatewayPoller(
                 sendMessage(chatId, "Lịch sử và nhật ký cần Render Server.", renderKeyboard())
             }
             data.startsWith("gateway:") -> {
-                answerCallback(callbackId, "Hãy chuyển về Render để đổi Gateway.")
-                sendMessage(chatId, "Để chuyển Gateway sang TV khác, hãy chuyển về Render trước, chọn TV Gateway mới rồi nhập Bot Token trên TV đó.", renderKeyboard())
+                answerCallback(callbackId, "Đổi Gateway trực tiếp trên TV.")
+                sendMessage(chatId, "Trên TV muốn làm Gateway mới, mở Cài đặt → Telegram Direct, nhập cùng Bot Token và bật Gateway. Sau khi Gateway mới bắt đầu polling, tắt Gateway cũ. Chỉ một Gateway được polling cùng Bot Token tại một thời điểm.")
             }
             data == "mode:render" -> {
                 answerCallback(callbackId, "Đang chuyển về Render…")
                 restoreWebhook(app.settingsStore.getSnapshot().serverUrl)
                 prefs.edit().putBoolean("enabled", false).apply()
                 stopping = true
-                app.logger.info("FS_TG_GATEWAY", "Đã nhường quyền nhận callback về Render.")
+                app.logger.info("FS_TG_GATEWAY", "Đã chuyển Gateway sang chế độ Render.")
             }
             data == "mode:direct" -> {
                 answerCallback(callbackId, "Direct đang hoạt động qua Gateway này.")
