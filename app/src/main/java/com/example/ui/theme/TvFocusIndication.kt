@@ -36,6 +36,7 @@ private class TvFocusIndicationNode(
                 when (interaction) {
                     is FocusInteraction.Focus -> focused = true
                     is FocusInteraction.Unfocus -> focused = false
+                    else -> Unit
                 }
                 invalidateDraw()
             }
