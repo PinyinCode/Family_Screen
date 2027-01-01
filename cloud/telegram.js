@@ -202,6 +202,32 @@ function registerTelegram(app, deps) {
     const data = String(query.data || "");
     const userId = String(query.from.id);
     await call("answerCallbackQuery", { callback_query_id: query.id });
+    if (data.indexOf("pinreset:") === 0) {
+      const parts = data.split(":");
+      const decision = parts[1], requestId = parts[2];
+      const target = deps.getState().devices.find(d => !d.revoked &&
+        deps.ensureDeviceLock(d).pinResetRequest?.id === requestId);
+      const lock = target && deps.ensureDeviceLock(target);
+      const request = lock && lock.pinResetRequest;
+      if (!target || !request || request.status !== "PENDING" || Number(request.expiresAtMs || 0) < Date.now()) {
+        return send(chatId, "Yêu cầu khôi phục PIN đã hết hạn hoặc không còn hợp lệ.", menu);
+      }
+      if (decision === "approve") {
+        lock.pinResetGrant = { token: crypto.randomBytes(32).toString("hex"), expiresAtMs: Date.now() + 5 * 60 * 1000, approvedBy: userId };
+        request.status = "APPROVED";
+        request.approvedAtMs = Date.now();
+        await deps.saveStateNow();
+        deps.addAudit("TV_PIN_RESET_APPROVED", (target.deviceName || target.deviceId) + " được duyệt khôi phục PIN bởi Telegram user " + userId);
+        return send(chatId, "✅ Đã duyệt yêu cầu khôi phục PIN cho " + (target.deviceName || target.deviceId) + ". Quyền đặt PIN mới có hiệu lực 5 phút, dùng một lần.", menu);
+      }
+      if (decision === "reject") {
+        request.status = "REJECTED";
+        lock.pinResetGrant = null;
+        await deps.saveStateNow();
+        deps.addAudit("TV_PIN_RESET_REJECTED", (target.deviceName || target.deviceId) + " bị từ chối khôi phục PIN bởi Telegram user " + userId);
+        return send(chatId, "Đã từ chối yêu cầu khôi phục PIN cho " + (target.deviceName || target.deviceId) + ".", menu);
+      }
+    }
     if (data === "picktv") { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
     if (data === "removetv") { const pick = removeTvPicker(); return send(chatId, pick.text, pick.keyboard || menu); }
     if (data.indexOf("rmask:") === 0) {
@@ -314,6 +340,28 @@ function registerTelegram(app, deps) {
     return results.some(result => result.status === "fulfilled");
   }
 
+  async function requestPinReset(device, requestId) {
+    const chats = Array.from(allowedChatIds);
+    if (!chats.length) throw new Error("Chưa cấu hình TELEGRAM_ALLOWED_CHAT_IDS.");
+    const time = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+    const message = "🔐 YÊU CẦU KHÔI PHỤC PIN FAMILY SCREEN\\n" +
+      "📺 TV: " + String(device.deviceName || device.deviceId) + "\\n" +
+      "🕒 Thời gian: " + time + "\\n" +
+      "Chỉ duyệt nếu đã xác minh trực tiếp yêu cầu. Quyền đặt PIN mới có hiệu lực 5 phút, dùng một lần. Không gửi PIN qua Telegram.";
+    const keyboard = { inline_keyboard: [[
+      { text: "✅ Duyệt", callback_data: "pinreset:approve:" + requestId },
+      { text: "❌ Từ chối", callback_data: "pinreset:reject:" + requestId }
+    ]] };
+    const results = await Promise.allSettled(chats.map(chatId => send(chatId, message, keyboard)));
+    if (!results.some(x => x.status === "fulfilled")) throw new Error("Không gửi được đến nhóm Telegram được phép.");
+  }
+  async function notifyPinResetComplete(device) {
+    const chats = Array.from(allowedChatIds);
+    await Promise.allSettled(chats.map(chatId => send(chatId,
+      "✅ PIN TV đã được đặt lại thành công.\\n📺 Thiết bị: " + String(device.deviceName || device.deviceId) +
+      "\\n🕒 " + new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }))));
+  }
+
   function notifyClosed(msg) {
     if (!msg.telegramChatId) return;
     const time = new Date().toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" });
@@ -321,7 +369,7 @@ function registerTelegram(app, deps) {
       .catch(error => console.error("[Telegram] Không báo được tin đã tắt:", error.message));
   }
   console.log("[Telegram] Bot enabled for " + allowed.size + " authorized account(s).");
-  return { notifyClosed, notifyPinUnlock };
+  return { notifyClosed, notifyPinUnlock, requestPinReset, notifyPinResetComplete };
 }
 
 module.exports = { registerTelegram };
