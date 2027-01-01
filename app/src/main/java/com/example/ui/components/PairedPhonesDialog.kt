@@ -74,7 +74,11 @@ fun PairedPhonesDialog(
                             onValueChange = { pin = it.filter(Char::isDigit).take(4) },
                             label = { Text("Mã PIN") },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.NumberPassword,
+                                showKeyboardOnFocus = false
+                            ),
+                            modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth(),
                             visualTransformation = PasswordVisualTransformation()
                         )
                     }
