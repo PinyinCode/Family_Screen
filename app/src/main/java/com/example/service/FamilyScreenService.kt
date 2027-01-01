@@ -143,7 +143,7 @@ class FamilyScreenService : Service() {
             if (saved.telegramDirectApiConfigured && saved.telegramDirectGroupId.isNotBlank() && saved.telegramDirectAllowedUserIds.isNotBlank()) {
                 app.appScope.launch { app.telegramDirectClient.start() }
             }
-            if (app.telegramDirectSecretStore.hasBotToken()) app.telegramGatewayPoller.start()
+            if (app.telegramDirectSecretStore.hasBotToken()) app.telegramGatewayPoller.startIfEnabled()
             app.isTvLockedCached = saved.tvLocked
             if (saved.tvLocked) {
                 app.tvLockOverlay.show(saved.tvLockMessage)
