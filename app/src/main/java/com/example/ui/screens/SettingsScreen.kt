@@ -103,6 +103,14 @@ fun SettingsScreen(
     onToggleFocusImportant: (Boolean) -> Unit,
     onSaveTelegramDirectAuthorization: (groupId: String, allowedUserIds: String, onResult: (String?) -> Unit) -> Unit = { _, _, result -> result(null) },
     onSaveTelegramDirectApiCredentials: (apiId: String, apiHash: String, onResult: (String?) -> Unit) -> Unit = { _, _, result -> result(null) },
+    telegramDirectState: com.example.telegramdirect.TelegramDirectClient.State = com.example.telegramdirect.TelegramDirectClient.State.Stopped,
+    onStartTelegramDirect: () -> Unit = {},
+    onDisconnectTelegramDirect: () -> Unit = {},
+    onSubmitTelegramPhone: (String) -> Unit = {},
+    onSubmitTelegramCode: (String) -> Unit = {},
+    onSubmitTelegramPassword: (String) -> Unit = {},
+    onSubmitTelegramEmail: (String) -> Unit = {},
+    onSubmitTelegramEmailCode: (String) -> Unit = {},
     onSaveLockPin: (currentPin: String, newPin: String, onResult: (ok: Boolean, errorMsg: String?) -> Unit) -> Unit = { _, _, _ -> },
     onTestLockScreen: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -120,6 +128,11 @@ fun SettingsScreen(
     var telegramApiHashInput by remember { mutableStateOf("") }
     var telegramApiError by remember { mutableStateOf<String?>(null) }
     var telegramApiSaved by remember { mutableStateOf(false) }
+    var telegramPhoneInput by remember { mutableStateOf("") }
+    var telegramCodeInput by remember { mutableStateOf("") }
+    var telegramPasswordInput by remember { mutableStateOf("") }
+    var telegramEmailInput by remember { mutableStateOf("") }
+    var telegramEmailCodeInput by remember { mutableStateOf("") }
 
     val qrBitmap by produceState<Bitmap?>(initialValue = null, qrPayload, showAdvanced) {
         value = if (showAdvanced && qrPayload.isNotBlank()) {
@@ -658,6 +671,57 @@ fun SettingsScreen(
                             Text(telegramConfigError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                         } else if (telegramConfigSaved) {
                             Text("Đã lưu Group ID và danh sách User ID.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Text("Đăng nhập Telegram trên TV", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            when (telegramDirectState) {
+                                com.example.telegramdirect.TelegramDirectClient.State.Stopped -> "Chưa kết nối"
+                                com.example.telegramdirect.TelegramDirectClient.State.NeedsApiCredentials -> "Cần cấu hình API ID và API Hash"
+                                com.example.telegramdirect.TelegramDirectClient.State.WaitingForPhone -> "Đang chờ số điện thoại"
+                                com.example.telegramdirect.TelegramDirectClient.State.WaitingForCode -> "Đang chờ mã xác minh Telegram"
+                                com.example.telegramdirect.TelegramDirectClient.State.WaitingForPassword -> "Đang chờ mật khẩu xác minh hai bước"
+                                com.example.telegramdirect.TelegramDirectClient.State.WaitingForEmail -> "Đang chờ email xác minh"
+                                com.example.telegramdirect.TelegramDirectClient.State.WaitingForEmailCode -> "Đang chờ mã xác minh email"
+                                com.example.telegramdirect.TelegramDirectClient.State.WaitingForRegistration -> "Tài khoản chưa đăng ký; dừng để tránh tạo tài khoản mới ngoài ý muốn"
+                                com.example.telegramdirect.TelegramDirectClient.State.Connected -> "Đã kết nối Telegram trực tiếp"
+                                is com.example.telegramdirect.TelegramDirectClient.State.WaitingForOtherDevice -> "Cần xác nhận đăng nhập trên thiết bị khác: ${telegramDirectState.link}"
+                                is com.example.telegramdirect.TelegramDirectClient.State.Error -> telegramDirectState.message
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (telegramDirectState is com.example.telegramdirect.TelegramDirectClient.State.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        when (telegramDirectState) {
+                            com.example.telegramdirect.TelegramDirectClient.State.Stopped,
+                            com.example.telegramdirect.TelegramDirectClient.State.NeedsApiCredentials,
+                            is com.example.telegramdirect.TelegramDirectClient.State.Error -> {
+                                Button(onClick = onStartTelegramDirect, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                    Text("Kết nối Telegram Direct")
+                                }
+                            }
+                            com.example.telegramdirect.TelegramDirectClient.State.WaitingForPhone -> {
+                                OutlinedTextField(value = telegramPhoneInput, onValueChange = { telegramPhoneInput = it }, label = { Text("Số điện thoại có mã quốc gia (+84...)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                Button(onClick = { onSubmitTelegramPhone(telegramPhoneInput); telegramPhoneInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Gửi mã xác minh") }
+                            }
+                            com.example.telegramdirect.TelegramDirectClient.State.WaitingForCode -> {
+                                OutlinedTextField(value = telegramCodeInput, onValueChange = { telegramCodeInput = it }, label = { Text("Mã xác minh Telegram") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                                Button(onClick = { onSubmitTelegramCode(telegramCodeInput); telegramCodeInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Xác nhận mã") }
+                            }
+                            com.example.telegramdirect.TelegramDirectClient.State.WaitingForPassword -> {
+                                OutlinedTextField(value = telegramPasswordInput, onValueChange = { telegramPasswordInput = it }, label = { Text("Mật khẩu xác minh hai bước") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                                Button(onClick = { onSubmitTelegramPassword(telegramPasswordInput); telegramPasswordInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Xác nhận mật khẩu") }
+                            }
+                            com.example.telegramdirect.TelegramDirectClient.State.WaitingForEmail -> {
+                                OutlinedTextField(value = telegramEmailInput, onValueChange = { telegramEmailInput = it }, label = { Text("Email xác minh") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                Button(onClick = { onSubmitTelegramEmail(telegramEmailInput); telegramEmailInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Gửi mã email") }
+                            }
+                            com.example.telegramdirect.TelegramDirectClient.State.WaitingForEmailCode -> {
+                                OutlinedTextField(value = telegramEmailCodeInput, onValueChange = { telegramEmailCodeInput = it }, label = { Text("Mã xác minh email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                Button(onClick = { onSubmitTelegramEmailCode(telegramEmailCodeInput); telegramEmailCodeInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Xác nhận mã email") }
+                            }
+                            com.example.telegramdirect.TelegramDirectClient.State.Connected -> {
+                                OutlinedButton(onClick = onDisconnectTelegramDirect, modifier = Modifier.fillMaxWidth()) { Text("Ngắt kết nối tạm thời") }
+                            }
+                            else -> Unit
                         }
                         Text(
                             "Lưu ý: cấu hình này chưa kết nối Telegram và chưa nhận lệnh. Wi-Fi và Render vẫn hoạt động độc lập như trước.",
