@@ -29,6 +29,9 @@ interface MessageDao {
     @Query("DELETE FROM messages WHERE id = :id")
     suspend fun deleteById(id: String)
 
+    @Query("DELETE FROM messages WHERE rowid NOT IN (SELECT rowid FROM messages ORDER BY createdAtMs DESC, rowid DESC LIMIT :maxRows)")
+    suspend fun pruneToLatest(maxRows: Int = 200)
+
     @Query("DELETE FROM messages")
     suspend fun clearAll()
 }
