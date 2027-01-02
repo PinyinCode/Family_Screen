@@ -706,11 +706,11 @@ class FamilyScreenApp : Application() {
         val current = settingsStore.getSnapshot()
         try {
             telegramDirectClient.notifyConfiguredGroup(
-                "🔐 YÊU CẦU KHÔI PHỤC PIN FAMILY SCREEN\\n" +
-                    "TV: ${current.deviceName} (${current.deviceId})\\n" +
-                    "Mã xác nhận dùng một lần: $code\\n" +
-                    "Để duyệt, thành viên được phép gửi trong nhóm: /fs approve-pinreset ${current.deviceId} $code\\n" +
-                    "Để từ chối: /fs reject-pinreset ${current.deviceId} $code\\n" +
+                "🔐 YÊU CẦU KHÔI PHỤC PIN FAMILY SCREEN\n" +
+                    "TV: ${current.deviceName} (${current.deviceId})\n" +
+                    "Mã xác nhận dùng một lần: $code\n" +
+                    "Để duyệt, thành viên được phép gửi trong nhóm: /fs approve-pinreset ${current.deviceId} $code\n" +
+                    "Để từ chối: /fs reject-pinreset ${current.deviceId} $code\n" +
                     "Yêu cầu hết hạn sau 10 phút. Không gửi PIN mới vào Telegram."
             )
             logger.info("FS_TG_DIRECT", "Đã gửi yêu cầu duyệt khôi phục PIN cho TV ${current.deviceId} qua Telegram Direct.")
