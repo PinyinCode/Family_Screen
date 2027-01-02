@@ -621,6 +621,87 @@
     return data;
   }
 
+  // Nhập cấu hình TV từ điện thoại: chỉ có khi trang được mở trực tiếp từ TV qua Wi-Fi.
+  function initTvConfig() {
+    const $ = (id) => document.getElementById(id);
+    const fields = {
+      serverUrl: $("cfg-server-url"), apiId: $("cfg-api-id"), apiHash: $("cfg-api-hash"),
+      groupId: $("cfg-group-id"), userIds: $("cfg-user-ids"), botToken: $("cfg-bot-token")
+    };
+    let loaded = {};
+    let openedFor = null;
+
+    const show = (text, isError = false) => {
+      const node = $("cfg-status");
+      node.textContent = text;
+      node.classList.toggle("hidden", !text);
+      node.style.color = isError ? "var(--danger)" : "var(--ok)";
+    };
+    const post = (path, body) => apiFetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const close = () => {
+      openedFor = null;
+      Object.values(fields).forEach((input) => { input.value = ""; });
+      $("cfg-form").classList.add("hidden");
+      show("");
+    };
+
+    async function open() {
+      show("");
+      try {
+        const data = await post("/api/tv/config/read", { pin: $("cfg-pin").value.trim() });
+        loaded = { serverUrl: data.serverUrl || "", groupId: data.groupId || "", userIds: data.userIds || "" };
+        Object.entries(fields).forEach(([key, input]) => { input.value = loaded[key] || ""; });
+        const keep = "Đã có trên TV, để trống nếu giữ nguyên";
+        fields.apiId.placeholder = data.apiConfigured ? keep : "Số API ID";
+        fields.apiHash.placeholder = data.apiConfigured ? keep : "32 ký tự";
+        fields.botToken.placeholder = data.botTokenConfigured ? keep : "123456:ABC...";
+        openedFor = session?.senderToken;
+        $("cfg-form").classList.remove("hidden");
+      } catch (err) {
+        close();
+        show(err.message, true);
+      }
+    }
+
+    async function save() {
+      // Đổi sang TV khác thì phải mở lại, tránh ghi nhầm cấu hình của TV trước.
+      if (openedFor !== session?.senderToken) return close();
+      const body = {};
+      Object.entries(fields).forEach(([key, input]) => {
+        const value = input.value.trim();
+        if (value !== (loaded[key] || "")) body[key] = value;
+      });
+      if (!Object.keys(body).length) return show("Chưa có gì thay đổi.");
+      body.pin = $("cfg-pin").value.trim();
+      $("cfg-save-btn").disabled = true;
+      show("Đang đồng bộ về TV...");
+      try {
+        const data = await post("/api/tv/config", body);
+        if (data.errors.length) {
+          show(data.errors.join(" • ") + (data.saved.length ? " — Đã lưu: " + data.saved.join(", ") : ""), true);
+        } else {
+          await open();
+          show("Đã đồng bộ về TV: " + data.saved.join(", "));
+        }
+      } catch (err) {
+        show(err.message, true);
+      } finally {
+        $("cfg-save-btn").disabled = false;
+      }
+    }
+
+    $("cfg-open-btn").addEventListener("click", open);
+    $("cfg-save-btn").addEventListener("click", save);
+    $("device-list").addEventListener("click", close);
+    fetch("/api/health").then((res) => res.json())
+      .then((data) => $("tv-config-card").classList.toggle("hidden", data.mode !== "local"))
+      .catch(() => {});
+  }
+
   function loadImageFallback(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -1199,6 +1280,7 @@
   el.customSenderInput.addEventListener("input", () => {
     localStorage.setItem(SENDER_CUSTOM_KEY, el.customSenderInput.value.trim());
   });
+  initTvConfig();
   setDuration(selectedDuration);
   applySenderChoice(selectedSenderChoice);
 

@@ -297,6 +297,7 @@ class FamilyScreenApp : Application() {
                     }
                 }
             },
+            remoteConfig = com.example.localserver.RemoteTvConfig(this),
             onStatusChanged = { status ->
                 _localServerStatus.value = status
             }

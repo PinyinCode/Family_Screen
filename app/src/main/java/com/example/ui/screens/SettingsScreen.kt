@@ -605,6 +605,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp)
                             title = "Kết nối Server",
                             subtitle = "Dùng khi bố mẹ điều khiển TV từ mạng di động hoặc mạng khác."
                         ) {
+                            PhoneInputHint(localServerStatus)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -743,6 +744,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp)
                         title = "Telegram Direct (kết nối độc lập)",
                         subtitle = "Đăng nhập tài khoản Telegram gia đình trực tiếp trên TV; không cần Render cho lệnh Telegram."
                     ) {
+                        PhoneInputHint(localServerStatus)
                         Text(
                             "TV sẽ dùng cùng tài khoản Telegram gia đình nhưng tạo phiên đăng nhập riêng. API ID và API Hash lấy từ cấu hình Smart Học Tập; mã xác minh và mật khẩu 2FA chỉ nhập ở bước đăng nhập Telegram.",
                             style = MaterialTheme.typography.bodyMedium,
@@ -1031,6 +1033,26 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp).fillMaxWidth()
                     }
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun PhoneInputHint(status: LocalServerStatus) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = if (status.running && status.baseUrl.isNotBlank()) {
+                "Nhập nhanh trên điện thoại: dùng chung Wi-Fi, mở ${status.baseUrl} → Cài đặt → Cấu hình TV (cần PIN bố mẹ)."
+            } else {
+                "Muốn nhập trên điện thoại: chuyển TV sang tab Wi-Fi ở màn hình Thử ngay."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(12.dp)
         )
     }
 }

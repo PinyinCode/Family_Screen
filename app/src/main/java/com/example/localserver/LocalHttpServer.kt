@@ -61,6 +61,7 @@ class LocalHttpServer(
     private val onPinUpdatedLocally: () -> Unit = {},
     private val onPinChangeRequested: (String, (String) -> Unit) -> Unit = { _, done -> done("UNAVAILABLE") },
     private val onUpdateRequested: () -> Unit = {},
+    private val remoteConfig: RemoteTvConfig? = null,
     private val onStatusChanged: (LocalServerStatus) -> Unit
 ) {
     private val tag = "FS_LOCAL"
@@ -276,6 +277,17 @@ class LocalHttpServer(
                 }
                 onUpdateRequested()
                 writeJson(out, 200, JSONObject().put("ok", true))
+            }
+
+            method == "POST" && (path == "/api/tv/config/read" || path == "/api/tv/config") -> {
+                val config = remoteConfig
+                if (authenticateSender(headers, emptyMap()) == null || config == null) {
+                    writeJson(out, 401, JSONObject().put("error", "Chưa xác thực điện thoại."))
+                    return
+                }
+                val json = runCatching { JSONObject(body.toString(Charsets.UTF_8)) }.getOrNull() ?: JSONObject()
+                val reply = if (path.endsWith("/read")) config.read(json) else config.save(json)
+                writeJson(out, reply.status, reply.body)
             }
 
             method == "POST" && path == "/api/tv/name" -> handleSetName(headers, body, out)

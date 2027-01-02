@@ -293,6 +293,46 @@
         <p id="tv-name-status" class="status-text hidden" role="status" aria-live="polite"></p>
       </section>
 
+      <section id="tv-config-card" class="card hidden">
+        <div class="card-head">
+          <h2>Cấu hình TV</h2>
+        </div>
+        <p class="helper">Nhập máy chủ và Telegram tại đây rồi đồng bộ về TV, không cần gõ bằng remote.</p>
+        <label class="field">
+          <span>Mã PIN 4 số của bố mẹ</span>
+          <input id="cfg-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="••••" />
+        </label>
+        <button id="cfg-open-btn" class="btn btn-secondary btn-block" type="button">Mở cấu hình</button>
+        <div id="cfg-form" class="hidden">
+        <label class="field">
+          <span>Địa chỉ máy chủ</span>
+          <input id="cfg-server-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://ten-app.onrender.com" />
+        </label>
+        <label class="field">
+          <span>Telegram API ID</span>
+          <input id="cfg-api-id" type="text" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="" />
+        </label>
+        <label class="field">
+          <span>Telegram API Hash</span>
+          <input id="cfg-api-hash" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="" />
+        </label>
+        <label class="field">
+          <span>Telegram Group ID</span>
+          <input id="cfg-group-id" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="-1001234567890" />
+        </label>
+        <label class="field">
+          <span>User ID được phép (cách nhau bằng dấu phẩy)</span>
+          <input id="cfg-user-ids" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="" />
+        </label>
+        <label class="field">
+          <span>Bot Token (TV Gateway)</span>
+          <input id="cfg-bot-token" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="" />
+        </label>
+        <button id="cfg-save-btn" class="btn btn-primary btn-block" type="button">Đồng bộ về TV</button>
+        </div>
+        <p id="cfg-status" class="status-text hidden" role="status" aria-live="polite"></p>
+      </section>
+
       <section class="card">
         <div class="card-head">
           <h2>Cập nhật ứng dụng TV</h2>
