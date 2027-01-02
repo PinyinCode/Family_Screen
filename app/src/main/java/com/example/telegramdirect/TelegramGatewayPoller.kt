@@ -295,7 +295,7 @@ class TelegramGatewayPoller(
             .put(JSONArray().put(JSONObject().put("text", "💬 Nhắn tin").put("callback_data", "compose")))
             .put(JSONArray()
                 .put(JSONObject().put("text", "📺 Trạng thái").put("callback_data", "status"))
-                .put(JSONObject().put("text", "📚 Lịch sử").put("callback_data", "history"))))
+                .put(JSONObject().put("text", "⚙️ Cài đặt").put("callback_data", "settings"))))
         sendMessage(chatId, "Family Screen · Chọn thao tác:", keyboard)
     }
 
