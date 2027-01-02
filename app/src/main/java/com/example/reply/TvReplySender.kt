@@ -26,7 +26,7 @@ class TvReplySender(private val app: FamilyScreenApp) {
     private suspend fun target(): Pair<Long, String>? {
         val settings = app.settingsStore.getSnapshot()
         val chatId = settings.telegramDirectGroupId.toLongOrNull() ?: return null
-        return chatId to "📺 Trả lời từ \${settings.deviceName}"
+        return chatId to "📺 Trả lời từ ${settings.deviceName}"
     }
 
     private suspend fun sendByBot(
