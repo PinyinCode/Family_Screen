@@ -927,18 +927,22 @@
             pinRecoveryDispatchedRequestId !== state.requestId && !pinRecoveryDispatchInProgress) {
           pinRecoveryDispatchInProgress = true;
           pinRecoveryDispatchedRequestId = state.requestId;
-          try {
-            const grant = await apiFetch("/api/tv/pin-reset-status");
-            if (grant.status !== "APPROVED" || !grant.resetToken) {
-              throw new Error("Đã duyệt nhưng quyền khôi phục đã hết hạn. Hãy gửi yêu cầu mới.");
+          // Run the potentially long TV confirmation wait separately so this poll and
+          // the approval button can finish immediately.
+          void (async () => {
+            try {
+              const grant = await apiFetch("/api/tv/pin-reset-status");
+              if (grant.status !== "APPROVED" || !grant.resetToken) {
+                throw new Error("Đã duyệt nhưng quyền khôi phục đã hết hạn. Hãy gửi yêu cầu mới.");
+              }
+              await submitNewPin({ resetToken: grant.resetToken });
+            } catch (err) {
+              pinRecoveryDispatchedRequestId = "";
+              setLockStatus(err.message || "Không gửi được lệnh khôi phục đến TV.", true);
+            } finally {
+              pinRecoveryDispatchInProgress = false;
             }
-            await submitNewPin({ resetToken: grant.resetToken });
-          } catch (err) {
-            pinRecoveryDispatchedRequestId = "";
-            setLockStatus(err.message || "Không gửi được lệnh khôi phục đến TV.", true);
-          } finally {
-            pinRecoveryDispatchInProgress = false;
-          }
+          })();
         }
       }
     } catch (_) {
