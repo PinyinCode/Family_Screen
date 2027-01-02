@@ -583,6 +583,11 @@
 
   async function handleUpdateTv() {
     if (!confirm("Tải và cài bản mới nhất lên TV? Ứng dụng trên TV sẽ khởi động lại.")) return;
+    if (controlTransport === "telegram") {
+      shareTelegramDirect("update");
+      el.tvUpdateStatus.textContent = "Đã mở Telegram với lệnh cập nhật. Chọn nhóm gia đình và nhấn Gửi.";
+      return;
+    }
     el.updateTvBtn.disabled = true;
     try {
       await apiFetch("/api/tv/update", { method: "POST" });
