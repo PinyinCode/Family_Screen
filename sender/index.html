@@ -207,20 +207,12 @@
         <div class="pin-bar">
           <div class="pin-bar-head">
             <span id="tv-pin-status" class="helper">Mã PIN 4 số: Chưa đặt</span>
-            <button id="toggle-pin-form-btn" class="btn-link" type="button">Đặt mã PIN</button>
+            <button id="toggle-pin-form-btn" class="btn-link" type="button">Đổi PIN trên TV</button>
           </div>
           <div id="pin-form-wrap" class="pin-form hidden">
-            <input
-              id="tv-pin-input"
-              type="password"
-              inputmode="numeric"
-              pattern="[0-9]*"
-              maxlength="4"
-              autocomplete="new-password"
-              placeholder="••••"
-              class="pin-input-sm"
-            />
-            <button id="save-pin-btn" class="btn btn-primary" type="button">Lưu mã</button>
+            <input id="tv-pin-input" type="hidden" value="" />
+            <p class="helper">Yêu cầu sẽ hiện trên TV. Nhập và xác nhận PIN bằng điều khiển TV.</p>
+            <button id="save-pin-btn" class="btn btn-primary" type="button">Yêu cầu đổi PIN trên TV</button>
           </div>
           <button id="pin-recovery-btn" class="btn btn-secondary btn-block" type="button">Quên PIN · Xin duyệt Telegram</button>
         </div>
