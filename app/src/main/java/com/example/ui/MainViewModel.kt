@@ -235,7 +235,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }.also {
                     app.telegramDirectSecretStore.saveBotToken(clean)
-                    FamilyScreenService.start(app, FamilyScreenService.ACTION_START_TELEGRAM_GATEWAY)
+                    app.telegramGatewayCoordinator.onBotTokenConfigured()
                 }
             }.onSuccess { username ->
                 onResult(if (username.isNullOrBlank()) "Đã xác thực và lưu Bot Token." else "Đã xác thực bot @$username và lưu token mã hóa trên TV này.")
@@ -244,6 +244,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearTelegramGatewayBotToken() {
+        app.telegramGatewayCoordinator.stop()
         FamilyScreenService.start(app, FamilyScreenService.ACTION_STOP_TELEGRAM_GATEWAY)
         app.telegramDirectSecretStore.clearBotToken()
     }
