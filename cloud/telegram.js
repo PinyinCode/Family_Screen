@@ -185,7 +185,7 @@ function registerTelegram(app, deps) {
   }
   function isOnline(d) { return Boolean(d && deps.isDeviceOnline(d.deviceId)); }
   function status(userId) {
-    const d = device(userId);
+    const d = controlDevice(userId);
     if (!d) return "Không tìm thấy TV đã ghép nối.";
     const lock = deps.ensureDeviceLock(d);
     const now = Date.now();
@@ -260,7 +260,9 @@ function registerTelegram(app, deps) {
   const NO_PIN_TEXT = "TV chưa cài mã PIN nên không thể khóa. Hãy đặt PIN 4 số trên trang điều khiển hoặc trên TV trước.";
   function lacksPin(action, userId) {
     if (action !== "lock" && action !== "lockstandby") return false;
-    const ls = deps.ensureDeviceLock(device(userId));
+    const target = controlDevice(userId);
+    if (!target) return false;
+    const ls = deps.ensureDeviceLock(target);
     return Boolean(ls) && !(ls.hasPin || (ls.pinSalt && ls.pinHash));
   }
   async function control(action, userId) {
