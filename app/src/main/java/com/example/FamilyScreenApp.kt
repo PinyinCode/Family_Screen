@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+private const val MAX_STORED_MESSAGES = 200
+
 class FamilyScreenApp : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
