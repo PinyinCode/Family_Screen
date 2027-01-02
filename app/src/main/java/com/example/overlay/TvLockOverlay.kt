@@ -825,7 +825,7 @@ class TvLockOverlay(
         selectedRecoveryOption = 0
         val dialog = AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("Quên mã PIN")
-            .setSingleChoiceItems(arrayOf("Khôi phục ngoại tuyến bằng mã riêng", "Xin duyệt khôi phục qua Telegram"), 0) { dialogInterface, which ->
+            .setSingleChoiceItems(arrayOf("Khôi phục ngoại tuyến bằng mã riêng", "Xin mở khóa/đặt lại PIN qua Telegram"), 0) { dialogInterface, which ->
                 // Close the recovery-options tab before opening the selected flow.
                 // If the online request is later cancelled, the original TV lock screen
                 // is therefore the visible screen underneath the waiting dialog.
@@ -906,9 +906,19 @@ class TvLockOverlay(
                     waiting.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = "Đóng"
                     waiting.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener { waiting.dismiss() }
                     waiting.setOnCancelListener(null)
+                    // A status/notification dialog must never remain stuck over the lock screen.
+                    mainHandler.postDelayed({ if (waiting.isShowing) waiting.dismiss() }, STATUS_DIALOG_AUTO_DISMISS_MS)
                     return@post
                 }
                 waiting.dismiss()
+                if (!hasPinCached) {
+                    // Telegram approval is sufficient when this TV has no local PIN configured.
+                    // Do not force the family to create a PIN just to dismiss a phone-only lock.
+                    logger.info(tag, "Telegram đã duyệt mở khóa TV chưa cài PIN; gỡ màn hình khóa.")
+                    hide()
+                    onUnlockedByPin()
+                    return@post
+                }
                 showDirectPinRequest(recovery = true) { pin, result ->
                     if (result != "SUCCESS") {
                         showRecoveryError(
@@ -924,11 +934,16 @@ class TvLockOverlay(
                             mainHandler.post {
                                 val message = saved.exceptionOrNull()?.message
                                     ?: "PIN mới đã được lưu trực tiếp trên TV."
-                                AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+                                val resultDialog = AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
                                     .setTitle(if (saved.isSuccess) "Khôi phục PIN thành công" else "Không lưu được PIN")
                                     .setMessage(message)
                                     .setPositiveButton("Đóng", null)
-                                    .create().also { showOverlayDialog(it) }
+                                    .create()
+                                showOverlayDialog(resultDialog)
+                                mainHandler.postDelayed(
+                                    { if (resultDialog.isShowing) resultDialog.dismiss() },
+                                    STATUS_DIALOG_AUTO_DISMISS_MS
+                                )
                             }
                         }
                     }
@@ -1214,8 +1229,13 @@ class TvLockOverlay(
 
     private fun showRecoveryError(message: String) {
         mainHandler.post {
-            AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
-                .setMessage(message).setPositiveButton("Đóng", null).create().also { showOverlayDialog(it) }
+            val dialog = AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+                .setMessage(message).setPositiveButton("Đóng", null).create()
+            showOverlayDialog(dialog)
+            mainHandler.postDelayed(
+                { if (dialog.isShowing) dialog.dismiss() },
+                STATUS_DIALOG_AUTO_DISMISS_MS
+            )
         }
     }
 
@@ -1258,5 +1278,6 @@ class TvLockOverlay(
         private const val LOCK_IDLE_STANDBY_MS = 5 * 60_000L
         private const val MAX_ATTEMPTS = 5
         private const val COOLDOWN_SECONDS = 30
+        private const val STATUS_DIALOG_AUTO_DISMISS_MS = 4_000L
     }
 }
