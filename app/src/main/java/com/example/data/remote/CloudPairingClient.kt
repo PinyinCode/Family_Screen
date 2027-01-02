@@ -415,12 +415,12 @@ class CloudPairingClient {
                 .put("canStandby", canStandby)
                 .toString()
             val req = Request.Builder()
-                .url("$" + "httpBase/api/tv/state")
-                .addHeader("Authorization", "Bearer $" + "deviceToken")
+                .url("\$httpBase/api/tv/state")
+                .addHeader("Authorization", "Bearer \$deviceToken")
                 .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
             syncClient.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) error("Không đồng bộ được trạng thái/PIN lên Render (HTTP $" + "{" + "res.code" + "}).")
+                if (!res.isSuccessful) error("Không đồng bộ được trạng thái/PIN lên Render (HTTP \${res.code}).")
             }
         }
     }
