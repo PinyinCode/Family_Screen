@@ -14,7 +14,7 @@ object TelegramDirectCommandParser {
     private const val MAX_MESSAGE_LENGTH = 500
     private val deviceIdPattern = Regex("TV-[A-Z0-9]{8}")
 
-    enum class Action { STATUS, HISTORY, MESSAGE, LOCK, LOCK_STANDBY, UNLOCK, DISMISS, RENAME, UPDATE, STANDBY, CONFIRM_STANDBY }
+    enum class Action { STATUS, HISTORY, MESSAGE, LOCK, LOCK_STANDBY, UNLOCK, DISMISS, RENAME, UPDATE, SET_PIN, RESET_PIN, STANDBY, CONFIRM_STANDBY }
 
     data class Command(
         val action: Action,
@@ -67,7 +67,7 @@ object TelegramDirectCommandParser {
         if (normalized.isEmpty() || normalized.length > MAX_MESSAGE_LENGTH + 64) {
             return reject(Rejection.MALFORMED_COMMAND)
         }
-        val legacyMatch = Regex("^/fs\\s+(status|history|message|lock|lockstandby|unlock|dismiss|rename|update|off|confirm-off)\\s+(TV-[A-Z0-9]{8})(?:\\s+([\\s\\S]*))?$").matchEntire(normalized)
+        val legacyMatch = Regex("^/fs\\s+(status|history|message|lock|lockstandby|unlock|dismiss|rename|update|pin|pinreset|off|confirm-off)\\s+(TV-[A-Z0-9]{8})(?:\\s+([\\s\\S]*))?$").matchEntire(normalized)
         val actionAndBody: Pair<Action, String?> = if (legacyMatch != null) {
             val legacyAction = when (legacyMatch.groupValues[1]) {
                 "status" -> Action.STATUS
@@ -79,6 +79,8 @@ object TelegramDirectCommandParser {
                 "dismiss" -> Action.DISMISS
                 "rename" -> Action.RENAME
                 "update" -> Action.UPDATE
+                "pin" -> Action.SET_PIN
+                "pinreset" -> Action.RESET_PIN
                 "off" -> Action.STANDBY
                 "confirm-off" -> Action.CONFIRM_STANDBY
                 else -> return reject(Rejection.UNSUPPORTED_COMMAND)
@@ -145,6 +147,9 @@ object TelegramDirectCommandParser {
             "trang thai" to Action.STATUS,
             "nhan tin" to Action.MESSAGE,
             "doi ten" to Action.RENAME,
+            "doi pin" to Action.SET_PIN,
+            "dat lai pin" to Action.RESET_PIN,
+            "khoi phuc pin" to Action.RESET_PIN,
             "dong" to Action.DISMISS,
             "khoa" to Action.LOCK,
             "mo" to Action.UNLOCK,
