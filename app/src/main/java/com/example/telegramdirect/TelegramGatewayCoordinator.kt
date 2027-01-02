@@ -226,13 +226,18 @@ class TelegramGatewayCoordinator(
             return
         }
 
+        val preferredOnline = priority.firstOrNull { id ->
+            val seen = lastSeen[id] ?: 0L
+            now - seen <= ONLINE_WINDOW_MS && tokenReady[id] == true
+        }
         val elected = if (activeFresh) {
-            activeGatewayId
+            val preferredRank = priority.indexOf(preferredOnline)
+            val activeRank = priority.indexOf(activeGatewayId)
+            if (preferredOnline != null && preferredRank >= 0 &&
+                activeRank >= 0 && preferredRank < activeRank
+            ) preferredOnline else activeGatewayId
         } else {
-            priority.firstOrNull { id ->
-                val seen = lastSeen[id] ?: 0L
-                now - seen <= ONLINE_WINDOW_MS && tokenReady[id] == true
-            }.orEmpty()
+            preferredOnline.orEmpty()
         }
 
         if (elected == ownId && app.telegramDirectSecretStore.hasBotToken()) {
@@ -253,10 +258,19 @@ class TelegramGatewayCoordinator(
         val now = System.currentTimeMillis()
         val activeFresh = activeGatewayId.isNotBlank() &&
             now - lastActiveGatewaySeenAt <= ACTIVE_GATEWAY_TIMEOUT_MS
-        if (activeFresh) return activeGatewayId == ownId
-        return priorityList().firstOrNull { id ->
+        val priority = priorityList()
+        val preferredOnline = priority.firstOrNull { id ->
             now - (lastSeen[id] ?: 0L) <= ONLINE_WINDOW_MS && tokenReady[id] == true
-        } == ownId
+        }
+        if (activeFresh) {
+            val preferredRank = priority.indexOf(preferredOnline)
+            val activeRank = priority.indexOf(activeGatewayId)
+            val elected = if (preferredOnline != null && preferredRank >= 0 &&
+                activeRank >= 0 && preferredRank < activeRank
+            ) preferredOnline else activeGatewayId
+            return elected == ownId
+        }
+        return preferredOnline == ownId
     }
 
     private fun broadcastConfig() {
@@ -284,7 +298,7 @@ class TelegramGatewayCoordinator(
         private const val HEARTBEAT_INTERVAL_MS = 20_000L
         private const val HELLO_INTERVAL_MS = 60_000L
         private const val DISCOVERY_WINDOW_MS = 40_000L
-        private const val STARTUP_ELECTION_GRACE_MS = 20_000L
+        private const val STARTUP_ELECTION_GRACE_MS = 30_000L
         private const val CONFLICT_YIELD_MS = 90_000L
         private const val ONLINE_WINDOW_MS = 75_000L
         private const val ACTIVE_GATEWAY_TIMEOUT_MS = 65_000L
