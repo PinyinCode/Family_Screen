@@ -1029,16 +1029,13 @@ app.post("/api/tv/state", (req, res) => {
       ls.pinChangeRequest.status = "COMPLETED";
       ls.pinChangeRequest.completedAtMs = Date.now();
       ls.pinChangeRequest.completedPinVersion = incomingPinVersion;
-      addAudit("TV_PIN_CHANGED", (device.deviceName || device.deviceId) + " xác nhận và lưu PIN trực tiếp trên TV");
-      Promise.resolve(telegramBot?.notifyPinResetComplete(device)).catch((error) => console.warn("[PIN] Telegram notify failed:", error.message));
     }
     if (ls.pinResetRequest && ls.pinResetRequest.status === "APPROVED") {
       ls.pinResetRequest.status = "COMPLETED";
       ls.pinResetGrant = null;
-      if (!(ls.pinChangeRequest && ls.pinChangeRequest.recovery === true)) {
-        Promise.resolve(telegramBot?.notifyPinResetComplete(device)).catch((error) => console.warn("[PIN] Telegram notify failed:", error.message));
-      }
     }
+    addAudit("TV_PIN_CHANGED", (device.deviceName || device.deviceId) + " đã cập nhật PIN trực tiếp trên TV");
+    Promise.resolve(telegramBot?.notifyPinResetComplete(device)).catch((error) => console.warn("[PIN] Telegram notify failed:", error.message));
     changed = true;
   }
   if (body.canStandby !== undefined) {
@@ -1195,16 +1192,13 @@ wss.on("connection", (ws, req) => {
           ls.pinChangeRequest.status = "COMPLETED";
           ls.pinChangeRequest.completedAtMs = Date.now();
           ls.pinChangeRequest.completedPinVersion = inPinV;
-          addAudit("TV_PIN_CHANGED", (device.deviceName || device.deviceId) + " xác nhận và lưu PIN trực tiếp trên TV");
-          Promise.resolve(telegramBot?.notifyPinResetComplete(device)).catch((error) => console.warn("[PIN] Telegram notify failed:", error.message));
         }
         if (ls.pinResetRequest && ls.pinResetRequest.status === "APPROVED") {
           ls.pinResetRequest.status = "COMPLETED";
           ls.pinResetGrant = null;
-          if (!(ls.pinChangeRequest && ls.pinChangeRequest.recovery === true)) {
-            Promise.resolve(telegramBot?.notifyPinResetComplete(device)).catch((error) => console.warn("[PIN] Telegram notify failed:", error.message));
-          }
         }
+        addAudit("TV_PIN_CHANGED", (device.deviceName || device.deviceId) + " đã cập nhật PIN trực tiếp trên TV");
+        Promise.resolve(telegramBot?.notifyPinResetComplete(device)).catch((error) => console.warn("[PIN] Telegram notify failed:", error.message));
         changed = true;
       }
       if (changed) saveStateNow();
