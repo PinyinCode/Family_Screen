@@ -11,6 +11,9 @@
     pairCodeInput: document.getElementById("pair-code-input"),
     pairSubmitBtn: document.getElementById("pair-submit-btn"),
     pairError: document.getElementById("pair-error"),
+    directDeviceIdInput: document.getElementById("direct-device-id-input"),
+    directDeviceNameInput: document.getElementById("direct-device-name-input"),
+    directPairBtn: document.getElementById("direct-pair-btn"),
     unpairBtn: document.getElementById("unpair-btn"),
     messageInput: document.getElementById("message-input"),
     cameraInput: document.getElementById("camera-input"),
@@ -79,6 +82,7 @@
   let selectedDuration = loadDuration();
   let selectedSenderChoice = localStorage.getItem(SENDER_CHOICE_KEY) || "Bố mẹ";
   let controlTransport = localStorage.getItem(TRANSPORT_KEY) === "telegram" ? "telegram" : "render";
+  if (session?.directOnly) controlTransport = "telegram";
   let compressedBlob = null;
   let previewObjectUrl = null;
   let pollTimer = null;
@@ -627,6 +631,7 @@
     const renderBtn = document.getElementById("transport-render-btn");
     const telegramBtn = document.getElementById("transport-telegram-btn");
     const note = document.getElementById("transport-status");
+    const pairModeBtn = document.getElementById("render-pair-mode-btn");
     if (renderBtn) {
       renderBtn.classList.toggle("btn-primary", controlTransport === "render");
       renderBtn.classList.toggle("btn-secondary", controlTransport !== "render");
@@ -638,6 +643,8 @@
       telegramBtn.setAttribute("aria-pressed", String(controlTransport === "telegram"));
     }
     const direct = controlTransport === "telegram";
+    if (el.pairSubmitBtn) el.pairSubmitBtn.disabled = direct;
+    if (pairModeBtn) pairModeBtn.classList.toggle("hidden", !direct);
     if (note) note.textContent = direct
       ? "Telegram Direct không dùng Render/Cloudflare. Có thể gửi trạng thái, khóa/mở khóa, Standby, nhắn văn bản, đổi tên, đóng thông báo và cập nhật TV. Mỗi lần gửi phải chọn nhóm Telegram rồi nhấn Gửi. Lịch sử, ảnh, PIN và ghép nối/xóa thiết bị vẫn cần Render."
       : "Dùng máy chủ Family Screen như hiện tại. Chế độ này hỗ trợ đầy đủ lịch sử, trạng thái và đồng bộ.";
@@ -788,7 +795,35 @@
     el.galleryInput.value = "";
   }
 
+  function handleDirectPair() {
+    const deviceId = (el.directDeviceIdInput?.value || "").trim().toUpperCase();
+    const deviceName = (el.directDeviceNameInput?.value || "").trim() || "TV " + deviceId;
+    if (!/^TV-[A-Z0-9]{8}$/.test(deviceId)) {
+      showError(el.pairError, "Mã TV phải có dạng TV-XXXXXXXX. Xem mã trong Cài đặt trên TV.");
+      return;
+    }
+    const next = {
+      senderToken: "telegram-direct:" + deviceId,
+      deviceId,
+      device: { deviceId, deviceName, online: null },
+      senderName: el.senderNameInput?.value.trim() || "Bố mẹ",
+      directOnly: true
+    };
+    controlTransport = "telegram";
+    localStorage.setItem(TRANSPORT_KEY, "telegram");
+    saveSession(next);
+    isAddingDevice = false;
+    if (el.directDeviceIdInput) el.directDeviceIdInput.value = "";
+    showError(el.pairError, "");
+    renderView();
+    setStatus("Đã thêm TV vào Telegram Direct trên điện thoại. Không tạo phiên ghép nối Render. Hãy bảo đảm Telegram Direct trên TV đã cấu hình đúng nhóm và Telegram User ID được phép.");
+  }
+
   async function handlePair() {
+    if (controlTransport === "telegram") {
+      showError(el.pairError, "Bạn đang chọn Telegram Direct. Hãy nhập mã TV ở mục Ghép nối trực tiếp bên dưới; hoặc chuyển về ghép nối Render.");
+      return;
+    }
     showError(el.pairError, "");
     const pairCode = el.pairCodeInput.value.replace(/\D/g, "").trim();
     const senderName = el.senderNameInput.value.trim() || "Bố mẹ";
@@ -1238,6 +1273,8 @@
     shareTelegramDirect("dismiss");
     setLockStatus("Đã mở Telegram với lệnh đóng thông báo. Chọn nhóm gia đình và nhấn Gửi.");
   });
+  document.getElementById("render-pair-mode-btn")?.addEventListener("click", () => setControlTransport("render"));
+  el.directPairBtn?.addEventListener("click", handleDirectPair);
   document.getElementById("transport-render-btn")?.addEventListener("click", () => setControlTransport("render"));
   document.getElementById("transport-telegram-btn")?.addEventListener("click", () => setControlTransport("telegram"));
   el.lockTvBtn?.addEventListener("click", () => handleLockTv(false));
