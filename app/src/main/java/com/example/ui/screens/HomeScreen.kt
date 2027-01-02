@@ -6,6 +6,8 @@ import com.example.ui.components.ConnectionTabs
 import com.example.ui.components.ConnectionTab
 import com.example.ui.components.tvFocusRing
 import android.graphics.Bitmap
+import com.example.data.remote.PairedPhone
+import com.example.ui.components.PairedPhonesDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -96,6 +98,9 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     telegramDirectState: TelegramDirectClient.State = TelegramDirectClient.State.Stopped,
     onOpenTelegramSettings: () -> Unit = {},
+    onCheckParentPin: (pin: String, onResult: (String?) -> Unit) -> Unit = { _, _ -> },
+    onLoadPairedPhones: (onResult: (List<PairedPhone>, String?) -> Unit) -> Unit = {},
+    onRemovePairedPhones: (List<PairedPhone>, onResult: (String?) -> Unit) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -104,6 +109,7 @@ fun HomeScreen(
     var permissionOpenFailed by remember { mutableStateOf(false) }
     // Chỉ là lựa chọn hiển thị: Telegram Direct chạy độc lập, không đổi chế độ kết nối.
     var showTelegramTab by rememberSaveable { mutableStateOf(false) }
+    var showPhonesDialog by remember { mutableStateOf(false) }
 
     val shouldShowQr = (settings.connectionMode == ConnectionMode.LOCAL_WIFI &&
         localServerStatus.baseUrl.isNotBlank() && settings.localPairCode.length == 6) ||
@@ -553,6 +559,24 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
             }
         }
 
+        // Xóa điện thoại đã ghép nối; dùng chung hộp thoại (có PIN) với màn Cài đặt.
+        item {
+            OutlinedButton(
+                // Chưa có PIN thì sang Cài đặt để đặt trước.
+                onClick = { if (settings.hasLockPin) showPhonesDialog = true else onOpenSettings() },
+                modifier = Modifier.tvFocusRing()
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .testTag("home_manage_phones_button")
+            ) {
+                Text(
+                    if (settings.hasLockPin) "Xóa điện thoại đã kết nối (cần PIN)"
+                    else "Đặt PIN để xóa điện thoại đã kết nối",
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        }
+
         // STEP 3 — One-tap 10s test
         item {
             StepCard(
@@ -721,6 +745,15 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
             }
         }
         item { Spacer(Modifier.height(4.dp)) }
+    }
+
+    if (showPhonesDialog) {
+        PairedPhonesDialog(
+            onCheckPin = onCheckParentPin,
+            onLoad = onLoadPairedPhones,
+            onRemove = onRemovePairedPhones,
+            onDismiss = { showPhonesDialog = false }
+        )
     }
 }
 

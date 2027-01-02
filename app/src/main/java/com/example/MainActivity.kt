@@ -323,6 +323,9 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                         currentDestination = AppDestination.SETTINGS
                     },
                     telegramDirectState = telegramDirectState,
+                    onCheckParentPin = { pin, result -> viewModel.checkParentPin(pin, result) },
+                    onLoadPairedPhones = { result -> viewModel.loadPairedPhones(result) },
+                    onRemovePairedPhones = { phones, result -> viewModel.removePairedPhones(phones, result) },
                     onOpenTelegramSettings = {
                         settingsTab = "telegram"
                         currentDestination = AppDestination.SETTINGS
