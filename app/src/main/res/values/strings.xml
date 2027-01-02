@@ -10,7 +10,7 @@
     <string name="service_status_error">Chưa kết nối được</string>
 
     <!-- Navigation -->
-    <string name="nav_try">Thử ngay</string>
+    <string name="nav_try">Home</string>
     <string name="nav_messages">Tin đã nhận</string>
     <string name="nav_settings">Cài đặt</string>
 

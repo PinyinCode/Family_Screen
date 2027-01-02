@@ -1048,7 +1048,7 @@ private fun PhoneInputHint(status: LocalServerStatus) {
             text = if (status.running && status.baseUrl.isNotBlank()) {
                 "Nhập nhanh trên điện thoại: dùng chung Wi-Fi, mở ${status.baseUrl} → Cài đặt → Cấu hình TV (cần PIN bố mẹ)."
             } else {
-                "Muốn nhập trên điện thoại: chuyển TV sang tab Wi-Fi ở màn hình Thử ngay."
+                "Muốn nhập trên điện thoại: chuyển TV sang tab Wi-Fi ở màn hình Home."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onPrimaryContainer,

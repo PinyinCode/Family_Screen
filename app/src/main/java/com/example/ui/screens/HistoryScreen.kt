@@ -107,7 +107,7 @@ fun HistoryScreen(
                             style = MaterialTheme.typography.titleLarge
                         )
                         Text(
-                            text = "Hãy quay lại mục Thử ngay và bấm \"Thử sau 10 giây\" để xem mẫu nhé.",
+                            text = "Hãy quay lại mục Home và bấm \"Thử sau 10 giây\" để xem mẫu nhé.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

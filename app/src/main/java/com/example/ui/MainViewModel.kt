@@ -38,7 +38,7 @@ import okhttp3.Request
 import org.json.JSONObject
 
 enum class AppDestination(val labelVi: String) {
-    HOME("Thử ngay"),
+    HOME("Home"),
     HISTORY("Tin đã nhận"),
     SETTINGS("Cài đặt")
 }
