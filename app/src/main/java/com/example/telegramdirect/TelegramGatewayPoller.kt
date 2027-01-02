@@ -42,8 +42,7 @@ class TelegramGatewayPoller(
     @Volatile private var groupIdleMenuJob: Job? = null
     @Volatile private var groupLastActivityAt = 0L
 
-    private fun resetGroupIdleMenu(chatId: Long) {
-        if (chatId == 0L) return
+    private fun scheduleGroupIdleMenu(chatId: Long) {
         val activityAt = System.currentTimeMillis()
         groupLastActivityAt = activityAt
         groupIdleMenuJob?.cancel()
@@ -118,7 +117,6 @@ class TelegramGatewayPoller(
         val settings = app.settingsStore.getSnapshot()
         val groupId = settings.telegramDirectGroupId.toLongOrNull()
             ?: error("Chưa cấu hình Group ID Telegram trên TV Gateway.")
-        resetGroupIdleMenu(groupId)
         val allowedUsers = settings.telegramDirectAllowedUserIds.split(",")
             .mapNotNull { it.trim().toLongOrNull() }.toSet()
         require(allowedUsers.isNotEmpty()) { "Chưa cấu hình Telegram User ID được phép." }
@@ -189,7 +187,6 @@ class TelegramGatewayPoller(
             if (relayTvReply(message, groupId)) return
         }
         if (userId !in allowedUsers) return
-        if (type == "group" || type == "supergroup") resetGroupIdleMenu(chatId)
         val messageDate = message.optLong("date", 0L)
         val nowSeconds = System.currentTimeMillis() / 1000L
         if (messageDate <= 0L || messageDate > nowSeconds + 30L || nowSeconds - messageDate > 120L) return
@@ -345,7 +342,6 @@ class TelegramGatewayPoller(
             answerCallback(callbackId, "Tài khoản hoặc nhóm chưa được cấp quyền.")
             return
         }
-        if (chatType == "group" || chatType == "supergroup") resetGroupIdleMenu(chatId)
         // Telegram callback queries expire after a short time. Acknowledge before
         // any Render lookup or group relay so slow work cannot leave the button spinning.
         answerCallback(callbackId, "Đang xử lý…")
@@ -559,6 +555,16 @@ class TelegramGatewayPoller(
         val body = JSONObject().put("chat_id", chatId).put("text", text.take(3900))
         if (markup != null) body.put("reply_markup", markup)
         api("sendMessage", body)
+        val groupId = app.settingsStore.getSnapshot().telegramDirectGroupId.toLongOrNull()
+        if (groupId == chatId) {
+            if (markup != null) {
+                // Keep inline selection screens available until the user chooses an option.
+                groupIdleMenuJob?.cancel()
+                groupLastActivityAt = System.currentTimeMillis()
+            } else {
+                scheduleGroupIdleMenu(chatId)
+            }
+        }
     }
 
     private suspend fun releaseRenderMode(serverUrl: String, userId: Long): Boolean {
