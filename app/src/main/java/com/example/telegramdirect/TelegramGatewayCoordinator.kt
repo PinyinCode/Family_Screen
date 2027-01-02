@@ -32,6 +32,7 @@ class TelegramGatewayCoordinator(
     @Volatile private var discoveryStartedAt = 0L
     @Volatile private var lastActiveGatewaySeenAt = 0L
     @Volatile private var activeGatewayId = ""
+    @Volatile private var highestBotUpdateOffset = 0L
 
     fun start() {
         if (job?.isActive == true) return
@@ -121,7 +122,8 @@ class TelegramGatewayCoordinator(
             lastHeartbeatSent = now
             app.telegramDirectClient.sendCoordinatorSignal(
                 "FS_GW_HB|$ownId|1|${if (app.telegramGatewayPoller.isRunning()) 1 else 0}|" +
-                    "${configVersion()}|${priorityList().joinToString(",")}|$now"
+                    "${configVersion()}|${priorityList().joinToString(",")}|" +
+                    "${app.telegramGatewayPoller.currentUpdateOffset()}|$now"
             )
         }
         if (hasToken && priorityList().isEmpty() && now - discoveryStartedAt >= DISCOVERY_WINDOW_MS) {
@@ -150,7 +152,7 @@ class TelegramGatewayCoordinator(
 
     private fun receiveHeartbeat(text: String) {
         val p = text.split("|")
-        if (p.size < 7 || !DEVICE_ID.matches(p[1])) return
+        if (p.size < 8 || !DEVICE_ID.matches(p[1])) return
         val id = p[1]
         val now = System.currentTimeMillis()
         lastSeen[id] = now
@@ -158,6 +160,7 @@ class TelegramGatewayCoordinator(
         pollerReady[id] = p[3] == "1"
         val version = p[4].toLongOrNull() ?: 0L
         val incoming = p[5].split(",").filter { DEVICE_ID.matches(it) }
+        highestBotUpdateOffset = maxOf(highestBotUpdateOffset, p[6].toLongOrNull() ?: 0L)
         if (version > configVersion() && incoming.isNotEmpty()) {
             saveConfig(incoming, version)
             if (incoming.firstOrNull() != activeGatewayId) {
@@ -209,6 +212,7 @@ class TelegramGatewayCoordinator(
         }
 
         if (elected == ownId && app.telegramDirectSecretStore.hasBotToken()) {
+            app.telegramGatewayPoller.advanceUpdateOffset(highestBotUpdateOffset)
             if (!app.telegramGatewayPoller.isRunning()) {
                 app.logger.info("FS_TG_ELECTION", "TV $ownId được chọn làm Gateway theo thứ tự ưu tiên.")
                 app.telegramGatewayPoller.startElected()
