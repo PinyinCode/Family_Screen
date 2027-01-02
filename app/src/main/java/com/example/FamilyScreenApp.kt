@@ -348,6 +348,41 @@ class FamilyScreenApp : Application() {
                 updateManager.checkAndInstall(current.tvLocked)
                 "Đã nhận yêu cầu cập nhật trực tiếp. Trạng thái cập nhật hiện tại: ${com.example.service.UpdateManager.status.ifBlank { "đang khởi động" }}"
             }
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.SET_PIN,
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.RESET_PIN -> {
+                val recovery = command.action == com.example.telegramdirect.TelegramDirectCommandParser.Action.RESET_PIN
+                val current = settingsStore.getSnapshot()
+                if (!com.example.service.WatchSessionTracker.isScreenOn()) {
+                    return "🔐 PIN DIRECT TV ${current.deviceName} (${current.deviceId}): TV đang tắt màn hình/Standby; chưa thực hiện yêu cầu."
+                }
+                if (!com.example.service.PermissionHelper.canDrawOverlays(this)) {
+                    return "🔐 PIN DIRECT TV ${current.deviceName} (${current.deviceId}): TV chưa cấp quyền hiển thị hộp thoại; chưa thực hiện yêu cầu."
+                }
+                tvLockOverlay.showDirectPinRequest(recovery) { pin, result ->
+                    appScope.launch {
+                        val outcome = when (result) {
+                            "SUCCESS" -> {
+                                val value = pin.orEmpty()
+                                runCatching {
+                                    settingsStore.setLockPin(value)
+                                    settingsStore.createRecoveryCodeIfMissing()?.let { tvLockOverlay.showRecoveryCodeOnce(it) }
+                                    tvLockOverlay.refreshContent()
+                                }.fold(
+                                    onSuccess = { "Đã ${if (recovery) "khôi phục" else "đổi"} PIN thành công trên TV." },
+                                    onFailure = { "Không lưu được PIN trên TV: ${it.message}" }
+                                )
+                            }
+                            "EXPIRED" -> "Yêu cầu PIN đã hết hạn sau 5 phút."
+                            "REPLACED" -> "Yêu cầu PIN cũ đã bị thay thế bởi yêu cầu mới."
+                            else -> "Yêu cầu PIN đã bị hủy trên TV."
+                        }
+                        telegramDirectClient.notifyConfiguredGroup(
+                            "🔐 PIN DIRECT TV ${current.deviceName} (${current.deviceId}): $outcome"
+                        )
+                    }
+                }
+                "Đã gửi yêu cầu đến TV. Hãy nhập và xác nhận PIN ngay trên màn hình TV trong 5 phút."
+            }
             com.example.telegramdirect.TelegramDirectCommandParser.Action.HISTORY -> {
                 val dateFormat = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale("vi", "VN"))
                 val sessions = com.example.service.WatchSessionTracker.getUsageSessions().takeLast(6).asReversed()
