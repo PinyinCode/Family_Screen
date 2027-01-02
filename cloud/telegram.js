@@ -618,6 +618,18 @@ function registerTelegram(app, deps) {
     const results = await Promise.allSettled(chats.map(chatId => send(chatId, message, keyboard)));
     if (!results.some(x => x.status === "fulfilled")) throw new Error("Không gửi được đến nhóm Telegram được phép.");
   }
+  async function notifyPinResetDecision(device, decision, source) {
+    const chats = Array.from(allowedChatIds);
+    if (!chats.length) return false;
+    const approved = String(decision).toUpperCase() === "APPROVE";
+    const message = (approved ? "✅ YÊU CẦU KHÔI PHỤC PIN ĐÃ ĐƯỢC DUYỆT" : "❌ YÊU CẦU KHÔI PHỤC PIN ĐÃ BỊ TỪ CHỐI") +
+      "\\n📺 TV: " + String(device.deviceName || device.deviceId) +
+      "\\n📍 Xác nhận tại: " + (source === "WEB" ? "Giao diện quản lý Family Screen" : "Telegram") +
+      "\\n" + (approved ? "TV có thể nhập PIN mới trong 5 phút. Không cần xác nhận lần nữa." : "TV sẽ không được phép đặt PIN mới từ yêu cầu này.") ;
+    const results = await Promise.allSettled(chats.map(chatId => send(chatId, message)));
+    return results.some(result => result.status === "fulfilled");
+  }
+
   async function notifyPinResetComplete(device) {
     const chats = Array.from(allowedChatIds);
     await Promise.allSettled(chats.map(chatId => send(chatId,
@@ -632,7 +644,7 @@ function registerTelegram(app, deps) {
       .catch(error => console.error("[Telegram] Không báo được tin đã tắt:", error.message));
   }
   console.log("[Telegram] Bot enabled for " + allowed.size + " authorized account(s).");
-  return { notifyClosed, notifyPinUnlock, requestPinReset, notifyPinResetComplete };
+  return { notifyClosed, notifyPinUnlock, requestPinReset, notifyPinResetComplete, notifyPinResetDecision };
 }
 
 module.exports = { registerTelegram };
