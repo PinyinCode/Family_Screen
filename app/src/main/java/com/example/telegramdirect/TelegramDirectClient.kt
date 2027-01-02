@@ -153,6 +153,7 @@ class TelegramDirectClient(
 
     @Synchronized
     fun disconnect(logOut: Boolean = false) {
+        app.telegramGatewayCoordinator.stop()
         val active = client ?: run {
             lastAuthState = State.Stopped
             mutableState.value = State.Stopped
@@ -201,6 +202,7 @@ class TelegramDirectClient(
                 setAuthState(State.WaitingForOtherDevice(auth.link))
             is TdApi.AuthorizationStateReady -> {
                 setAuthState(State.Connected)
+                app.telegramGatewayCoordinator.start()
                 app.logger.info(
                     "FS_TG_DIRECT",
                     "TDLib xác nhận AuthorizationStateReady; đang kiểm tra phiên Telegram trên máy chủ."
@@ -278,6 +280,7 @@ class TelegramDirectClient(
 
     // Cho phép tin cùng tài khoản gửi từ máy khác; tin TV đang tự gửi còn sendingState nên bị bỏ qua.
     private fun handleNewMessage(message: TdApi.Message) {
+        app.telegramGatewayCoordinator.onIncomingMessage(message)
         if (message.sendingState != null || message.forwardInfo != null || message.editDate != 0) return
         val text = (message.content as? TdApi.MessageText)?.text?.text?.trim().orEmpty()
         if (text.isEmpty()) return
@@ -333,6 +336,30 @@ class TelegramDirectClient(
                     is TdApi.Message -> app.logger.info("FS_TG_DIRECT", "Đã gửi xác nhận trạng thái TV vào Telegram.")
                     is TdApi.Error -> app.logger.warn("FS_TG_DIRECT", "Gửi xác nhận Telegram thất bại: ${result.code} ${result.message}")
                     else -> app.logger.warn("FS_TG_DIRECT", "Telegram trả về kết quả gửi không xác định: ${result.javaClass.simpleName}")
+                }
+            })
+        }
+    }
+
+
+    /** Sends short-lived coordination signals to the family group; messages are deleted after delivery. */
+    fun sendCoordinatorSignal(text: String) {
+        if (mutableState.value !is State.Connected) return
+        scope.launch {
+            val settings = app.settingsStore.getSnapshot()
+            val chatId = settings.telegramDirectGroupId.toLongOrNull() ?: return@launch
+            val active = client ?: return@launch
+            val content = TdApi.InputMessageText(TdApi.FormattedText(text.take(900), emptyArray()), null, true)
+            active.send(TdApi.SendMessage(chatId, null, null, null, null, content), Client.ResultHandler { result ->
+                if (result is TdApi.Message) {
+                    scope.launch {
+                        kotlinx.coroutines.delay(3_000L)
+                        runCatching {
+                            active.send(TdApi.DeleteMessages(chatId, longArrayOf(result.id), true), null)
+                        }
+                    }
+                } else if (result is TdApi.Error) {
+                    app.logger.warn("FS_TG_ELECTION", "Không gửi được tín hiệu Gateway: ${result.code} ${result.message}")
                 }
             })
         }
