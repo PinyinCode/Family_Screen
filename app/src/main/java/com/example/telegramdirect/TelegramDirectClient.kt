@@ -353,11 +353,22 @@ class TelegramDirectClient(
             val options = TdApi.MessageSendOptions().apply { disableNotification = true }
             active.send(TdApi.SendMessage(chatId, null, null, options, null, content), Client.ResultHandler { result ->
                 if (result is TdApi.Message) {
+                    // Coordination packets are transport-only. Keep the delivery window
+                    // just long enough for the other TV sessions to receive the update,
+                    // then revoke the message for every group member.
                     scope.launch {
-                        kotlinx.coroutines.delay(3_000L)
-                        runCatching {
-                            active.send(TdApi.DeleteMessages(chatId, longArrayOf(result.id), true), null)
-                        }
+                        kotlinx.coroutines.delay(500L)
+                        active.send(
+                            TdApi.DeleteMessages(chatId, longArrayOf(result.id), true),
+                            Client.ResultHandler { deleteResult ->
+                                if (deleteResult is TdApi.Error) {
+                                    app.logger.warn(
+                                        "FS_TG_ELECTION",
+                                        "Không xóa được tín hiệu Gateway khỏi nhóm: ${deleteResult.code} ${deleteResult.message}"
+                                    )
+                                }
+                            }
+                        )
                     }
                 } else if (result is TdApi.Error) {
                     app.logger.warn("FS_TG_ELECTION", "Không gửi được tín hiệu Gateway: ${result.code} ${result.message}")
