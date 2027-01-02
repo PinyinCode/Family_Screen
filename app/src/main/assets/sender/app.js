@@ -1230,6 +1230,10 @@
   el.removePhotoBtn.addEventListener("click", clearSelectedPhoto);
   el.sendBtn.addEventListener("click", handleSend);
   document.getElementById("direct-status-btn")?.addEventListener("click", () => shareTelegramDirect("status"));
+  document.getElementById("direct-history-btn")?.addEventListener("click", () => {
+    shareTelegramDirect("history");
+    setLockStatus("Đã mở Telegram với lệnh lấy lịch sử TV. Chọn nhóm gia đình và nhấn Gửi.");
+  });
   document.getElementById("direct-dismiss-btn")?.addEventListener("click", () => {
     shareTelegramDirect("dismiss");
     setLockStatus("Đã mở Telegram với lệnh đóng thông báo. Chọn nhóm gia đình và nhấn Gửi.");
