@@ -44,12 +44,6 @@
     pinFormWrap: document.getElementById("pin-form-wrap"),
     tvPinInput: document.getElementById("tv-pin-input"),
     savePinBtn: document.getElementById("save-pin-btn"),
-    pinRecoveryBtn: document.getElementById("pin-recovery-btn"),
-    pinResetApproval: document.getElementById("pin-reset-approval"),
-    pinResetApprovalText: document.getElementById("pin-reset-approval-text"),
-    pinResetApprovalActions: document.getElementById("pin-reset-approval-actions"),
-    pinResetApproveBtn: document.getElementById("pin-reset-approve-btn"),
-    pinResetRejectBtn: document.getElementById("pin-reset-reject-btn"),
     lockStatusText: document.getElementById("lock-status-text"),
     historyList: document.getElementById("history-list"),
     usageView: document.getElementById("usage-view"),
@@ -306,8 +300,7 @@
     fetchHistory();
     if (pollTimer) clearInterval(pollTimer);
     if (sessionTickTimer) clearInterval(sessionTickTimer);
-    pollTimer = setInterval(() => { fetchHistory(); refreshPinResetApproval(); }, 5000);
-    refreshPinResetApproval();
+    pollTimer = setInterval(() => { fetchHistory(); }, 5000);
     sessionTickTimer = setInterval(renderTvSessionBanner, 30000);
   }
 
@@ -889,112 +882,6 @@
     }
   }
 
-  let activePinResetRequestId = "";
-  let pinRecoveryDispatchInProgress = false;
-  let pinRecoveryDispatchedRequestId = "";
-
-  async function refreshPinResetApproval() {
-    if (!session?.senderToken || !el.pinResetApproval) return;
-    try {
-      const state = await apiFetch("/api/tv/pin-reset-approval");
-      if (state.status === "NONE" || state.status === "EXPIRED") {
-        el.pinResetApproval.classList.add("hidden");
-        activePinResetRequestId = "";
-        pinRecoveryDispatchedRequestId = "";
-        return;
-      }
-      activePinResetRequestId = state.requestId || "";
-      el.pinResetApproval.classList.remove("hidden");
-      if (state.status === "PENDING") {
-        el.pinResetApprovalText.textContent = "TV đang chờ xác nhận khôi phục PIN. Có thể duyệt tại đây hoặc trong Telegram; bên còn lại sẽ tự nhận thông báo.";
-        el.pinResetApprovalActions.classList.remove("hidden");
-        el.pinResetApproveBtn.disabled = false;
-        el.pinResetRejectBtn.disabled = false;
-      } else {
-        const approved = state.status === "APPROVED";
-        el.pinResetApprovalText.textContent = approved
-          ? (state.requestedBy === "TV"
-            ? "✅ Đã duyệt. Lệnh nhập PIN mới đã được gửi đến TV."
-            : "✅ Đã duyệt ở " + (state.approvedBy === "WEB" ? "giao diện web" : "Telegram") + ". Đang chuyển yêu cầu nhập PIN mới đến TV...")
-          : state.status === "REJECTED"
-            ? "❌ Yêu cầu khôi phục PIN đã bị từ chối."
-            : "Trạng thái yêu cầu: " + state.status;
-        el.pinResetApprovalActions.classList.add("hidden");
-
-        // For requests started on the web, consume the one-time grant and send the TV command
-        // in the background. Never hold the recovery button or the rest of the UI while waiting.
-        if (approved && state.requestedBy === "WEB" && state.requestId &&
-            pinRecoveryDispatchedRequestId !== state.requestId && !pinRecoveryDispatchInProgress) {
-          pinRecoveryDispatchInProgress = true;
-          pinRecoveryDispatchedRequestId = state.requestId;
-          // Run the potentially long TV confirmation wait separately so this poll and
-          // the approval button can finish immediately.
-          void (async () => {
-            try {
-              const grant = await apiFetch("/api/tv/pin-reset-status");
-              if (grant.status !== "APPROVED" || !grant.resetToken) {
-                throw new Error("Đã duyệt nhưng quyền khôi phục đã hết hạn. Hãy gửi yêu cầu mới.");
-              }
-              await submitNewPin({ resetToken: grant.resetToken });
-            } catch (err) {
-              pinRecoveryDispatchedRequestId = "";
-              setLockStatus(err.message || "Không gửi được lệnh khôi phục đến TV.", true);
-            } finally {
-              pinRecoveryDispatchInProgress = false;
-            }
-          })();
-        }
-      }
-    } catch (_) {
-      // Keep the panel quiet during temporary network loss; next poll retries.
-    }
-  }
-
-  async function decidePinReset(decision) {
-    if (!activePinResetRequestId) return;
-    el.pinResetApproveBtn.disabled = true;
-    el.pinResetRejectBtn.disabled = true;
-    try {
-      const result = await apiFetch("/api/tv/pin-reset-decision", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId: activePinResetRequestId, decision })
-      });
-      setLockStatus(result.alreadyDecided
-        ? "Yêu cầu đã được xác nhận ở nơi khác. Không cần xác nhận lại."
-        : decision === "APPROVE"
-          ? (result.tvCommandSent
-            ? "Đã duyệt và gửi lệnh nhập PIN mới đến TV."
-            : "Đã duyệt khôi phục PIN. Đang chuyển quyền cho thiết bị yêu cầu...")
-          : "Đã từ chối khôi phục PIN. Telegram đã được thông báo.");
-      await refreshPinResetApproval();
-    } catch (err) {
-      setLockStatus(err.message || "Không thể xác nhận yêu cầu.", true);
-      await refreshPinResetApproval();
-    } finally {
-      el.pinResetApproveBtn.disabled = false;
-      el.pinResetRejectBtn.disabled = false;
-    }
-  }
-
-  async function handlePinRecovery() {
-    if (!session?.senderToken) return;
-    if (!confirm("Gửi yêu cầu khôi phục PIN để gia đình xác nhận trên giao diện web hoặc Telegram? Chỉ cần một bên duyệt.")) return;
-    el.pinRecoveryBtn.disabled = true;
-    setLockStatus("Đang gửi yêu cầu khôi phục PIN...");
-    try {
-      const request = await apiFetch("/api/tv/pin-reset-request", { method: "POST" });
-      setLockStatus(request.status === "APPROVED"
-        ? "Yêu cầu đã được duyệt. Đang chuyển lệnh nhập PIN mới đến TV..."
-        : "Đã gửi yêu cầu xác nhận. Giao diện vẫn sử dụng bình thường; TV sẽ nhận lệnh sau khi được duyệt.");
-      await refreshPinResetApproval();
-    } catch (err) {
-      setLockStatus(err.message || "Không gửi được yêu cầu khôi phục PIN.", true);
-    } finally {
-      el.pinRecoveryBtn.disabled = false;
-    }
-  }
-
   function formatStatusLabel(status) {
     if (status === "DISPLAYED") return { label: "Tivi đã hiện", cls: "pill-ok" };
     if (status === "CLOSED_BY_REMOTE") return { label: "Đã tắt bằng điều khiển", cls: "pill-ok" };
@@ -1184,7 +1071,6 @@
     if (willOpen) el.tvPinInput.focus();
   });
   el.savePinBtn?.addEventListener("click", handleSavePin);
-  el.pinRecoveryBtn?.addEventListener("click", handlePinRecovery);
   el.tvPinInput?.addEventListener("input", () => {
     el.tvPinInput.value = el.tvPinInput.value.replace(/\D/g, "").slice(0, 4);
   });
