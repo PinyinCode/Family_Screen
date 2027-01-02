@@ -334,10 +334,14 @@ class FamilyScreenService : Service() {
                         if (!WatchSessionTracker.isScreenOn() ||
                             !com.example.service.PermissionHelper.canDrawOverlays(this@FamilyScreenService)
                         ) {
+                            app.webSocketManager.sendPinChangeResult(event.requestId, "UNAVAILABLE")
                             app.logger.warn(tag, "Từ chối yêu cầu đổi PIN từ xa vì TV đang tắt hoặc thiếu quyền hiển thị.")
                         } else {
                             app.tvLockOverlay.showDirectPinRequest(event.recovery) { pin, result ->
                                 serviceScope.launch {
+                                    if (result != "SUCCESS") {
+                                        app.webSocketManager.sendPinChangeResult(event.requestId, result)
+                                    }
                                     val message = when (result) {
                                         "SUCCESS" -> runCatching { app.updatePinFromTv(pin.orEmpty()) }
                                             .fold(
