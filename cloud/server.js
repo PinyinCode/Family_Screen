@@ -968,7 +968,7 @@ app.get("/api/tv/pin-reset-approval", (req, res) => {
   if (!device) return res.status(404).json({ error: "Không tìm thấy TV." });
   const request = ensureDeviceLock(device).pinResetRequest;
   if (!request || Number(request.expiresAtMs || 0) < Date.now()) return res.json({ status: "NONE" });
-  res.json({ status: request.status, requestId: request.id, expiresAtMs: request.expiresAtMs, requestedBy: request.requestedBy || "TV" });
+  res.json({ status: request.status, requestId: request.id, expiresAtMs: request.expiresAtMs, requestedBy: request.requestedBy || "TV", approvedBy: request.approvedBy || "" });
 });
 
 app.post("/api/tv/pin-reset-decision", async (req, res) => {
