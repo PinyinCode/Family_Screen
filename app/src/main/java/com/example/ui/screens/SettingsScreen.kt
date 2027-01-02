@@ -81,6 +81,8 @@ import com.example.data.remote.PairedPhone
 import com.example.ui.components.PairedPhonesDialog
 import com.example.localserver.LocalServerStatus
 import com.example.service.PermissionHelper
+import com.example.service.UpdateManager
+import kotlinx.coroutines.delay
 import com.example.ui.SystemStatusUi
 import com.example.ui.components.SectionCard
 import com.example.ui.components.StatusPill
@@ -126,6 +128,7 @@ fun SettingsScreen(
     onSaveLockPin: (currentPin: String, newPin: String, onResult: (ok: Boolean, errorMsg: String?) -> Unit) -> Unit = { _, _, _ -> },
     onTestLockScreen: () -> Unit = {},
     onCheckParentPin: (pin: String, onResult: (String?) -> Unit) -> Unit = { _, _ -> },
+    onCheckForUpdates: () -> Unit = {},
     onLoadPairedPhones: (onResult: (List<PairedPhone>, String?) -> Unit) -> Unit = {},
     onRemovePairedPhones: (List<PairedPhone>, onResult: (String?) -> Unit) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
@@ -154,6 +157,13 @@ fun SettingsScreen(
     var telegramPasswordInput by remember { mutableStateOf("") }
     var telegramEmailInput by remember { mutableStateOf("") }
     var telegramEmailCodeInput by remember { mutableStateOf("") }
+
+    val updateStatus by produceState(initialValue = UpdateManager.status) {
+        while (true) {
+            value = UpdateManager.status
+            delay(750)
+        }
+    }
 
     val qrBitmap by produceState<Bitmap?>(initialValue = null, qrPayload, showAdvanced) {
         value = if (showAdvanced && qrPayload.isNotBlank()) {
@@ -429,6 +439,23 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                 ) {
                     Text("Lưu tên")
                 }
+            }
+        }
+
+        item {
+            SectionCard(
+                title = "Cập nhật ứng dụng TV",
+                subtitle = "Kiểm tra phiên bản mới trực tiếp từ TV, không cần gửi lệnh từ điện thoại."
+            ) {
+                Text(
+                    text = updateStatus.ifBlank { "Phiên bản hiện tại: ${com.example.BuildConfig.VERSION_NAME}" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = onCheckForUpdates,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("settings_check_updates_button")
+                ) { Text("Kiểm tra bản cập nhật") }
             }
         }
 
