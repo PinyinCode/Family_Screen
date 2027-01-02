@@ -269,10 +269,9 @@ class TelegramGatewayPoller(
     private suspend fun showMainMenu(chatId: Long) {
         val keyboard = JSONObject().put("inline_keyboard", JSONArray()
             .put(JSONArray().put(JSONObject().put("text", "💬 Nhắn tin").put("callback_data", "compose")))
-            .put(JSONArray().put(JSONObject().put("text", "📺 Trạng thái").put("callback_data", "status")))
-            .put(JSONArray().put(JSONObject().put("text", "📚 Lịch sử TV").put("callback_data", "history")))
-            .put(JSONArray().put(JSONObject().put("text", "📡 Quản lý Gateway").put("callback_data", "gatewaypick")))
-            .put(JSONArray().put(JSONObject().put("text", "⚙️ Cài đặt").put("callback_data", "settings"))))
+            .put(JSONArray()
+                .put(JSONObject().put("text", "📺 Trạng thái").put("callback_data", "status"))
+                .put(JSONObject().put("text", "⚙️ Cài đặt").put("callback_data", "settings"))))
         sendMessage(chatId, "Family Screen · Telegram Redirect", keyboard)
     }
 
@@ -286,6 +285,8 @@ class TelegramGatewayPoller(
                 .put(JSONObject().put("text", "🔒 + Standby").put("callback_data", "ask:lockstandby")))
             .put(JSONArray().put(JSONObject().put("text", "📺 Đổi TV đích").put("callback_data", "picktv")))
             .put(JSONArray().put(JSONObject().put("text", "🔀 Chế độ điều khiển").put("callback_data", "controlmode")))
+            .put(JSONArray().put(JSONObject().put("text", "📚 Lịch sử TV").put("callback_data", "history")))
+            .put(JSONArray().put(JSONObject().put("text", "📡 Quản lý Gateway").put("callback_data", "gatewaypick")))
             .put(JSONArray().put(JSONObject().put("text", "⬅️ Menu chính").put("callback_data", "mainmenu"))))
         sendMessage(chatId, "Cài đặt Telegram Redirect:", keyboard)
     }
