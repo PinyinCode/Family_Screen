@@ -92,6 +92,7 @@ class TvLockOverlay(
     private var directPinDialog: AlertDialog? = null
     private var directPinTimeout: Runnable? = null
     private var directPinCancel: (() -> Unit)? = null
+    private var onlineApprovalDialog: AlertDialog? = null
     private var recoveryOptionsDialog: AlertDialog? = null
     private var recoveryInputDialog: AlertDialog? = null
     private var selectedRecoveryOption: Int = 0
@@ -230,6 +231,21 @@ class TvLockOverlay(
         // Route the global remote key hook to the active Direct PIN dialog first.
         // Otherwise D-pad events fall through to the underlying lock keypad.
         directPinDialog?.takeIf { it.isShowing }?.let { dialog ->
+            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                dialog.cancel()
+            } else {
+                dialog.window?.decorView?.let { target ->
+                    target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+                    target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+                }
+            }
+            return
+        }
+
+        // Route remote navigation to the Telegram approval wait dialog. The
+        // AccessibilityService consumes the physical key first, so it must be
+        // explicitly redispatched to this dialog rather than the PIN keypad below.
+        onlineApprovalDialog?.takeIf { it.isShowing }?.let { dialog ->
             if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
                 dialog.cancel()
             } else {
@@ -841,18 +857,24 @@ class TvLockOverlay(
             .setCancelable(true)
             .create()
         var approvalJob: Job? = null
+        onlineApprovalDialog = waiting
         waiting.setOnCancelListener {
             approvalJob?.cancel()
             logger.info(tag, "Người dùng đã hủy yêu cầu chờ duyệt khôi phục PIN qua Telegram.")
         }
+        waiting.setOnDismissListener {
+            if (onlineApprovalDialog === waiting) onlineApprovalDialog = null
+        }
         waiting.setOnShowListener {
-            waiting.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener {
-                if (approvalJob?.isActive == true) {
-                    approvalJob?.cancel()
-                    waiting.setMessage("Đã hủy yêu cầu khôi phục PIN.")
-                    waiting.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = "Đóng"
-                    waiting.setOnCancelListener(null)
-                } else {
+            waiting.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
+                isFocusable = true
+                isFocusableInTouchMode = true
+                requestFocus()
+                setOnClickListener {
+                    if (approvalJob?.isActive == true) {
+                        approvalJob?.cancel()
+                        logger.info(tag, "Đã hủy yêu cầu chờ duyệt PIN qua Telegram theo thao tác remote.")
+                    }
                     waiting.dismiss()
                 }
             }
@@ -866,6 +888,7 @@ class TvLockOverlay(
                     waiting.setTitle("Không thể hoàn tất yêu cầu")
                     waiting.setMessage(approval.exceptionOrNull()?.message ?: "Không gửi được yêu cầu khôi phục PIN.")
                     waiting.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = "Đóng"
+                    waiting.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener { waiting.dismiss() }
                     waiting.setOnCancelListener(null)
                     return@post
                 }
