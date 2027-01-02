@@ -50,8 +50,8 @@ class TelegramGatewayPoller(
         groupIdleMenuJob = scope.launch {
             delay(30_000L)
             if (groupLastActivityAt == activityAt && !stopping && prefs.getBoolean("enabled", false)) {
-                runCatching { showMainMenu(chatId) }
-                    .onFailure { app.logger.warn("FS_TG_GATEWAY", "Không thể tự hiện lại menu sau 5 phút: ${it.message}") }
+                runCatching { showIdleMainMenu(chatId) }
+                    .onFailure { app.logger.warn("FS_TG_GATEWAY", "Không thể tự quay về menu sau 30 giây: ${it.message}") }
             }
         }
     }
@@ -291,6 +291,15 @@ class TelegramGatewayPoller(
                 .put(JSONObject().put("text", "📺 Trạng thái").put("callback_data", "status"))
                 .put(JSONObject().put("text", "⚙️ Cài đặt").put("callback_data", "settings"))))
         sendMessage(chatId, "Family Screen · Telegram Redirect", keyboard)
+    }
+    /** Idle fallback: return to the three everyday actions without opening Settings. */
+    private suspend fun showIdleMainMenu(chatId: Long) {
+        val keyboard = JSONObject().put("inline_keyboard", JSONArray()
+            .put(JSONArray().put(JSONObject().put("text", "💬 Nhắn tin").put("callback_data", "compose")))
+            .put(JSONArray()
+                .put(JSONObject().put("text", "📺 Trạng thái").put("callback_data", "status"))
+                .put(JSONObject().put("text", "📚 Lịch sử").put("callback_data", "history"))))
+        sendMessage(chatId, "Family Screen · Chọn thao tác:", keyboard)
     }
 
     private suspend fun showSettings(chatId: Long) {
