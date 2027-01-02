@@ -527,7 +527,12 @@ class LocalHttpServer(
                 return
             }
         }
-        runBlocking { settingsStore.setLockPin(pin, version = System.currentTimeMillis()) }
+        runBlocking {
+            settingsStore.setLockPin(
+                pin,
+                version = maxOf(System.currentTimeMillis(), current.tvLockPinVersion + 1L)
+            )
+        }
         onPinUpdatedLocally()
         logger.info(tag, "Đã cập nhật mã PIN 4 số từ điện thoại (Wi-Fi nội bộ)")
         val resp = JSONObject().put("ok", true).put("tvOnline", true)
