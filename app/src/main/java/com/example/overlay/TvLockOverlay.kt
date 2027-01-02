@@ -55,7 +55,8 @@ class TvLockOverlay(
     private val verifyRecoveryCode: suspend (String) -> Boolean = { false },
     private val onPinRecovered: suspend (String, String) -> Unit = { _, _ -> },
     private val onOnlinePinReset: suspend (String) -> Result<Unit> = { Result.failure(IllegalStateException("Không hỗ trợ khôi phục trực tuyến.")) },
-    private val onOnlinePinResetApproval: suspend () -> Result<Unit> = { Result.failure(IllegalStateException("Không hỗ trợ duyệt khôi phục PIN qua Telegram.")) }
+    private val onOnlinePinResetApproval: suspend () -> Result<Unit> = { Result.failure(IllegalStateException("Không hỗ trợ duyệt khôi phục PIN qua Telegram.")) },
+    private val onOnlinePinResetCancelled: suspend () -> Unit = {}
 ) {
     private val tag = "FS_LOCK"
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -857,24 +858,30 @@ class TvLockOverlay(
             .setCancelable(true)
             .create()
         var approvalJob: Job? = null
+        var cancellationSent = false
         onlineApprovalDialog = waiting
-        waiting.setOnCancelListener {
+        fun cancelApprovalRequest() {
+            if (cancellationSent) return
+            cancellationSent = true
             approvalJob?.cancel()
-            logger.info(tag, "Người dùng đã hủy yêu cầu chờ duyệt khôi phục PIN qua Telegram.")
+            logger.info(tag, "Đã hủy yêu cầu chờ duyệt PIN qua Telegram trên TV.")
+            scope.launch {
+                runCatching { onOnlinePinResetCancelled() }
+                    .onFailure { logger.warn(tag, "Không gửi được thông báo hủy yêu cầu lên Telegram: ${it.message}") }
+            }
         }
+        waiting.setOnCancelListener { cancelApprovalRequest() }
         waiting.setOnDismissListener {
             if (onlineApprovalDialog === waiting) onlineApprovalDialog = null
         }
+        waiting.setCanceledOnTouchOutside(false)
         waiting.setOnShowListener {
             waiting.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
                 isFocusable = true
                 isFocusableInTouchMode = true
                 requestFocus()
                 setOnClickListener {
-                    if (approvalJob?.isActive == true) {
-                        approvalJob?.cancel()
-                        logger.info(tag, "Đã hủy yêu cầu chờ duyệt PIN qua Telegram theo thao tác remote.")
-                    }
+                    cancelApprovalRequest()
                     waiting.dismiss()
                 }
             }
