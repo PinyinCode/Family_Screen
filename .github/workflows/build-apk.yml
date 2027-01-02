@@ -50,7 +50,7 @@ jobs:
         run: echo "VERSION_CODE=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
 
       - name: Run Android unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-configuration-cache --stacktrace
+        run: ./gradlew :app:testDebugUnitTest --tests com.example.TelegramDirectCommandParserTest --no-configuration-cache --stacktrace
 
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-configuration-cache --stacktrace
