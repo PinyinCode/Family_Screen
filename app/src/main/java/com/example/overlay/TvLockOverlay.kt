@@ -92,6 +92,7 @@ class TvLockOverlay(
     private var directPinTimeout: Runnable? = null
     private var directPinCancel: (() -> Unit)? = null
     private var recoveryOptionsDialog: AlertDialog? = null
+    private var recoveryInputDialog: AlertDialog? = null
     private var selectedRecoveryOption: Int = 0
 
     fun show(messageOverride: String? = null, startBlackout: Boolean = false) {
@@ -222,6 +223,19 @@ class TvLockOverlay(
     private fun handleLockedKeyDownLocked(keyCode: Int, repeatCount: Int) {
         if (isStandbyOnlyMode) {
             hide()
+            return
+        }
+
+        // Keep remote navigation inside the active recovery PIN-entry dialog.
+        recoveryInputDialog?.takeIf { it.isShowing }?.let { dialog ->
+            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                dialog.dismiss()
+            } else {
+                dialog.window?.decorView?.let { target ->
+                    target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+                    target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+                }
+            }
             return
         }
 
@@ -743,6 +757,15 @@ class TvLockOverlay(
         }
     }
 
+    private fun showRecoveryInputDialog(dialog: AlertDialog) {
+        recoveryInputDialog?.takeIf { it.isShowing }?.dismiss()
+        recoveryInputDialog = dialog
+        dialog.setOnDismissListener {
+            if (recoveryInputDialog === dialog) recoveryInputDialog = null
+        }
+        showOverlayDialog(dialog)
+    }
+
     private fun showOverlayDialog(dialog: AlertDialog) {
         dialog.window?.setType(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_SYSTEM_ALERT)
         dialog.show()
@@ -826,7 +849,7 @@ class TvLockOverlay(
                                         AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
                                             .setTitle(if (result.isSuccess) "Đã khôi phục PIN" else "Chưa khôi phục được PIN")
                                             .setMessage(result.exceptionOrNull()?.message ?: "PIN mới đã được lưu. Hãy lưu mã khôi phục ngoại tuyến vừa hiển thị.")
-                                            .setPositiveButton("Đóng", null).create().also { showOverlayDialog(it) }
+                                            .setPositiveButton("Đóng", null).create().also { showRecoveryInputDialog(it) }
                                     }
                                 }
                             }
@@ -938,7 +961,7 @@ class TvLockOverlay(
                 }
             }
         }
-        showOverlayDialog(dialog)
+        showRecoveryInputDialog(dialog)
     }
 
     private fun promptNewPinAfterRecovery(code: String) {
@@ -964,7 +987,7 @@ class TvLockOverlay(
                         .setPositiveButton("Lưu PIN") { _, _ ->
                             if (confirm.text?.toString() != pin) showRecoveryError("Hai lần nhập PIN không trùng nhau.")
                             else scope.launch { onPinRecovered(code, pin) }
-                        }.create().also { showOverlayDialog(it) }
+                        }.create().also { showRecoveryInputDialog(it) }
                 }
             }.create().also { showOverlayDialog(it) }
     }
