@@ -837,14 +837,36 @@ class TvLockOverlay(
         val waiting = AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("Xin duyệt qua Telegram")
             .setMessage("Đang gửi yêu cầu đến nhóm gia đình. Sau khi được duyệt, TV sẽ mở giao diện nhập PIN mới. PIN chỉ nhập trên TV.")
-            .setCancelable(false)
+            .setNegativeButton("Hủy", null)
+            .setCancelable(true)
             .create()
+        var approvalJob: Job? = null
+        waiting.setOnCancelListener {
+            approvalJob?.cancel()
+            logger.info(tag, "Người dùng đã hủy yêu cầu chờ duyệt khôi phục PIN qua Telegram.")
+        }
+        waiting.setOnShowListener {
+            waiting.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener {
+                if (approvalJob?.isActive == true) {
+                    approvalJob?.cancel()
+                    waiting.setMessage("Đã hủy yêu cầu khôi phục PIN.")
+                    waiting.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = "Đóng"
+                    waiting.setOnCancelListener(null)
+                } else {
+                    waiting.dismiss()
+                }
+            }
+        }
         showOverlayDialog(waiting)
-        scope.launch {
+        approvalJob = scope.launch {
             val approval = onOnlinePinResetApproval()
             mainHandler.post {
+                if (!waiting.isShowing) return@post
                 if (!approval.isSuccess) {
+                    waiting.setTitle("Không thể hoàn tất yêu cầu")
                     waiting.setMessage(approval.exceptionOrNull()?.message ?: "Không gửi được yêu cầu khôi phục PIN.")
+                    waiting.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = "Đóng"
+                    waiting.setOnCancelListener(null)
                     return@post
                 }
                 waiting.dismiss()
