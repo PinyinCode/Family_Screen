@@ -322,6 +322,9 @@ class FamilyScreenService : Service() {
                     is WsIncomingEvent.TvUnlockRequested -> {
                         app.unlockTv(version = event.version, syncToCloud = false)
                     }
+                    is WsIncomingEvent.TvUpdateRequested -> {
+                        app.updateManager.onRemoteRequest(event.requestedAtMs, app.settingsStore.getSnapshot().tvLocked)
+                    }
                     is WsIncomingEvent.TvStandbyRequested -> {
                         app.standbyTv(requestedAtMs = event.requestedAtMs)
                     }
