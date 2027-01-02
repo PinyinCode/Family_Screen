@@ -5,20 +5,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.asRequestBody
 import org.drinkless.tdlib.TdApi
 import org.json.JSONObject
-import java.io.File
 import kotlin.coroutines.resume
 
-/**
- * Gửi câu trả lời vào nhóm Telegram. Ưu tiên Bot (nếu TV có Bot Token) để điện thoại bố mẹ
- * có thông báo, vì tin gửi bằng chính tài khoản của bố mẹ thì Telegram không báo.
- */
+/** Gửi câu trả lời dạng văn bản vào nhóm Telegram. Ưu tiên Bot để bố mẹ nhận thông báo. */
 class TvReplySender(private val app: FamilyScreenApp) {
 
     /** Trả null nếu gửi được, ngược lại là lời báo lỗi. */
@@ -29,36 +23,10 @@ class TvReplySender(private val app: FamilyScreenApp) {
         return sendBySession(chatId, TdApi.InputMessageText(TdApi.FormattedText(full, emptyArray()), null, true))
     }
 
-    suspend fun sendVoice(file: File, seconds: Int): String? {
-        val (chatId, label) = target() ?: return "Chưa cấu hình Group ID Telegram."
-        // Opus/OGG hiện thành tin thoại; máy Android cũ chỉ ghi được AAC nên gửi dạng âm thanh.
-        val isOgg = file.extension == "ogg"
-        val method = if (isOgg) "sendVoice" else "sendAudio"
-        val sentByBot = sendByBot(chatId, method) {
-            it.addFormDataPart("caption", label)
-            it.addFormDataPart("duration", seconds.toString())
-            it.addFormDataPart(
-                if (isOgg) "voice" else "audio",
-                file.name,
-                file.asRequestBody((if (isOgg) "audio/ogg" else "audio/mp4").toMediaType())
-            )
-        }
-        if (sentByBot) return null
-        val caption = TdApi.FormattedText(label, emptyArray())
-        val input = TdApi.InputFileLocal(file.absolutePath)
-        val content = if (isOgg) {
-            TdApi.InputMessageVoiceNote(TdApi.InputVoiceNote(input, seconds, ByteArray(0)), caption, null)
-        } else {
-            TdApi.InputMessageAudio(TdApi.InputAudio(input, null, seconds, "Tin thoại từ TV", ""), caption)
-        }
-        return sendBySession(chatId, content)
-    }
-
     private suspend fun target(): Pair<Long, String>? {
         val settings = app.settingsStore.getSnapshot()
         val chatId = settings.telegramDirectGroupId.toLongOrNull() ?: return null
-        // Bắt đầu bằng biểu tượng để TV khác không hiểu nhầm là lệnh theo tên TV.
-        return chatId to "📺 Trả lời từ ${settings.deviceName}"
+        return chatId to "📺 Trả lời từ \${settings.deviceName}"
     }
 
     private suspend fun sendByBot(
