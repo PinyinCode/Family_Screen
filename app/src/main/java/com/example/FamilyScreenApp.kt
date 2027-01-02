@@ -265,26 +265,28 @@ class FamilyScreenApp : Application() {
                 }
             },
             onPinChangeRequested = { requestId, finish ->
-                val current = settingsStore.getSnapshot()
-                if (!com.example.service.WatchSessionTracker.isScreenOn() ||
-                    !com.example.service.PermissionHelper.canDrawOverlays(this)
-                ) {
-                    finish("UNAVAILABLE")
-                } else {
-                    tvLockOverlay.showDirectPinRequest(false) { pin, result ->
-                        appScope.launch {
-                            val finalStatus = if (result == "SUCCESS") {
-                                runCatching { updatePinFromTv(pin.orEmpty()) }
-                                    .fold(
-                                        onSuccess = { "COMPLETED" },
-                                        onFailure = {
-                                            logger.warn("FS_LOCK", "Không lưu được PIN từ yêu cầu Wi-Fi: ${it.message}")
-                                            "FAILED"
-                                        }
-                                    )
-                            } else result
-                            logger.info("FS_LOCK", "Yêu cầu đổi PIN Wi-Fi " + requestId + ": " + finalStatus + " (" + current.deviceName + ")")
-                            finish(finalStatus)
+                appScope.launch {
+                    val current = settingsStore.getSnapshot()
+                    if (!com.example.service.WatchSessionTracker.isScreenOn() ||
+                        !com.example.service.PermissionHelper.canDrawOverlays(this@FamilyScreenApp)
+                    ) {
+                        finish("UNAVAILABLE")
+                    } else {
+                        tvLockOverlay.showDirectPinRequest(false) { pin, result ->
+                            appScope.launch {
+                                val finalStatus = if (result == "SUCCESS") {
+                                    runCatching { updatePinFromTv(pin.orEmpty()) }
+                                        .fold(
+                                            onSuccess = { "COMPLETED" },
+                                            onFailure = {
+                                                logger.warn("FS_LOCK", "Không lưu được PIN từ yêu cầu Wi-Fi: ${it.message}")
+                                                "FAILED"
+                                            }
+                                        )
+                                } else result
+                                logger.info("FS_LOCK", "Yêu cầu đổi PIN Wi-Fi " + requestId + ": " + finalStatus + " (" + current.deviceName + ")")
+                                finish(finalStatus)
+                            }
                         }
                     }
                 }
