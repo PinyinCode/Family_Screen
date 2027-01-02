@@ -377,6 +377,18 @@ class TelegramDirectClient(
         }
     }
 
+    /** Gửi câu trả lời của con vào nhóm gia đình bằng phiên Telegram của TV. */
+    fun sendToGroup(chatId: Long, content: TdApi.InputMessageContent, onResult: (String?) -> Unit) {
+        val active = client
+        if (active == null || mutableState.value !is State.Connected) {
+            onResult("Telegram trên TV chưa kết nối.")
+            return
+        }
+        active.send(TdApi.SendMessage(chatId, null, null, null, null, content), Client.ResultHandler { result ->
+            onResult((result as? TdApi.Error)?.message)
+        })
+    }
+
     private fun sendReply(chatId: Long, text: String) {
         val content = TdApi.InputMessageText(TdApi.FormattedText(text, emptyArray()), null, true)
         send(TdApi.SendMessage(chatId, null, null, null, null, content))

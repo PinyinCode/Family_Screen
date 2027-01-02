@@ -55,7 +55,8 @@ class OverlayManager(
     private val onLockRequestedAfterCountdown: (standby: Boolean) -> Unit = {},
     private val onStandbyRequestedAfterCountdown: () -> Unit = {
         TvPowerAccessibilityService.stopTvOrGoHome(context)
-    }
+    },
+    private val onReplyRequested: (FamilyMessage) -> Unit = {}
 ) {
     private val tag = "FS_OVERLAY"
     private val MIN_VISIBLE_MS = 2_000L
@@ -79,7 +80,17 @@ class OverlayManager(
 
     fun isRemoteClosable(): Boolean = remoteClosable != null
 
-    fun closeByRemote() {
+    // Đang mở màn hình trả lời: giữ tin kế tiếp trong hàng đợi để không đè lên.
+    private var replyOpen = false
+
+    fun onReplyScreenClosed() {
+        mainHandler.post {
+            replyOpen = false
+            if (currentView == null && queue.isNotEmpty()) showNextLocked()
+        }
+    }
+
+    fun closeByRemote(wantsReply: Boolean = false) {
         mainHandler.post {
             val message = remoteClosable ?: return@post
             // Ignore presses meant for the app underneath, made just as the message appeared.
@@ -87,7 +98,12 @@ class OverlayManager(
             autoDismissJob?.cancel()
             removeCurrentViewLocked()
             onClosedByRemote(message)
-            if (queue.isNotEmpty()) showNextLocked()
+            if (wantsReply && isReplyable(message)) {
+                replyOpen = true
+                onReplyRequested(message)
+            } else if (queue.isNotEmpty()) {
+                showNextLocked()
+            }
         }
     }
 
@@ -103,7 +119,7 @@ class OverlayManager(
         mainHandler.post {
             queue.addLast(message to options)
             logger.info(tag, "Xếp hàng overlay id=${message.id} (hàng đợi=${queue.size})")
-            if (currentView == null) {
+            if (currentView == null && !replyOpen) {
                 showNextLocked()
             }
         }
@@ -127,6 +143,8 @@ class OverlayManager(
             removeCurrentViewLocked()
         }
     }
+
+    private fun isReplyable(message: FamilyMessage) = message.id.startsWith("tg-direct-")
 
     private fun showNextLocked() {
         val next = queue.pollFirst() ?: run {
@@ -189,7 +207,8 @@ class OverlayManager(
             shownAtElapsedMs = SystemClock.elapsedRealtime()
             if (closable) {
                 view.findViewById<TextView>(R.id.overlay_turn_off_notice).apply {
-                    text = "Bấm OK hoặc Back trên điều khiển để đóng"
+                    text = if (isReplyable(message)) "Bấm OK để trả lời • Back để đóng"
+                    else "Bấm OK hoặc Back trên điều khiển để đóng"
                     setTextColor(0xFFCBD5E1.toInt())
                     visibility = View.VISIBLE
                 }

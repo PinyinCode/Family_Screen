@@ -191,6 +191,13 @@ class FamilyScreenApp : Application() {
             },
             onStandbyRequestedAfterCountdown = {
                 standbyTv()
+            },
+            onReplyRequested = { msg ->
+                runCatching { startActivity(com.example.reply.ReplyActivity.intent(this, msg.body)) }
+                    .onFailure {
+                        logger.warn("FS_REPLY", "Không mở được màn hình trả lời: ${it.message}")
+                        overlayManager.onReplyScreenClosed()
+                    }
             }
         )
         updateManager = com.example.service.UpdateManager(this, appScope, logger)

@@ -114,7 +114,7 @@ class TvPowerAccessibilityService : AccessibilityService() {
         }
         if (code != pressedCloseKey) return false
         pressedCloseKey = 0
-        app.overlayManager.closeByRemote()
+        app.overlayManager.closeByRemote(wantsReply = code != KeyEvent.KEYCODE_BACK)
         return true
     }
 
