@@ -1035,7 +1035,7 @@ app.post("/api/tv/state", (req, res) => {
     if (ls.pinResetRequest && ls.pinResetRequest.status === "APPROVED") {
       ls.pinResetRequest.status = "COMPLETED";
       ls.pinResetGrant = null;
-      if (!(ls.pinChangeRequest && ls.pinChangeRequest.status === "PENDING")) {
+      if (!(ls.pinChangeRequest && ls.pinChangeRequest.recovery === true)) {
         Promise.resolve(telegramBot?.notifyPinResetComplete(device)).catch((error) => console.warn("[PIN] Telegram notify failed:", error.message));
       }
     }
@@ -1193,7 +1193,7 @@ wss.on("connection", (ws, req) => {
         if (ls.pinResetRequest && ls.pinResetRequest.status === "APPROVED") {
           ls.pinResetRequest.status = "COMPLETED";
           ls.pinResetGrant = null;
-          if (!(ls.pinChangeRequest && ls.pinChangeRequest.status === "PENDING")) {
+          if (!(ls.pinChangeRequest && ls.pinChangeRequest.recovery === true)) {
             Promise.resolve(telegramBot?.notifyPinResetComplete(device)).catch((error) => console.warn("[PIN] Telegram notify failed:", error.message));
           }
         }
