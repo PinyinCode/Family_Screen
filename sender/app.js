@@ -862,6 +862,11 @@
       if (status.status === "EXPIRED" || status.status === "NOT_FOUND") {
         throw new Error("Yêu cầu đổi PIN đã hết hạn hoặc TV chưa xác nhận.");
       }
+      if (["CANCELLED", "REPLACED", "UNAVAILABLE"].includes(status.status)) {
+        throw new Error(status.status === "UNAVAILABLE"
+          ? "TV đang tắt hoặc chưa cấp quyền hiển thị hộp thoại PIN."
+          : "Yêu cầu đổi PIN đã bị hủy trên TV.");
+      }
     }
     throw new Error("Hết 5 phút chờ TV xác nhận đổi PIN.");
   }
