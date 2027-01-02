@@ -167,6 +167,20 @@ class WebSocketManager(
         logger.info(tag, "Đã gửi ACK ($state) cho tin $messageId")
     }
 
+    fun sendPinChangeResult(requestId: String, status: String) {
+        val socket = activeSocket ?: return
+        if (requestId.isBlank()) return
+        val json = adapter.toJson(
+            WsEnvelopeDto(
+                type = "TV_PIN_CHANGE_RESULT",
+                pinRequestId = requestId,
+                state = status,
+                ts = System.currentTimeMillis()
+            )
+        )
+        socket.send(json)
+    }
+
     fun sendPing() {
         val socket = activeSocket ?: return
         val json = adapter.toJson(
