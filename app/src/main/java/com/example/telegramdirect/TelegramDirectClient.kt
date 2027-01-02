@@ -350,7 +350,8 @@ class TelegramDirectClient(
             val chatId = settings.telegramDirectGroupId.toLongOrNull() ?: return@launch
             val active = client ?: return@launch
             val content = TdApi.InputMessageText(TdApi.FormattedText(text.take(900), emptyArray()), null, true)
-            active.send(TdApi.SendMessage(chatId, null, null, null, null, content), Client.ResultHandler { result ->
+            val options = TdApi.MessageSendOptions().apply { disableNotification = true }
+            active.send(TdApi.SendMessage(chatId, null, null, options, null, content), Client.ResultHandler { result ->
                 if (result is TdApi.Message) {
                     scope.launch {
                         kotlinx.coroutines.delay(3_000L)
