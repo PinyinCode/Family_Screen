@@ -38,6 +38,8 @@ class FamilyScreenApp : Application() {
         private set
     lateinit var telegramGatewayPoller: com.example.telegramdirect.TelegramGatewayPoller
         private set
+    lateinit var telegramGatewayCoordinator: com.example.telegramdirect.TelegramGatewayCoordinator
+        private set
     lateinit var imageLoader: ImageLoader
         private set
     lateinit var webSocketManager: WebSocketManager
@@ -99,6 +101,7 @@ class FamilyScreenApp : Application() {
         telegramDirectSecretStore = com.example.telegramdirect.TelegramDirectSecretStore(this)
         telegramDirectClient = com.example.telegramdirect.TelegramDirectClient(this, this, appScope)
         telegramGatewayPoller = com.example.telegramdirect.TelegramGatewayPoller(this, this, appScope)
+        telegramGatewayCoordinator = com.example.telegramdirect.TelegramGatewayCoordinator(this, this, appScope)
         cloudClient = com.example.data.remote.CloudPairingClient()
         imageLoader = ImageLoader.Builder(this)
             .crossfade(true)
