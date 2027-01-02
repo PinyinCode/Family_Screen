@@ -89,6 +89,10 @@ class TelegramGatewayCoordinator(
             val next = (listOf(deviceId) + current.filter { it != deviceId } +
                 candidates.filter { it != deviceId && it !in current }).distinct()
             saveConfig(next, System.currentTimeMillis())
+            if (next.firstOrNull() != activeGatewayId) {
+                activeGatewayId = ""
+                lastActiveGatewaySeenAt = 0L
+            }
             broadcastConfig()
             reconcile()
         }
@@ -168,6 +172,10 @@ class TelegramGatewayCoordinator(
         val list = p[2].split(",").filter { DEVICE_ID.matches(it) }.distinct()
         if (list.isEmpty() || version < configVersion()) return
         saveConfig(list, version)
+        if (list.firstOrNull() != activeGatewayId) {
+            activeGatewayId = ""
+            lastActiveGatewaySeenAt = 0L
+        }
         scope.launch { reconcile() }
     }
 
