@@ -6,7 +6,8 @@
   <meta name="theme-color" content="#0F172A" />
   <title>Family Screen — Nhận tin nhắn từ điện thoại khi đang xem Ti vi</title>
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon-chrome-512.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-iphone-180.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -51,21 +52,6 @@
         Kết nối với tivi
       </button>
       <p id="pair-error" class="error-text hidden"></p>
-      <div class="divider"></div>
-      <section class="card" id="direct-pair-card">
-        <h3>Ghép nối Telegram Direct — không cần Render</h3>
-        <p class="helper">Nhập mã TV trong Cài đặt trên TV. Điện thoại chỉ lưu mã TV cục bộ; lệnh sẽ được xác thực bằng Telegram User ID và nhóm đã cấu hình trên TV.</p>
-        <label class="field">
-          <span>Mã TV</span>
-          <input id="direct-device-id-input" type="text" maxlength="11" autocapitalize="characters" placeholder="TV-XXXXXXXX" />
-        </label>
-        <label class="field">
-          <span>Tên TV (không bắt buộc)</span>
-          <input id="direct-device-name-input" type="text" maxlength="60" placeholder="Ví dụ: Phòng khách" />
-        </label>
-        <button id="direct-pair-btn" class="btn btn-primary btn-block" type="button">Thêm TV bằng Telegram Direct</button>
-        <button id="render-pair-mode-btn" class="btn btn-ghost btn-block hidden" type="button">Chuyển về ghép nối qua Render</button>
-      </section>
       <button id="cancel-pair-btn" class="btn btn-ghost btn-block" type="button">Hủy, quay lại TV đang dùng</button>
     </main>
 
@@ -197,12 +183,6 @@
         </div>
 
         <div class="lock-btn-grid">
-          <button id="direct-status-btn" class="btn btn-secondary" type="button">Yêu cầu trạng thái qua Telegram</button>
-          <button id="direct-history-btn" class="btn btn-secondary" type="button">Lấy lịch sử TV</button>
-          <button id="direct-dismiss-btn" class="btn btn-secondary" type="button">Đóng thông báo trên TV</button>
-        </div>
-
-        <div class="lock-btn-grid">
           <button id="lock-tv-btn" class="btn btn-danger-soft" type="button">
             Khóa TV ngay
           </button>
@@ -235,6 +215,13 @@
             <button id="save-pin-btn" class="btn btn-primary" type="button">Yêu cầu đổi PIN trên TV</button>
           </div>
           <button id="pin-recovery-btn" class="btn btn-secondary btn-block" type="button">Quên PIN · Xin duyệt Telegram</button>
+          <div id="pin-reset-approval" class="hidden" style="margin-top:12px;padding:12px;border:1px solid var(--border-color);border-radius:12px">
+            <p id="pin-reset-approval-text" class="helper">Đang chờ xác nhận khôi phục PIN...</p>
+            <div id="pin-reset-approval-actions" class="lock-btn-grid">
+              <button id="pin-reset-approve-btn" class="btn btn-primary" type="button">Duyệt khôi phục</button>
+              <button id="pin-reset-reject-btn" class="btn btn-secondary" type="button">Từ chối</button>
+            </div>
+          </div>
         </div>
 
         <p id="lock-status-text" class="status-text hidden"></p>
@@ -286,18 +273,6 @@
       </div>
 
       <div class="tab-panel" data-panel="settings">
-      <section class="card" id="control-transport-card">
-        <div class="card-head">
-          <h2>Kênh điều khiển</h2>
-        </div>
-        <div class="lock-btn-grid">
-          <button id="transport-render-btn" class="btn btn-primary" type="button" aria-pressed="true">Render</button>
-          <button id="transport-telegram-btn" class="btn btn-secondary" type="button" aria-pressed="false">Telegram Direct</button>
-        </div>
-        <p id="transport-status" class="helper small-hint" aria-live="polite"></p>
-        <p id="telegram-direct-limit-note" class="helper small-hint hidden">Ở Telegram Direct, tin nhắn văn bản dùng thời gian hiển thị mặc định đã cài trên TV. Ảnh, tùy chọn thời gian riêng, đánh dấu quan trọng, PIN và quản lý ghép nối chưa khả dụng. Lịch sử được gửi dạng tóm tắt vào nhóm Telegram, chưa hiển thị trực tiếp trong web app.</p>
-      </section>
-
       <section id="device-manager" class="card device-manager">
         <div class="card-head">
           <h2>Chọn TV</h2>
