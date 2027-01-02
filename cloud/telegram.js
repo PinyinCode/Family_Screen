@@ -366,6 +366,7 @@ function registerTelegram(app, deps) {
         lock.pinResetGrant = { token: crypto.randomBytes(32).toString("hex"), expiresAtMs: Date.now() + 5 * 60 * 1000, approvedBy: userId };
         request.status = "APPROVED";
         request.approvedAtMs = Date.now();
+        request.approvedBy = "TELEGRAM";
         await deps.saveStateNow();
         deps.addAudit("TV_PIN_RESET_APPROVED", (target.deviceName || target.deviceId) + " được duyệt khôi phục PIN bởi Telegram user " + userId);
         return send(chatId, "✅ Đã duyệt yêu cầu khôi phục PIN cho " + (target.deviceName || target.deviceId) + ". Quyền đặt PIN mới có hiệu lực 5 phút, dùng một lần.", menu);
