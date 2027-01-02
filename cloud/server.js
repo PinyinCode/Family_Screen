@@ -1172,6 +1172,20 @@ wss.on("connection", (ws, req) => {
       ws.send(JSON.stringify({ type: "PONG", ts: Date.now() }));
       return;
     }
+    if (type === "TV_PIN_CHANGE_RESULT") {
+      const ls = ensureDeviceLock(device);
+      const request = ls.pinChangeRequest;
+      if (request && request.id === String(data.pinRequestId || "") && request.status === "PENDING") {
+        const status = String(data.state || "").toUpperCase();
+        if (["CANCELLED", "EXPIRED", "REPLACED", "UNAVAILABLE"].includes(status)) {
+          request.status = status;
+          request.completedAtMs = Date.now();
+          saveStateNow();
+          addAudit("TV_PIN_CHANGE_" + status, (device.deviceName || device.deviceId) + " PIN request: " + status);
+        }
+      }
+      return;
+    }
     if (type === "TV_STATE") {
       const ls = ensureDeviceLock(device);
       const inLockV = Number(data.lockVersion || 0);
