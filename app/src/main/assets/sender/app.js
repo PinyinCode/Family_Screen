@@ -306,6 +306,10 @@
     el.tvStatusPill.classList.remove("hidden");
     renderDeviceManager();
     renderHeader();
+    if (controlTransport === "telegram") {
+      el.tvStatusPill.classList.add("hidden");
+      el.tvSessionCard.classList.add("hidden");
+    }
     if (pollTimer) clearInterval(pollTimer);
     if (controlTransport === "render") {
       fetchHistory();
@@ -348,6 +352,10 @@
   }
 
   function renderTvSessionBanner() {
+    if (controlTransport === "telegram") {
+      el.tvSessionCard.classList.add("hidden");
+      return;
+    }
     if (!session?.senderToken) {
       el.tvSessionCard.classList.add("hidden");
       return;
@@ -645,7 +653,7 @@
     }
     const direct = controlTransport === "telegram";
     if (el.pairSubmitBtn) el.pairSubmitBtn.disabled = direct;
-    if (pairModeBtn) pairModeBtn.classList.toggle("hidden", !direct);
+    if (pairModeBtn) pairModeBtn.classList.toggle("hidden", !direct || Boolean(session?.directOnly));
     if (note) note.textContent = direct
       ? "Telegram Direct không dùng Render/Cloudflare. Có thể gửi trạng thái, khóa/mở khóa, Standby, nhắn văn bản, đổi tên, đóng thông báo và cập nhật TV. Mỗi lần gửi phải chọn nhóm Telegram rồi nhấn Gửi. Lịch sử, ảnh, PIN và ghép nối/xóa thiết bị vẫn cần Render."
       : "Dùng máy chủ Family Screen như hiện tại. Chế độ này hỗ trợ đầy đủ lịch sử, trạng thái và đồng bộ.";
