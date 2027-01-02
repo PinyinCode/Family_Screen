@@ -91,14 +91,22 @@ class TvLockOverlay(
     private var watchTickJob: Job? = null
     private var inactivityStandbyJob: Job? = null
     private var directPinDialog: AlertDialog? = null
-    private var directPinFirstField: EditText? = null
-    private var directPinConfirmField: EditText? = null
     private var directPinTimeout: Runnable? = null
     private var directPinCancel: (() -> Unit)? = null
     private var onlineApprovalDialog: AlertDialog? = null
     private var recoveryOptionsDialog: AlertDialog? = null
     private var recoveryInputDialog: AlertDialog? = null
     private var selectedRecoveryOption: Int = 0
+    private var activePinPadDialog: AlertDialog? = null
+    private var activePinPadButtons: List<Button> = emptyList()
+    private var activePinPadDots: List<View> = emptyList()
+    private var activePinPadError: TextView? = null
+    private var activePinPadStep: TextView? = null
+    private var activePinPadBuffer = StringBuilder()
+    private var activePinPadFirstValue = ""
+    private var activePinPadIndex = 0
+    private var activePinPadConfirming = false
+    private var activePinPadOnComplete: ((String?) -> Unit)? = null
 
     fun show(messageOverride: String? = null, startBlackout: Boolean = false) {
         scope.launch {
@@ -231,40 +239,12 @@ class TvLockOverlay(
             return
         }
 
-        // Route the global remote key hook to the active Direct PIN dialog first.
-        // Otherwise D-pad events fall through to the underlying lock keypad.
+        activePinPadDialog?.takeIf { it.isShowing }?.let {
+            handlePinPadKeyLocked(keyCode, repeatCount)
+            return
+        }
         directPinDialog?.takeIf { it.isShowing }?.let { dialog ->
-            val first = directPinFirstField
-            val confirm = directPinConfirmField
-            val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            val negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-            when (keyCode) {
-                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> dialog.cancel()
-                KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    when {
-                        first?.hasFocus() == true -> confirm?.requestFocus()
-                        confirm?.hasFocus() == true -> positive?.requestFocus()
-                        positive?.hasFocus() == true -> negative?.requestFocus()
-                    }
-                }
-                KeyEvent.KEYCODE_DPAD_UP -> {
-                    when {
-                        negative?.hasFocus() == true -> positive?.requestFocus()
-                        positive?.hasFocus() == true -> confirm?.requestFocus()
-                        confirm?.hasFocus() == true -> first?.requestFocus()
-                    }
-                }
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    // Preserve cursor editing inside the currently focused PIN field.
-                    dialog.window?.decorView?.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-                    dialog.window?.decorView?.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
-                }
-                else -> {
-                    // Number keys and OK are delivered only to the active PIN dialog.
-                    dialog.window?.decorView?.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-                    dialog.window?.decorView?.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
-                }
-            }
+            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) dialog.cancel()
             return
         }
 
@@ -964,80 +944,31 @@ class TvLockOverlay(
     fun showDirectPinRequest(recovery: Boolean, onResult: (String?, String) -> Unit) {
         mainHandler.post {
             directPinCancel?.invoke()
-            directPinDialog?.let { old ->
-                old.setOnDismissListener(null)
-                old.setOnCancelListener(null)
-                old.dismiss()
-            }
-            val first = EditText(context).apply {
-                hint = "PIN mới gồm 4 chữ số"
-                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                isSingleLine = true
-                filters = arrayOf(android.text.InputFilter.LengthFilter(4))
-            }
-            val confirm = EditText(context).apply {
-                hint = "Nhập lại PIN mới"
-                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                isSingleLine = true
-                filters = arrayOf(android.text.InputFilter.LengthFilter(4))
-            }
-            val fields = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(24, 8, 24, 0)
-                addView(first, LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                ))
-                addView(confirm, LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                ))
-            }
-            val dialog = AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
-                .setTitle(if (recovery) "Khôi phục PIN qua Telegram" else "Đổi PIN qua Telegram")
-                .setMessage("Yêu cầu được gửi từ Telegram. Nhập PIN mới bằng remote và xác nhận ngay trên TV. Hộp thoại tự hết hạn sau 5 phút.")
-                .setView(fields)
-                .setNegativeButton("Hủy", null)
-                .setPositiveButton("Xác nhận", null)
-                .create()
+            activePinPadDialog?.takeIf { it.isShowing }?.dismiss()
             var completed = false
             fun finish(pin: String?, result: String) {
                 if (completed) return
                 completed = true
                 directPinTimeout?.let(mainHandler::removeCallbacks)
                 directPinTimeout = null
-                if (directPinDialog === dialog) directPinDialog = null
-                directPinFirstField = null
-                directPinConfirmField = null
                 directPinCancel = null
+                if (directPinDialog?.isShowing == true) directPinDialog = null
                 onResult(pin, result)
             }
             directPinCancel = { finish(null, "REPLACED") }
-            dialog.setOnCancelListener { finish(null, "CANCELLED") }
-            dialog.setOnDismissListener { if (!completed) finish(null, "CANCELLED") }
-            dialog.setOnShowListener {
-                // Keep D-pad focus inside the PIN form. Without an explicit initial
-                // focus, some TV launchers keep moving the selection on the lock screen.
-                dialog.window?.setSoftInputMode(
-                    android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
-                )
-                first.isFocusable = true
-                first.isFocusableInTouchMode = true
-                first.requestFocus()
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
-                    isFocusable = true
-                    isFocusableInTouchMode = true
-                    setOnClickListener {
-                    val pin = first.text?.toString().orEmpty()
-                    val repeated = confirm.text?.toString().orEmpty()
-                    when {
-                        !PinSecurity.isValidPin(pin) -> first.error = "PIN phải gồm đúng 4 chữ số."
-                        repeated != pin -> confirm.error = "Hai lần nhập PIN không trùng nhau."
-                        else -> {
-                            finish(pin, "SUCCESS")
-                            dialog.dismiss()
-                        }
-                    }
-                }
-                }
+            showPinSetupKeypad(
+                title = if (recovery) "Khôi phục PIN qua Telegram" else "Đổi PIN qua Telegram",
+                description = "Dùng remote chọn 4 số, nhấn OK rồi nhập lại để xác nhận. PIN chỉ được lưu trên TV."
+            ) { pin -> finish(pin, if (pin == null) "CANCELLED" else "SUCCESS") }
+            val dialog = activePinPadDialog ?: run {
+                finish(null, "CANCELLED")
+                return@post
+            }
+            directPinDialog = dialog
+            dialog.setOnCancelListener { if (!completed) finish(null, "CANCELLED") }
+            dialog.setOnDismissListener {
+                if (directPinDialog === dialog) directPinDialog = null
+                if (!completed) finish(null, "CANCELLED")
             }
             val timeout = Runnable {
                 if (dialog.isShowing) {
@@ -1045,11 +976,7 @@ class TvLockOverlay(
                     dialog.dismiss()
                 }
             }
-            directPinDialog = dialog
-            directPinFirstField = first
-            directPinConfirmField = confirm
             directPinTimeout = timeout
-            showOverlayDialog(dialog)
             mainHandler.postDelayed(timeout, 5 * 60_000L)
         }
     }
@@ -1080,31 +1007,215 @@ class TvLockOverlay(
     }
 
     private fun promptNewPinAfterRecovery(code: String) {
-        val first = EditText(context).apply {
-            hint = "PIN mới gồm 4 số"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            isSingleLine = true
+        showPinSetupKeypad(
+            title = "Đặt PIN mới",
+            description = "Chọn 4 chữ số bằng remote, nhấn OK rồi nhập lại PIN để xác nhận."
+        ) { pin ->
+            if (pin != null) scope.launch { onPinRecovered(code, pin) }
         }
-        AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("Đặt PIN mới").setView(first).setNegativeButton("Hủy", null)
-            .setPositiveButton("Tiếp tục") { _, _ ->
-                val pin = first.text?.toString().orEmpty()
-                if (!PinSecurity.isValidPin(pin)) {
-                    showRecoveryError("PIN phải gồm đúng 4 chữ số.")
-                } else {
-                    val confirm = EditText(context).apply {
-                        hint = "Nhập lại PIN mới"
-                        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                        isSingleLine = true
+    }
+
+    /** Shared 3x4 virtual keypad matching the main TV lock screen. */
+    private fun showPinSetupKeypad(
+        title: String,
+        description: String,
+        onComplete: (String?) -> Unit
+    ) {
+        mainHandler.post {
+            activePinPadDialog?.takeIf { it.isShowing }?.dismiss()
+            activePinPadBuffer.clear()
+            activePinPadFirstValue = ""
+            activePinPadConfirming = false
+            activePinPadIndex = 0
+            activePinPadOnComplete = onComplete
+
+            val density = context.resources.displayMetrics.density
+            fun dp(v: Int) = (v * density + 0.5f).toInt()
+            val mainFont = runCatching { ResourcesCompat.getFont(context, R.font.be_vietnam_pro) }.getOrNull()
+            val monoFont = runCatching { ResourcesCompat.getFont(context, R.font.jetbrains_mono) }.getOrNull()
+            val root = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(20), dp(8), dp(20), dp(8))
+            }
+            val step = TextView(context).apply {
+                text = "PIN MỚI"
+                textSize = 16f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(56, 189, 248))
+                mainFont?.let { typeface = it }
+            }
+            val dotsRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(0, dp(14), 0, dp(8))
+            }
+            val dots = (0 until 4).map {
+                View(context).apply {
+                    setBackgroundResource(R.drawable.bg_pin_dot_empty)
+                    layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply {
+                        marginStart = dp(10); marginEnd = dp(10)
                     }
-                    AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
-                        .setTitle("Xác nhận PIN mới").setView(confirm).setNegativeButton("Hủy", null)
-                        .setPositiveButton("Lưu PIN") { _, _ ->
-                            if (confirm.text?.toString() != pin) showRecoveryError("Hai lần nhập PIN không trùng nhau.")
-                            else scope.launch { onPinRecovered(code, pin) }
-                        }.create().also { showRecoveryInputDialog(it) }
+                }.also(dotsRow::addView)
+            }
+            val error = TextView(context).apply {
+                gravity = Gravity.CENTER
+                textSize = 13f
+                minHeight = dp(24)
+                setTextColor(Color.rgb(252, 165, 165))
+                mainFont?.let { typeface = it }
+            }
+            val grid = android.widget.GridLayout(context).apply {
+                columnCount = 3
+                rowCount = 4
+                useDefaultMargins = false
+            }
+            val labels = listOf("1","2","3","4","5","6","7","8","9","Xóa","0","OK")
+            val buttons = labels.mapIndexed { index, label ->
+                Button(context).apply {
+                    text = label
+                    isAllCaps = false
+                    isFocusable = true
+                    isFocusableInTouchMode = true
+                    textSize = if (index in 0..8 || index == 10) 21f else 15f
+                    setTextColor(when (index) {
+                        9 -> Color.rgb(252, 165, 165)
+                        11 -> Color.rgb(56, 189, 248)
+                        else -> Color.rgb(248, 250, 252)
+                    })
+                    setBackgroundResource(
+                        if (index == 9 || index == 11) R.drawable.bg_pin_key_action else R.drawable.bg_pin_key
+                    )
+                    typeface = if (index in 0..8 || index == 10) monoFont ?: typeface else mainFont ?: typeface
+                    layoutParams = android.widget.GridLayout.LayoutParams().apply {
+                        width = dp(82); height = dp(56)
+                        setMargins(dp(5), dp(5), dp(5), dp(5))
+                        rowSpec = android.widget.GridLayout.spec(index / 3)
+                        columnSpec = android.widget.GridLayout.spec(index % 3)
+                    }
+                    setOnClickListener {
+                        activePinPadIndex = index
+                        selectPinPadButtonLocked(index)
+                        activatePinPadKeyLocked()
+                    }
+                }.also(grid::addView)
+            }
+            root.addView(step)
+            root.addView(dotsRow)
+            root.addView(error, LinearLayout.LayoutParams(dp(280), LinearLayout.LayoutParams.WRAP_CONTENT))
+            root.addView(grid)
+
+            val dialog = AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle(title)
+                .setMessage(description)
+                .setView(root)
+                .setNegativeButton("Hủy", null)
+                .create()
+            activePinPadDialog = dialog
+            activePinPadButtons = buttons
+            activePinPadDots = dots
+            activePinPadError = error
+            activePinPadStep = step
+            dialog.setOnShowListener {
+                dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
+                    isFocusable = true
+                    isFocusableInTouchMode = true
+                    setOnClickListener { dialog.cancel() }
                 }
-            }.create().also { showOverlayDialog(it) }
+                selectPinPadButtonLocked(0)
+            }
+            dialog.setOnCancelListener {
+                if (activePinPadDialog === dialog) clearPinPadStateLocked()
+                onComplete(null)
+            }
+            dialog.setOnDismissListener {
+                if (activePinPadDialog === dialog) clearPinPadStateLocked()
+            }
+            showOverlayDialog(dialog)
+        }
+    }
+
+    private fun clearPinPadStateLocked() {
+        activePinPadDialog = null
+        activePinPadButtons = emptyList()
+        activePinPadDots = emptyList()
+        activePinPadError = null
+        activePinPadStep = null
+        activePinPadOnComplete = null
+        activePinPadBuffer.clear()
+        activePinPadFirstValue = ""
+        activePinPadConfirming = false
+    }
+
+    private fun selectPinPadButtonLocked(index: Int) {
+        if (activePinPadButtons.isEmpty()) return
+        activePinPadIndex = index.coerceIn(0, 11)
+        activePinPadButtons.forEachIndexed { i, button -> button.isSelected = i == activePinPadIndex }
+        activePinPadButtons.getOrNull(activePinPadIndex)?.requestFocus()
+    }
+
+    private fun handlePinPadKeyLocked(keyCode: Int, repeatCount: Int) {
+        when (keyCode) {
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> activePinPadDialog?.cancel()
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (activePinPadIndex % 3 > 0) selectPinPadButtonLocked(activePinPadIndex - 1)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (activePinPadIndex % 3 < 2) selectPinPadButtonLocked(activePinPadIndex + 1)
+            KeyEvent.KEYCODE_DPAD_UP -> if (activePinPadIndex >= 3) selectPinPadButtonLocked(activePinPadIndex - 3)
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (activePinPadIndex < 9) selectPinPadButtonLocked(activePinPadIndex + 3)
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
+                if (repeatCount == 0) activatePinPadKeyLocked()
+        }
+    }
+
+    private fun activatePinPadKeyLocked() {
+        val error = activePinPadError ?: return
+        val step = activePinPadStep ?: return
+        when (activePinPadIndex) {
+            in 0..8 -> if (activePinPadBuffer.length < 4) activePinPadBuffer.append(('1'.code + activePinPadIndex).toChar())
+            9 -> if (activePinPadBuffer.isNotEmpty()) activePinPadBuffer.deleteCharAt(activePinPadBuffer.lastIndex)
+            10 -> if (activePinPadBuffer.length < 4) activePinPadBuffer.append('0')
+            11 -> {
+                if (activePinPadBuffer.length != 4) {
+                    error.text = "Vui lòng nhập đủ 4 chữ số."
+                    return
+                }
+                if (!activePinPadConfirming) {
+                    activePinPadFirstValue = activePinPadBuffer.toString()
+                    activePinPadBuffer.clear()
+                    activePinPadConfirming = true
+                    step.text = "XÁC NHẬN PIN"
+                    error.text = ""
+                    updatePinPadDots()
+                    return
+                }
+                if (activePinPadBuffer.toString() != activePinPadFirstValue) {
+                    activePinPadBuffer.clear()
+                    activePinPadFirstValue = ""
+                    activePinPadConfirming = false
+                    step.text = "PIN MỚI"
+                    error.text = "Hai lần nhập PIN không trùng nhau. Hãy nhập lại."
+                    updatePinPadDots()
+                    return
+                }
+                val pin = activePinPadFirstValue
+                val callback = activePinPadOnComplete
+                activePinPadOnComplete = null
+                callback?.invoke(pin)
+                activePinPadDialog?.dismiss()
+                return
+            }
+        }
+        error.text = ""
+        updatePinPadDots()
+    }
+
+    private fun updatePinPadDots() {
+        activePinPadDots.forEachIndexed { index, dot ->
+            dot.setBackgroundResource(
+                if (index < activePinPadBuffer.length) R.drawable.bg_pin_dot_filled
+                else R.drawable.bg_pin_dot_empty
+            )
+        }
     }
 
     private fun showRecoveryError(message: String) {
