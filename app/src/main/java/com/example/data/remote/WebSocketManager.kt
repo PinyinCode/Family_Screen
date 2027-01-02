@@ -36,6 +36,7 @@ sealed interface WsIncomingEvent {
     data class TvLockRequested(val message: String?, val standby: Boolean, val version: Long) : WsIncomingEvent
     data class TvUnlockRequested(val version: Long) : WsIncomingEvent
     data class TvStandbyRequested(val requestedAtMs: Long) : WsIncomingEvent
+    data class TvUpdateRequested(val requestedAtMs: Long) : WsIncomingEvent
     data class TvPinUpdated(val salt: String, val hash: String, val version: Long) : WsIncomingEvent
     data class TvPinChangeRequested(val requestId: String, val recovery: Boolean) : WsIncomingEvent
     data object TelegramGatewayStartRequested : WsIncomingEvent
@@ -386,6 +387,11 @@ class WebSocketManager(
                         version = parsed.lockVersion ?: System.currentTimeMillis()
                     )
                 )
+            }
+            "TV_UPDATE" -> {
+                val requestedAt = parsed.ts ?: System.currentTimeMillis()
+                logger.info(tag, "Nhận lệnh CẬP NHẬT ỨNG DỤNG từ Server")
+                _events.tryEmit(WsIncomingEvent.TvUpdateRequested(requestedAt))
             }
             "TV_STANDBY" -> {
                 logger.info(tag, "Nhận lệnh TẮT TV (Standby) từ điện thoại")
