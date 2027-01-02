@@ -229,29 +229,59 @@ class TvLockOverlay(
         // is displayed. Route them to the recovery choice list instead of moving the PIN keypad.
         recoveryOptionsDialog?.takeIf { it.isShowing }?.let { dialog ->
             val list = dialog.listView
+            val closeButton = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP -> {
-                    selectedRecoveryOption = (selectedRecoveryOption - 1).coerceAtLeast(0)
-                    list.setItemChecked(selectedRecoveryOption, true)
-                    list.setSelection(selectedRecoveryOption)
-                    list.smoothScrollToPosition(selectedRecoveryOption)
+                    if (selectedRecoveryOption == 2) {
+                        selectedRecoveryOption = 1
+                        list.setItemChecked(1, true)
+                        list.setSelection(1)
+                        list.requestFocus()
+                    } else if (selectedRecoveryOption > 0) {
+                        selectedRecoveryOption--
+                        list.setItemChecked(selectedRecoveryOption, true)
+                        list.setSelection(selectedRecoveryOption)
+                        list.smoothScrollToPosition(selectedRecoveryOption)
+                    }
                 }
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    selectedRecoveryOption = (selectedRecoveryOption + 1).coerceAtMost(1)
-                    list.setItemChecked(selectedRecoveryOption, true)
-                    list.setSelection(selectedRecoveryOption)
-                    list.smoothScrollToPosition(selectedRecoveryOption)
+                    if (selectedRecoveryOption < 1) {
+                        selectedRecoveryOption++
+                        list.setItemChecked(selectedRecoveryOption, true)
+                        list.setSelection(selectedRecoveryOption)
+                        list.smoothScrollToPosition(selectedRecoveryOption)
+                    } else {
+                        selectedRecoveryOption = 2
+                        closeButton?.requestFocus()
+                    }
                 }
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> Unit
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (selectedRecoveryOption == 2) {
+                        selectedRecoveryOption = 1
+                        list.setItemChecked(1, true)
+                        list.setSelection(1)
+                        list.requestFocus()
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (selectedRecoveryOption == 1) {
+                        selectedRecoveryOption = 2
+                        closeButton?.requestFocus()
+                    }
+                }
                 KeyEvent.KEYCODE_DPAD_CENTER,
                 KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                     if (repeatCount == 0) {
-                        list.performItemClick(
-                            list.getChildAt(selectedRecoveryOption) ?: list.adapter.getView(selectedRecoveryOption, null, list),
-                            selectedRecoveryOption,
-                            list.adapter.getItemId(selectedRecoveryOption)
-                        )
+                        if (selectedRecoveryOption == 2) {
+                            dialog.dismiss()
+                        } else {
+                            list.performItemClick(
+                                list.getChildAt(selectedRecoveryOption) ?: list.adapter.getView(selectedRecoveryOption, null, list),
+                                selectedRecoveryOption,
+                                list.adapter.getItemId(selectedRecoveryOption)
+                            )
+                        }
                     }
                 }
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> dialog.dismiss()
@@ -744,6 +774,7 @@ class TvLockOverlay(
         recoveryOptionsDialog = dialog
         dialog.setOnDismissListener {
             if (recoveryOptionsDialog === dialog) recoveryOptionsDialog = null
+            selectedRecoveryOption = 0
         }
         dialog.setOnShowListener {
             dialog.listView.apply {
@@ -754,6 +785,11 @@ class TvLockOverlay(
                 setItemChecked(selectedRecoveryOption, true)
                 setSelection(selectedRecoveryOption)
                 requestFocus()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
+                isFocusable = true
+                isFocusableInTouchMode = true
+                setOnClickListener { dialog.dismiss() }
             }
         }
         showOverlayDialog(dialog)
