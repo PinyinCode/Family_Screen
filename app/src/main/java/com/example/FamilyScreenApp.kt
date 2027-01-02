@@ -165,13 +165,12 @@ class FamilyScreenApp : Application() {
                 appScope.launch {
                     val s = settingsStore.getSnapshot()
                     if (msg.id.startsWith("tg-direct-")) {
-                        // In local/redirect use, acknowledge the child's remote dismissal
-                        // directly in the configured Telegram group; no Render dependency.
-                        if (s.connectionMode != com.example.data.model.ConnectionMode.CLOUD_REMOTE) {
-                            telegramDirectClient.notifyConfiguredGroup(
-                                "TV ${s.deviceName}: Đã đóng thông báo bằng điều khiển."
-                            )
-                        }
+                        // A Telegram Direct message was delivered through the TV's MTProto
+                        // session, so its remote-dismissal acknowledgement must also go
+                        // straight to the configured Telegram group, regardless of Render mode.
+                        telegramDirectClient.notifyConfiguredGroup(
+                            "📺 TV ${s.deviceName} (${s.deviceId}): Người dùng đã nhấn OK/Back trên điều khiển để ẩn tin nhắn."
+                        )
                     } else {
                         cloudClient.sendMessageAck(s.serverUrl, s.deviceToken, msg.id, "CLOSED_BY_REMOTE")
                     }
