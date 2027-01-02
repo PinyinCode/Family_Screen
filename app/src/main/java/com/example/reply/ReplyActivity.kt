@@ -131,6 +131,7 @@ class ReplyActivity : ComponentActivity() {
     private fun Screen() {
         val keyboard = LocalSoftwareKeyboardController.current
         val density = LocalDensity.current
+        val imeInsets = WindowInsets.ime
         val textFocus = remember { FocusRequester() }
         Box(
             modifier = Modifier.fillMaxSize().background(Color(0xCC060B16)),
@@ -174,7 +175,7 @@ class ReplyActivity : ComponentActivity() {
                                 textFocus.requestFocus()
                                 keyboard?.show()
                                 var keyboardWasVisible = false
-                                snapshotFlow { WindowInsets.ime.getBottom(density) }
+                                snapshotFlow { imeInsets.getBottom(density) }
                                     .collect { imeBottom ->
                                         if (imeBottom > 0) {
                                             keyboardWasVisible = true
