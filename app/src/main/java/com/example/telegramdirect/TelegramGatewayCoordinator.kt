@@ -230,12 +230,24 @@ class TelegramGatewayCoordinator(
             val seen = lastSeen[id] ?: 0L
             now - seen <= ONLINE_WINDOW_MS && tokenReady[id] == true
         }
+        val preferredRank = priority.indexOf(preferredOnline)
+        val activeRank = priority.indexOf(activeGatewayId)
+        val preferredIsHigher = preferredOnline != null && preferredRank >= 0 &&
+            activeRank >= 0 && preferredRank < activeRank
         val elected = if (activeFresh) {
-            val preferredRank = priority.indexOf(preferredOnline)
-            val activeRank = priority.indexOf(activeGatewayId)
-            if (preferredOnline != null && preferredRank >= 0 &&
-                activeRank >= 0 && preferredRank < activeRank
-            ) preferredOnline else activeGatewayId
+            if (!preferredIsHigher) {
+                activeGatewayId
+            } else if (preferredOnline == ownId &&
+                now - discoveryStartedAt < STARTUP_ELECTION_GRACE_MS
+            ) {
+                // Let the running backup keep polling until the preferred TV has
+                // had time to reconnect and announce that its own poller is ready.
+                activeGatewayId
+            } else if (preferredOnline != ownId && pollerReady[preferredOnline] != true) {
+                activeGatewayId
+            } else {
+                preferredOnline.orEmpty()
+            }
         } else {
             preferredOnline.orEmpty()
         }
@@ -245,6 +257,7 @@ class TelegramGatewayCoordinator(
             if (!app.telegramGatewayPoller.isRunning()) {
                 app.logger.info("FS_TG_ELECTION", "TV $ownId được chọn làm Gateway theo thứ tự ưu tiên.")
                 app.telegramGatewayPoller.startElected()
+                lastHeartbeatSent = 0L
             }
         } else {
             if (app.telegramGatewayPoller.isRunning()) {
