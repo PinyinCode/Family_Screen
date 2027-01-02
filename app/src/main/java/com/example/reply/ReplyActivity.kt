@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -126,6 +129,8 @@ class ReplyActivity : ComponentActivity() {
         val imeInsets = WindowInsets.ime
         val textFocus = remember { FocusRequester() }
         val sendFocus = remember { FocusRequester() }
+        val sendInteraction = remember { MutableInteractionSource() }
+        val sendFocused by sendInteraction.collectIsFocusedAsState()
         BackHandler(enabled = step != Step.Sending) { finish() }
         Box(
             modifier = Modifier.fillMaxSize().background(Color(0xCC060B16)),
@@ -168,7 +173,15 @@ class ReplyActivity : ComponentActivity() {
                             Button(
                                 onClick = { send(replyText) },
                                 enabled = replyText.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth().focusRequester(sendFocus)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(sendFocus)
+                                    .border(
+                                        width = if (sendFocused) 2.dp else 0.dp,
+                                        color = Color.Red,
+                                        shape = MaterialTheme.shapes.small
+                                    ),
+                                interactionSource = sendInteraction
                             ) {
                                 Text("Gửi", style = MaterialTheme.typography.titleMedium)
                             }
