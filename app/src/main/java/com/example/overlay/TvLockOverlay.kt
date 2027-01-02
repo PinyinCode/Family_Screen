@@ -965,11 +965,6 @@ class TvLockOverlay(
                 return@post
             }
             directPinDialog = dialog
-            dialog.setOnCancelListener { if (!completed) finish(null, "CANCELLED") }
-            dialog.setOnDismissListener {
-                if (directPinDialog === dialog) directPinDialog = null
-                if (!completed) finish(null, "CANCELLED")
-            }
             val timeout = Runnable {
                 if (dialog.isShowing) {
                     finish(null, "EXPIRED")
@@ -1129,6 +1124,7 @@ class TvLockOverlay(
                 onComplete(null)
             }
             dialog.setOnDismissListener {
+                if (directPinDialog === dialog) directPinDialog = null
                 if (activePinPadDialog === dialog) clearPinPadStateLocked()
             }
             showOverlayDialog(dialog)
