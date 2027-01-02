@@ -73,6 +73,21 @@ class TelegramDirectCommandParserTest {
         assertEquals(TelegramDirectCommandParser.Action.RESET_PIN, pinReset.command.action)
     }
 
+    @Test fun acceptsOneTimePinResetApprovalAndRejectionCommands() {
+        val approve = parse(text = "/fs approve-pinreset TV-ABC12345 12345678")
+            as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.APPROVE_PIN_RESET, approve.command.action)
+        assertEquals("12345678", approve.command.message)
+
+        val reject = parse(text = "/fs reject-pinreset TV-ABC12345 12345678")
+            as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.REJECT_PIN_RESET, reject.command.action)
+        assertEquals("12345678", reject.command.message)
+
+        assertEquals(TelegramDirectCommandParser.Rejection.MALFORMED_COMMAND,
+            (parse(text = "/fs approve-pinreset TV-ABC12345 wrong") as TelegramDirectCommandParser.Result.Rejected).reason)
+    }
+
     @Test fun rejectsWrongGroupAndUnknownSender() {
         assertEquals(TelegramDirectCommandParser.Rejection.WRONG_GROUP,
             (parse(chatId = -100999L) as TelegramDirectCommandParser.Result.Rejected).reason)
