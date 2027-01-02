@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.tvFocusRing
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -71,7 +72,7 @@ fun HistoryScreen(
                 if (messages.isNotEmpty()) {
                     OutlinedButton(
                         onClick = onClearAll,
-                        modifier = Modifier
+                        modifier = Modifier.tvFocusRing()
                             .heightIn(min = 48.dp)
                             .testTag("history_clear_all_button")
                     ) {
@@ -155,7 +156,7 @@ fun HistoryScreen(
                             )
                             IconButton(
                                 onClick = { onDeleteMessage(msg.id) },
-                                modifier = Modifier.testTag("history_delete_${msg.id}")
+                                modifier = Modifier.tvFocusRing().testTag("history_delete_${msg.id}")
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Delete,

@@ -15,7 +15,7 @@
             <corners android:radius="14dp" />
             <stroke
                 android:width="4dp"
-                android:color="#FF67E8F9" />
+                android:color="#FFFF3030" />
         </shape>
     </item>
     <item android:state_focused="true">
@@ -24,7 +24,7 @@
             <corners android:radius="14dp" />
             <stroke
                 android:width="4dp"
-                android:color="#FF67E8F9" />
+                android:color="#FFFF3030" />
         </shape>
     </item>
     <item>

@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.example.ui.components.ConnectionTabs
+import com.example.ui.components.ConnectionTab
+import com.example.ui.components.tvFocusRing
 import android.app.Activity
 import android.Manifest
 import android.content.ClipData
@@ -131,13 +135,14 @@ fun SettingsScreen(
     onCheckForUpdates: () -> Unit = {},
     onLoadPairedPhones: (onResult: (List<PairedPhone>, String?) -> Unit) -> Unit = {},
     onRemovePairedPhones: (List<PairedPhone>, onResult: (String?) -> Unit) -> Unit = { _, _ -> },
+    initialConnectionTab: String = "wifi",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var nameInput by remember(settings.deviceName) { mutableStateOf(settings.deviceName) }
     var serverInput by remember(settings.serverUrl) { mutableStateOf(settings.serverUrl) }
     var showAdvanced by remember { mutableStateOf(true) }
-    var selectedConnectionTab by remember { mutableStateOf("wifi") }
+    var selectedConnectionTab by remember { mutableStateOf(initialConnectionTab) }
     var showPinDialog by remember { mutableStateOf(false) }
     var showPhonesDialog by remember { mutableStateOf(false) }
     var telegramGroupInput by remember(settings.telegramDirectGroupId) { mutableStateOf(settings.telegramDirectGroupId) }
@@ -173,7 +178,13 @@ fun SettingsScreen(
         }
     }
 
+    // Mở từ tab Telegram ở màn hình chính thì cuộn sẵn tới phần kết nối.
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = if (initialConnectionTab == "wifi") 0 else 5
+    )
+
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -210,7 +221,7 @@ fun SettingsScreen(
                             selected = settings.overlayPosition == pos,
                             onClick = { onChangePosition(pos) },
                             label = { Text(pos.labelVi) },
-                            modifier = Modifier.testTag("settings_pos_${pos.name.lowercase()}")
+                            modifier = Modifier.tvFocusRing(10.dp).testTag("settings_pos_${pos.name.lowercase()}")
                         )
                     }
                 }
@@ -242,7 +253,7 @@ fun SettingsScreen(
                             onClick = {
                                 onChangeDuration((settings.overlayDurationSeconds - 5).coerceAtLeast(5))
                             },
-                            modifier = Modifier
+                            modifier = Modifier.tvFocusRing()
                                 .heightIn(min = 44.dp)
                                 .testTag("settings_duration_decrease_button")
                         ) {
@@ -252,7 +263,7 @@ fun SettingsScreen(
                             onClick = {
                                 onChangeDuration((settings.overlayDurationSeconds + 5).coerceAtMost(60))
                             },
-                            modifier = Modifier
+                            modifier = Modifier.tvFocusRing()
                                 .heightIn(min = 44.dp)
                                 .testTag("settings_duration_increase_button")
                         ) {
@@ -277,7 +288,7 @@ fun SettingsScreen(
                     Switch(
                         checked = settings.autoStartOnBoot,
                         onCheckedChange = onToggleAutoStart,
-                        modifier = Modifier.testTag("settings_autostart_switch")
+                        modifier = Modifier.tvFocusRing().testTag("settings_autostart_switch")
                     )
                 }
 
@@ -297,7 +308,7 @@ fun SettingsScreen(
                     Switch(
                         checked = settings.autoHideOnBootLaunch,
                         onCheckedChange = onToggleAutoHideOnBoot,
-                        modifier = Modifier.testTag("settings_autohide_boot_switch")
+                        modifier = Modifier.tvFocusRing().testTag("settings_autohide_boot_switch")
                     )
                 }
 
@@ -338,7 +349,7 @@ fun SettingsScreen(
                                 ).show()
                             }
                         },
-                        modifier = Modifier
+                        modifier = Modifier.tvFocusRing()
                             .heightIn(min = 48.dp)
                             .testTag("settings_accessibility_button")
                     ) {
@@ -382,7 +393,7 @@ fun SettingsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = { showPinDialog = true },
-                        modifier = Modifier
+                        modifier = Modifier.tvFocusRing()
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .testTag("settings_set_pin_button")
@@ -392,7 +403,7 @@ fun SettingsScreen(
                     if (settings.hasLockPin) {
                         OutlinedButton(
                             onClick = onTestLockScreen,
-                            modifier = Modifier
+                            modifier = Modifier.tvFocusRing()
                                 .heightIn(min = 48.dp)
                                 .testTag("settings_test_lock_button")
                         ) {
@@ -403,7 +414,7 @@ fun SettingsScreen(
                 OutlinedButton(
                     // Chưa có PIN thì phải đặt trước, nếu không ai cầm điều khiển cũng xóa được.
                     onClick = { if (settings.hasLockPin) showPhonesDialog = true else showPinDialog = true },
-                    modifier = Modifier
+                    modifier = Modifier.tvFocusRing()
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .testTag("settings_phones_button")
@@ -424,7 +435,7 @@ fun SettingsScreen(
                     label = { Text("Ví dụ: Tivi Phòng Khách") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
-modifier = Modifier.tvRemoteTextFieldKeyboard()
+modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp)
                         .fillMaxWidth()
                         .testTag("settings_device_name_input")
                 )
@@ -433,7 +444,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                         onSaveDeviceName(nameInput)
                         Toast.makeText(context, "Đã lưu tên tivi", Toast.LENGTH_SHORT).show()
                     },
-                    modifier = Modifier
+                    modifier = Modifier.tvFocusRing()
                         .heightIn(min = 48.dp)
                         .testTag("settings_save_button")
                 ) {
@@ -454,7 +465,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                 )
                 Button(
                     onClick = onCheckForUpdates,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("settings_check_updates_button")
+                    modifier = Modifier.tvFocusRing().fillMaxWidth().heightIn(min = 50.dp).testTag("settings_check_updates_button")
                 ) { Text("Kiểm tra bản cập nhật") }
             }
         }
@@ -463,7 +474,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
         item {
             OutlinedButton(
                 onClick = { showAdvanced = !showAdvanced },
-                modifier = Modifier
+                modifier = Modifier.tvFocusRing()
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
                     .testTag("settings_toggle_advanced_button")
@@ -484,30 +495,11 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
         item {
             AnimatedVisibility(visible = showAdvanced) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = selectedConnectionTab == "wifi",
-                            onClick = { selectedConnectionTab = "wifi" },
-                            label = { Text("Wi-Fi") },
-                            modifier = Modifier.testTag("settings_connection_tab_wifi")
-                        )
-                        FilterChip(
-                            selected = selectedConnectionTab == "server",
-                            onClick = { selectedConnectionTab = "server" },
-                            label = { Text("Server") },
-                            modifier = Modifier.testTag("settings_connection_tab_server")
-                        )
-                        FilterChip(
-                            selected = selectedConnectionTab == "telegram",
-                            onClick = { selectedConnectionTab = "telegram" },
-                            label = { Text("Telegram") },
-                            modifier = Modifier.testTag("settings_connection_tab_telegram")
-                        )
-                    }
+                    ConnectionTabs(
+                        selected = ConnectionTab.entries.first { it.key == selectedConnectionTab },
+                        onSelect = { selectedConnectionTab = it.key },
+                        testTagFor = { "settings_connection_tab_${it.key}" }
+                    )
 
                     if (selectedConnectionTab == "wifi") {
                     SectionCard(
@@ -534,7 +526,8 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                                 )
                             }
                             if (!systemStatus.hasLocationPermission) {
-                                OutlinedButton(onClick = {
+                                OutlinedButton(
+                                    modifier = Modifier.tvFocusRing(),onClick = {
                                     (context as? Activity)?.let { activity ->
                                         ActivityCompat.requestPermissions(
                                             activity,
@@ -599,7 +592,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                             Switch(
                                 checked = settings.allowFocusForImportant,
                                 onCheckedChange = onToggleFocusImportant,
-                                modifier = Modifier.testTag("settings_focus_important_switch")
+                                modifier = Modifier.tvFocusRing().testTag("settings_focus_important_switch")
                             )
                         }
 
@@ -640,14 +633,14 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                                 label = { Text("Địa chỉ máy chủ (ví dụ: https://ten-app.onrender.com)") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
-    modifier = Modifier.tvRemoteTextFieldKeyboard()
+    modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp)
                                     .fillMaxWidth()
                                     .testTag("settings_server_url_input")
                             )
                             Button(
                                 onClick = { onRequestPairCode(serverInput) },
                                 enabled = !pairLoading,
-                                modifier = Modifier
+                                modifier = Modifier.tvFocusRing()
                                     .fillMaxWidth()
                                     .heightIn(min = 50.dp)
                                     .testTag("settings_get_pair_code_button")
@@ -695,7 +688,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                                         onSaveServerUrl(serverInput)
                                         onConnectWs(serverInput)
                                     },
-                                    modifier = Modifier
+                                    modifier = Modifier.tvFocusRing()
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
                                         .testTag("settings_ws_connect_button")
@@ -704,7 +697,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                                 }
                                 OutlinedButton(
                                     onClick = onDisconnectWs,
-                                    modifier = Modifier
+                                    modifier = Modifier.tvFocusRing()
                                         .heightIn(min = 48.dp)
                                         .testTag("settings_ws_disconnect_button")
                                 ) {
@@ -762,7 +755,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                             label = { Text("API ID") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false, keyboardType = KeyboardType.Number),
-                            modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings_telegram_api_id")
+                            modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp).fillMaxWidth().testTag("settings_telegram_api_id")
                         )
                         OutlinedTextField(
                             value = telegramApiHashInput,
@@ -797,7 +790,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                                 )
                             },
                             keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
-modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings_telegram_api_hash")
+modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp).fillMaxWidth().testTag("settings_telegram_api_hash")
                         )
                         Button(
                             onClick = {
@@ -816,7 +809,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                                     }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_telegram_save_api_credentials")
+                            modifier = Modifier.tvFocusRing().fillMaxWidth().heightIn(min = 48.dp).testTag("settings_telegram_save_api_credentials")
                         ) { Text("Lưu API credentials") }
                         if (!telegramApiError.isNullOrBlank()) Text(telegramApiError!!, color = MaterialTheme.colorScheme.error)
                         else if (telegramApiSaved) Text("Đã lưu API credentials an toàn.", color = MaterialTheme.colorScheme.primary)
@@ -831,7 +824,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                             label = { Text("Telegram Group ID (ví dụ: -1001234567890)") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false, keyboardType = KeyboardType.Number),
-                            modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings_telegram_group_id")
+                            modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp).fillMaxWidth().testTag("settings_telegram_group_id")
                         )
                         Text(
                             "Khi dùng Redirect qua Bot, Gateway sẽ gửi Bot ID vào nhóm. Hãy thêm Bot ID đó vào danh sách User ID được phép trên các TV đích (ngăn cách bằng dấu phẩy), rồi lưu cấu hình. Gateway tự thêm Bot ID vào danh sách của chính nó.",
@@ -849,7 +842,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                             label = { Text("Telegram User ID được phép (phân cách bằng dấu phẩy)") },
                             minLines = 2,
                             keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
-modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings_telegram_allowed_users")
+modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp).fillMaxWidth().testTag("settings_telegram_allowed_users")
                         )
                         Button(
                             onClick = {
@@ -858,7 +851,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                                     telegramConfigSaved = error == null
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_telegram_save_authorization")
+                            modifier = Modifier.tvFocusRing().fillMaxWidth().heightIn(min = 48.dp).testTag("settings_telegram_save_authorization")
                         ) { Text("Lưu cấu hình quyền Telegram") }
                         if (!telegramConfigError.isNullOrBlank()) {
                             Text(telegramConfigError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
@@ -878,7 +871,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                             singleLine = true,
                             visualTransformation = VisualTransformation.None,
                             keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
-                            modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings_telegram_gateway_bot_token")
+                            modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp).fillMaxWidth().testTag("settings_telegram_gateway_bot_token")
                         )
                         Button(
                             onClick = {
@@ -890,11 +883,11 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                                 }
                             },
                             enabled = telegramGatewayTokenInput.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_telegram_gateway_bot_token_save")
+                            modifier = Modifier.tvFocusRing().fillMaxWidth().heightIn(min = 48.dp).testTag("settings_telegram_gateway_bot_token_save")
                         ) { Text("Xác thực và lưu token Gateway trên TV này") }
                         OutlinedButton(
                             onClick = { onClearTelegramGatewayBotToken(); telegramGatewayTokenInput = ""; telegramGatewayTokenSaved = false; telegramGatewayTokenError = null },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.tvFocusRing().fillMaxWidth()
                         ) { Text("Xóa token đã lưu trên TV này") }
                         if (!telegramGatewayTokenError.isNullOrBlank()) {
                             Text(telegramGatewayTokenError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
@@ -923,44 +916,44 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                             com.example.telegramdirect.TelegramDirectClient.State.Stopped,
                             com.example.telegramdirect.TelegramDirectClient.State.NeedsApiCredentials,
                             is com.example.telegramdirect.TelegramDirectClient.State.Error -> {
-                                Button(onClick = onStartTelegramDirect, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Button(onClick = onStartTelegramDirect, modifier = Modifier.tvFocusRing().fillMaxWidth().heightIn(min = 48.dp)) {
                                     Text("Kết nối Telegram Direct")
                                 }
                             }
                             com.example.telegramdirect.TelegramDirectClient.State.WaitingForPhone -> {
                                 OutlinedTextField(value = telegramPhoneInput, onValueChange = { telegramPhoneInput = it }, label = { Text("Số điện thoại có mã quốc gia (+84...)") }, singleLine = true, keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
-modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth())
-                                Button(onClick = { onSubmitTelegramPhone(telegramPhoneInput); telegramPhoneInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Gửi mã xác minh") }
+modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp).fillMaxWidth())
+                                Button(onClick = { onSubmitTelegramPhone(telegramPhoneInput); telegramPhoneInput = "" }, modifier = Modifier.tvFocusRing().fillMaxWidth()) { Text("Gửi mã xác minh") }
                             }
                             com.example.telegramdirect.TelegramDirectClient.State.WaitingForCode -> {
-                                OutlinedTextField(value = telegramCodeInput, onValueChange = { telegramCodeInput = it }, label = { Text("Mã xác minh Telegram") }, singleLine = true, keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false, keyboardType = KeyboardType.Number), modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth())
-                                Button(onClick = { onSubmitTelegramCode(telegramCodeInput); telegramCodeInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Xác nhận mã") }
+                                OutlinedTextField(value = telegramCodeInput, onValueChange = { telegramCodeInput = it }, label = { Text("Mã xác minh Telegram") }, singleLine = true, keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false, keyboardType = KeyboardType.Number), modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp).fillMaxWidth())
+                                Button(onClick = { onSubmitTelegramCode(telegramCodeInput); telegramCodeInput = "" }, modifier = Modifier.tvFocusRing().fillMaxWidth()) { Text("Xác nhận mã") }
                             }
                             com.example.telegramdirect.TelegramDirectClient.State.WaitingForPassword -> {
                                 OutlinedTextField(value = telegramPasswordInput, onValueChange = { telegramPasswordInput = it }, label = { Text("Mật khẩu xác minh hai bước") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
-modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth())
-                                Button(onClick = { onSubmitTelegramPassword(telegramPasswordInput); telegramPasswordInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Xác nhận mật khẩu") }
+modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp).fillMaxWidth())
+                                Button(onClick = { onSubmitTelegramPassword(telegramPasswordInput); telegramPasswordInput = "" }, modifier = Modifier.tvFocusRing().fillMaxWidth()) { Text("Xác nhận mật khẩu") }
                             }
                             com.example.telegramdirect.TelegramDirectClient.State.WaitingForEmail -> {
                                 OutlinedTextField(value = telegramEmailInput, onValueChange = { telegramEmailInput = it }, label = { Text("Email xác minh") }, singleLine = true, keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
-modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth())
-                                Button(onClick = { onSubmitTelegramEmail(telegramEmailInput); telegramEmailInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Gửi mã email") }
+modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp).fillMaxWidth())
+                                Button(onClick = { onSubmitTelegramEmail(telegramEmailInput); telegramEmailInput = "" }, modifier = Modifier.tvFocusRing().fillMaxWidth()) { Text("Gửi mã email") }
                             }
                             com.example.telegramdirect.TelegramDirectClient.State.WaitingForEmailCode -> {
                                 OutlinedTextField(value = telegramEmailCodeInput, onValueChange = { telegramEmailCodeInput = it }, label = { Text("Mã xác minh email") }, singleLine = true, keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
-modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth())
-                                Button(onClick = { onSubmitTelegramEmailCode(telegramEmailCodeInput); telegramEmailCodeInput = "" }, modifier = Modifier.fillMaxWidth()) { Text("Xác nhận mã email") }
+modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp).fillMaxWidth())
+                                Button(onClick = { onSubmitTelegramEmailCode(telegramEmailCodeInput); telegramEmailCodeInput = "" }, modifier = Modifier.tvFocusRing().fillMaxWidth()) { Text("Xác nhận mã email") }
                             }
                             com.example.telegramdirect.TelegramDirectClient.State.Connected -> {
-                                OutlinedButton(onClick = onDisconnectTelegramDirect, modifier = Modifier.fillMaxWidth()) { Text("Ngắt kết nối tạm thời") }
-                                OutlinedButton(onClick = onLogoutTelegramDirect, modifier = Modifier.fillMaxWidth()) { Text("Đăng xuất tài khoản Telegram khỏi TV") }
+                                OutlinedButton(onClick = onDisconnectTelegramDirect, modifier = Modifier.tvFocusRing().fillMaxWidth()) { Text("Ngắt kết nối tạm thời") }
+                                OutlinedButton(onClick = onLogoutTelegramDirect, modifier = Modifier.tvFocusRing().fillMaxWidth()) { Text("Đăng xuất tài khoản Telegram khỏi TV") }
                             }
                             else -> Unit
                         }
                         if (telegramDirectState != com.example.telegramdirect.TelegramDirectClient.State.Stopped &&
                             telegramDirectState != com.example.telegramdirect.TelegramDirectClient.State.Connected
                         ) {
-                            OutlinedButton(onClick = onDisconnectTelegramDirect, modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = onDisconnectTelegramDirect, modifier = Modifier.tvFocusRing().fillMaxWidth()) {
                                 Text("Hủy / dừng đăng nhập Telegram")
                             }
                         }
@@ -999,7 +992,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth())
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     }
-                                    IconButton(onClick = { copyToClipboard(context, label, cmd) }) {
+                                    IconButton(modifier = Modifier.tvFocusRing(), onClick = { copyToClipboard(context, label, cmd) }) {
                                         Icon(
                                             imageVector = Icons.Outlined.ContentCopy,
                                             contentDescription = "Sao chép lệnh $label",
@@ -1077,7 +1070,7 @@ private fun PinSetupDialog(
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false, keyboardType = KeyboardType.NumberPassword),
-                        modifier = Modifier.tvRemoteTextFieldKeyboard()
+                        modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp)
                             .fillMaxWidth()
                             .testTag("pin_dialog_current_input")
                     )
@@ -1089,7 +1082,7 @@ private fun PinSetupDialog(
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false, keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier.tvRemoteTextFieldKeyboard()
+                    modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp)
                         .fillMaxWidth()
                         .testTag("pin_dialog_new_input")
                 )
@@ -1100,7 +1093,7 @@ private fun PinSetupDialog(
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false, keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier.tvRemoteTextFieldKeyboard()
+                    modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp)
                         .fillMaxWidth()
                         .testTag("pin_dialog_confirm_input")
                 )
@@ -1126,7 +1119,7 @@ private fun PinSetupDialog(
                         }
                     }
                 },
-                modifier = Modifier
+                modifier = Modifier.tvFocusRing()
                     .heightIn(min = 48.dp)
                     .testTag("pin_dialog_save_button")
             ) {
@@ -1136,7 +1129,7 @@ private fun PinSetupDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp)
+                modifier = Modifier.tvFocusRing().heightIn(min = 48.dp)
             ) {
                 Text("Hủy")
             }

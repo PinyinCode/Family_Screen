@@ -78,7 +78,7 @@ fun PairedPhonesDialog(
                                 keyboardType = KeyboardType.NumberPassword,
                                 showKeyboardOnFocus = false
                             ),
-                            modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth(),
+                            modifier = Modifier.tvRemoteTextFieldKeyboard().tvFocusRing(8.dp).fillMaxWidth(),
                             visualTransformation = PasswordVisualTransformation()
                         )
                     }
@@ -104,7 +104,7 @@ fun PairedPhonesDialog(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            OutlinedButton(onClick = { pending = listOf(phone) }) { Text("Xóa") }
+                            OutlinedButton(modifier = Modifier.tvFocusRing(), onClick = { pending = listOf(phone) }) { Text("Xóa") }
                         }
                     }
                 }
@@ -112,7 +112,8 @@ fun PairedPhonesDialog(
         },
         confirmButton = {
             when {
-                !unlocked -> Button(onClick = {
+                !unlocked -> Button(
+                    modifier = Modifier.tvFocusRing(),onClick = {
                     onCheckPin(pin) { pinError ->
                         pin = ""
                         error = pinError
@@ -122,16 +123,17 @@ fun PairedPhonesDialog(
                         }
                     }
                 }) { Text("Mở") }
-                confirming != null -> Button(onClick = {
+                confirming != null -> Button(
+                    modifier = Modifier.tvFocusRing(),onClick = {
                     pending = null
                     phones = null
                     onRemove(confirming) { removeError -> reload(removeError) }
                 }) { Text("Xóa") }
-                (phones?.size ?: 0) > 1 -> Button(onClick = { pending = phones }) { Text("Xóa tất cả") }
+                (phones?.size ?: 0) > 1 -> Button(modifier = Modifier.tvFocusRing(), onClick = { pending = phones }) { Text("Xóa tất cả") }
             }
         },
         dismissButton = {
-            TextButton(onClick = { if (confirming != null) pending = null else onDismiss() }) {
+            TextButton(modifier = Modifier.tvFocusRing(), onClick = { if (confirming != null) pending = null else onDismiss() }) {
                 Text(if (confirming != null) "Hủy" else "Đóng")
             }
         }

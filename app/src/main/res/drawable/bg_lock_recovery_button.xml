@@ -11,14 +11,14 @@
         <shape android:shape="rectangle">
             <solid android:color="#FF0369A1" />
             <corners android:radius="16dp" />
-            <stroke android:width="4dp" android:color="#FFA5F3FC" />
+            <stroke android:width="4dp" android:color="#FFFF3030" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <solid android:color="#FF0369A1" />
             <corners android:radius="16dp" />
-            <stroke android:width="4dp" android:color="#FFA5F3FC" />
+            <stroke android:width="4dp" android:color="#FFFF3030" />
         </shape>
     </item>
     <item>

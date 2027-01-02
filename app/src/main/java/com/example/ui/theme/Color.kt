@@ -24,3 +24,6 @@ val Amber950 = Color(0xFF451A03)
 
 val Rose400 = Color(0xFFFB7185)
 val Rose950 = Color(0xFF4C0519)
+
+/** Viền đỏ đánh dấu nút/ô đang được chọn bằng remote. */
+val FocusRed = Color(0xFFFF3030)

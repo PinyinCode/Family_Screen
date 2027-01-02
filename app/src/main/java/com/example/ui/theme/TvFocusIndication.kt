@@ -5,7 +5,6 @@ import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.node.DrawModifierNode
@@ -48,7 +47,7 @@ private class TvFocusIndicationNode(
         drawContent()
         if (focused) {
             drawRoundRect(
-                color = Color(0xFF38BDF8),
+                color = FocusRed,
                 cornerRadius = CornerRadius(12.dp.toPx()),
                 style = Stroke(width = 4.dp.toPx())
             )

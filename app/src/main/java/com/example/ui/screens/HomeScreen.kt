@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.telegramdirect.TelegramDirectClient
+import com.example.ui.components.ConnectionTabs
+import com.example.ui.components.ConnectionTab
+import com.example.ui.components.tvFocusRing
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -89,12 +94,16 @@ fun HomeScreen(
     onDismissOverlay: () -> Unit,
     onOpenMessages: () -> Unit,
     onOpenSettings: () -> Unit,
+    telegramDirectState: TelegramDirectClient.State = TelegramDirectClient.State.Stopped,
+    onOpenTelegramSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var includeImage by remember { mutableStateOf(true) }
     var serverInput by remember(settings.serverUrl) { mutableStateOf(settings.serverUrl) }
     var permissionOpenFailed by remember { mutableStateOf(false) }
+    // Chỉ là lựa chọn hiển thị: Telegram Direct chạy độc lập, không đổi chế độ kết nối.
+    var showTelegramTab by rememberSaveable { mutableStateOf(false) }
 
     val shouldShowQr = (settings.connectionMode == ConnectionMode.LOCAL_WIFI &&
         localServerStatus.baseUrl.isNotBlank() && settings.localPairCode.length == 6) ||
@@ -165,7 +174,7 @@ fun HomeScreen(
                                 val opened = PermissionHelper.openOverlayPermissionSettings(context)
                                 permissionOpenFailed = !opened
                             },
-                            modifier = Modifier
+                            modifier = Modifier.tvFocusRing()
                                 .weight(1f)
                                 .heightIn(min = 52.dp)
                                 .testTag("home_enable_overlay_button")
@@ -181,7 +190,7 @@ fun HomeScreen(
                             permissionOpenFailed = false
                             onRefreshStatus()
                         },
-                        modifier = Modifier
+                        modifier = Modifier.tvFocusRing()
                             .heightIn(min = 52.dp)
                             .testTag("home_refresh_permission_button")
                     ) {
@@ -207,7 +216,7 @@ fun HomeScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "Tivi Xiaomi này đang ẩn nút bật quyền. Bạn bật 1 lần qua máy tính (ADB) bằng lệnh:",
+                                text = "Tivi này đang ẩn nút bật quyền. Bạn bật 1 lần qua máy tính (ADB) bằng lệnh:",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -231,62 +240,79 @@ fun HomeScreen(
         // STEP 2 — Connect with phone (Local Wi-Fi instant QR OR optional Cloud 4G)
         item {
             val isLocalMode = settings.connectionMode == ConnectionMode.LOCAL_WIFI
-            val stepDone = if (isLocalMode) {
-                localServerStatus.running && localServerStatus.pairedPhones > 0
-            } else {
-                connectionState == ConnectionState.CONNECTED && settings.deviceToken.isNotBlank()
+            val selectedTab = when {
+                showTelegramTab -> ConnectionTab.TELEGRAM
+                isLocalMode -> ConnectionTab.WIFI
+                else -> ConnectionTab.SERVER
+            }
+            val telegramConnected = telegramDirectState == TelegramDirectClient.State.Connected
+            val stepDone = when {
+                showTelegramTab -> telegramConnected
+                isLocalMode -> localServerStatus.running && localServerStatus.pairedPhones > 0
+                else -> connectionState == ConnectionState.CONNECTED && settings.deviceToken.isNotBlank()
             }
             StepCard(
                 stepNumber = "2",
                 title = "Kết nối với điện thoại bố mẹ",
                 isDone = stepDone
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (isLocalMode) {
-                        Button(
-                            onClick = { onChangeConnectionMode(ConnectionMode.LOCAL_WIFI) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("home_mode_local_wifi_button")
-                        ) {
-                            Text("Wi-Fi tại nhà (Dễ nhất)")
+                ConnectionTabs(
+                    selected = selectedTab,
+                    onSelect = { tab ->
+                        if (tab == ConnectionTab.TELEGRAM) {
+                            showTelegramTab = true
+                        } else {
+                            val mode = if (tab == ConnectionTab.WIFI) ConnectionMode.LOCAL_WIFI
+                            else ConnectionMode.CLOUD_REMOTE
+                            // Quay lại từ tab Telegram về đúng chế độ đang dùng thì không đặt lại kết nối.
+                            val onlyLeavingTelegram = showTelegramTab && mode == settings.connectionMode
+                            showTelegramTab = false
+                            if (!onlyLeavingTelegram) onChangeConnectionMode(mode)
                         }
-                        OutlinedButton(
-                            onClick = { onChangeConnectionMode(ConnectionMode.CLOUD_REMOTE) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("home_mode_cloud_button")
-                        ) {
-                            Text("Từ xa 4G (Render)")
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = { onChangeConnectionMode(ConnectionMode.LOCAL_WIFI) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("home_mode_local_wifi_button")
-                        ) {
-                            Text("Wi-Fi tại nhà (Dễ nhất)")
-                        }
-                        Button(
-                            onClick = { onChangeConnectionMode(ConnectionMode.CLOUD_REMOTE) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("home_mode_cloud_button")
-                        ) {
-                            Text("Từ xa 4G (Render)")
+                    },
+                    testTagFor = { tab ->
+                        when (tab) {
+                            ConnectionTab.WIFI -> "home_mode_local_wifi_button"
+                            ConnectionTab.TELEGRAM -> "home_mode_telegram_button"
+                            ConnectionTab.SERVER -> "home_mode_cloud_button"
                         }
                     }
-                }
+                )
 
-                if (isLocalMode) {
+                if (showTelegramTab) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (telegramConnected) {
+                                "Tivi đang nhận lệnh trực tiếp từ nhóm Telegram gia đình."
+                            } else {
+                                "Đăng nhập Telegram trên tivi để nhận lệnh từ nhóm gia đình."
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        )
+                        StatusPill(
+                            label = if (telegramConnected) "Đã kết nối" else "Chưa kết nối",
+                            isOk = if (telegramConnected) true else null
+                        )
+                    }
+                    Button(
+                        onClick = onOpenTelegramSettings,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .tvFocusRing()
+                            .heightIn(min = 54.dp)
+                            .testTag("home_open_telegram_settings_button")
+                    ) {
+                        Text("Thiết lập Telegram", style = MaterialTheme.typography.titleMedium)
+                    }
+                } else if (isLocalMode) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -380,7 +406,7 @@ fun HomeScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedButton(
                             onClick = onRefreshLocalServer,
-                            modifier = Modifier
+                            modifier = Modifier.tvFocusRing()
                                 .heightIn(min = 48.dp)
                                 .testTag("home_refresh_local_server_button")
                         ) {
@@ -394,7 +420,7 @@ fun HomeScreen(
                         }
                         OutlinedButton(
                             onClick = onRegenerateLocalCode,
-                            modifier = Modifier
+                            modifier = Modifier.tvFocusRing()
                                 .heightIn(min = 48.dp)
                                 .testTag("home_regen_local_code_button")
                         ) {
@@ -411,7 +437,7 @@ fun HomeScreen(
                             text = if (connectionState == ConnectionState.CONNECTED && settings.deviceToken.isNotBlank()) {
                                 "Tivi đã kết nối sẵn sàng nhận tin từ điện thoại."
                             } else {
-                                "Dán đường link Render riêng của gia đình bạn (tạo miễn phí theo hướng dẫn), rồi bấm lấy mã 6 số."
+                                "Nhập địa chỉ máy chủ Render riêng của gia đình (tạo miễn phí theo hướng dẫn), rồi bấm lấy mã 6 số."
                             },
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -432,10 +458,11 @@ fun HomeScreen(
                     OutlinedTextField(
                         value = serverInput,
                         onValueChange = { serverInput = it },
-                        label = { Text("Đường link máy chủ (ví dụ: https://ten-app.onrender.com)") },
+                        label = { Text("Địa chỉ máy chủ (ví dụ: https://ten-app.onrender.com)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
 modifier = Modifier.tvRemoteTextFieldKeyboard()
+                            .tvFocusRing(8.dp)
                             .fillMaxWidth()
                             .testTag("home_server_url_input")
                     )
@@ -443,7 +470,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                     Button(
                         onClick = { onRequestPairCode(serverInput) },
                         enabled = !pairLoading,
-                        modifier = Modifier
+                        modifier = Modifier.tvFocusRing()
                             .fillMaxWidth()
                             .heightIn(min = 54.dp)
                             .testTag("home_get_pair_code_button")
@@ -552,7 +579,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                     Switch(
                         checked = includeImage,
                         onCheckedChange = { includeImage = it },
-                        modifier = Modifier.testTag("home_include_image_switch")
+                        modifier = Modifier.tvFocusRing().testTag("home_include_image_switch")
                     )
                 }
 
@@ -576,7 +603,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                             )
                             OutlinedButton(
                                 onClick = onCancelTestOverlay,
-                                modifier = Modifier
+                                modifier = Modifier.tvFocusRing()
                                     .heightIn(min = 48.dp)
                                     .testTag("home_cancel_countdown_button")
                             ) {
@@ -593,7 +620,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                     OutlinedButton(
                         onClick = { onScheduleTestOverlay(10, includeImage, false) },
                         enabled = systemStatus.canDrawOverlays,
-                        modifier = Modifier
+                        modifier = Modifier.tvFocusRing()
                             .weight(1f)
                             .heightIn(min = 52.dp)
                             .testTag("home_test_10s_button")
@@ -609,7 +636,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                     OutlinedButton(
                         onClick = { onScheduleTestOverlay(0, includeImage, false) },
                         enabled = systemStatus.canDrawOverlays,
-                        modifier = Modifier
+                        modifier = Modifier.tvFocusRing()
                             .heightIn(min = 52.dp)
                             .testTag("home_show_now_button")
                     ) {
@@ -623,7 +650,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.error
                         ),
-                        modifier = Modifier
+                        modifier = Modifier.tvFocusRing()
                             .heightIn(min = 48.dp)
                             .testTag("home_dismiss_overlay_button")
                     ) {
@@ -675,7 +702,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = onOpenMessages,
-                            modifier = Modifier
+                            modifier = Modifier.tvFocusRing()
                                 .heightIn(min = 48.dp)
                                 .testTag("home_open_messages_button")
                         ) {
@@ -683,7 +710,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                         }
                         OutlinedButton(
                             onClick = onOpenSettings,
-                            modifier = Modifier
+                            modifier = Modifier.tvFocusRing()
                                 .heightIn(min = 48.dp)
                                 .testTag("home_open_settings_button")
                         ) {

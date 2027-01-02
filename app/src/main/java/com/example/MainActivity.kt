@@ -1,5 +1,7 @@
 package com.example
 
+import androidx.compose.foundation.layout.width
+import com.example.ui.components.tvFocusRing
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -246,7 +248,7 @@ private fun BootAutoHideSplash(
             Spacer(modifier = Modifier.height(24.dp))
             OutlinedButton(
                 onClick = onStayOpen,
-                modifier = Modifier
+                modifier = Modifier.tvFocusRing()
                     .heightIn(min = 48.dp)
                     .testTag("boot_splash_stay_open_button")
             ) {
@@ -260,6 +262,8 @@ private fun BootAutoHideSplash(
 private fun FamilyScreenRoot(viewModel: MainViewModel) {
     val appContext = LocalContext.current.applicationContext as FamilyScreenApp
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.HOME) }
+
+    var settingsTab by rememberSaveable { mutableStateOf("wifi") }
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val systemStatus by viewModel.systemStatus.collectAsStateWithLifecycle()
@@ -314,7 +318,15 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                     onCancelTestOverlay = { viewModel.cancelTestOverlay() },
                     onDismissOverlay = { viewModel.dismissOverlayNow() },
                     onOpenMessages = { currentDestination = AppDestination.HISTORY },
-                    onOpenSettings = { currentDestination = AppDestination.SETTINGS },
+                    onOpenSettings = {
+                        settingsTab = "wifi"
+                        currentDestination = AppDestination.SETTINGS
+                    },
+                    telegramDirectState = telegramDirectState,
+                    onOpenTelegramSettings = {
+                        settingsTab = "telegram"
+                        currentDestination = AppDestination.SETTINGS
+                    },
                     modifier = mod
                 )
                 AppDestination.HISTORY -> HistoryScreen(
@@ -370,6 +382,7 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                     onCheckParentPin = { pin, result -> viewModel.checkParentPin(pin, result) },
                     onLoadPairedPhones = { result -> viewModel.loadPairedPhones(result) },
                     onRemovePairedPhones = { phones, result -> viewModel.removePairedPhones(phones, result) },
+                    initialConnectionTab = settingsTab,
                     modifier = mod
                 )
             }
@@ -378,21 +391,25 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
         if (useRail) {
             Row(modifier = Modifier.fillMaxSize()) {
                 NavigationRail(
+                    modifier = Modifier.width(104.dp),
                     containerColor = MaterialTheme.colorScheme.surface
                 ) {
                     AppDestination.entries.forEach { dest ->
                         val selected = currentDestination == dest
                         NavigationRailItem(
                             selected = selected,
-                            onClick = { currentDestination = dest },
+                            onClick = {
+                                settingsTab = "wifi"
+                                currentDestination = dest
+                            },
                             icon = {
                                 Icon(
                                     imageVector = destinationIcon(dest, selected),
                                     contentDescription = dest.labelVi
                                 )
                             },
-                            label = { Text(dest.labelVi) },
-                            modifier = Modifier.testTag("nav_${dest.name.lowercase()}")
+                            label = { Text(dest.labelVi, style = MaterialTheme.typography.labelLarge, maxLines = 1) },
+                            modifier = Modifier.tvFocusRing(16.dp).testTag("nav_${dest.name.lowercase()}")
                         )
                     }
                 }
@@ -408,15 +425,18 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                             val selected = currentDestination == dest
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = { currentDestination = dest },
+                                onClick = {
+                                    settingsTab = "wifi"
+                                    currentDestination = dest
+                                },
                                 icon = {
                                     Icon(
                                         imageVector = destinationIcon(dest, selected),
                                         contentDescription = dest.labelVi
                                     )
                                 },
-                                label = { Text(dest.labelVi, maxLines = 1) },
-                                modifier = Modifier.testTag("nav_${dest.name.lowercase()}")
+                                label = { Text(dest.labelVi, style = MaterialTheme.typography.labelLarge, maxLines = 1) },
+                                modifier = Modifier.tvFocusRing(16.dp).testTag("nav_${dest.name.lowercase()}")
                             )
                         }
                     }
