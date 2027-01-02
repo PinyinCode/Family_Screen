@@ -553,6 +553,13 @@
       el.tvNameStatus.classList.add("error-text");
       return;
     }
+    if (controlTransport === "telegram") {
+      shareTelegramDirect("rename", deviceName);
+      el.tvNameStatus.textContent = "Đã mở Telegram với lệnh đổi tên. Chọn nhóm gia đình và nhấn Gửi; tên chỉ đổi sau khi TV nhận lệnh.";
+      el.tvNameStatus.classList.remove("hidden", "error-text");
+      el.tvNameStatus.classList.add("status-text");
+      return;
+    }
     el.saveTvNameBtn.disabled = true;
     el.tvNameStatus.classList.add("hidden");
     try {
@@ -1031,6 +1038,11 @@
   }
 
   async function dismissOnTv(messageId) {
+    if (controlTransport === "telegram") {
+      shareTelegramDirect("dismiss");
+      setStatus("Đã mở Telegram với lệnh đóng thông báo hiện tại. Chọn nhóm gia đình và nhấn Gửi.");
+      return;
+    }
     try {
       await apiFetch(`/api/messages/${messageId}/dismiss`, { method: "POST" });
       setStatus("Đã gửi lệnh đóng thông báo trên tivi.");
@@ -1199,6 +1211,10 @@
   el.removePhotoBtn.addEventListener("click", clearSelectedPhoto);
   el.sendBtn.addEventListener("click", handleSend);
   document.getElementById("direct-status-btn")?.addEventListener("click", () => shareTelegramDirect("status"));
+  document.getElementById("direct-dismiss-btn")?.addEventListener("click", () => {
+    shareTelegramDirect("dismiss");
+    setLockStatus("Đã mở Telegram với lệnh đóng thông báo. Chọn nhóm gia đình và nhấn Gửi.");
+  });
   document.getElementById("transport-render-btn")?.addEventListener("click", () => setControlTransport("render"));
   document.getElementById("transport-telegram-btn")?.addEventListener("click", () => setControlTransport("telegram"));
   el.lockTvBtn?.addEventListener("click", () => handleLockTv(false));
