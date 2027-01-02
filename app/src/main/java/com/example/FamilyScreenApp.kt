@@ -636,12 +636,9 @@ class FamilyScreenApp : Application() {
             }
         }
         if (token.isBlank()) return Result.failure(IllegalStateException("Chưa được duyệt trong 10 phút. Hãy thử lại."))
-        val updated = cloudClient.setPinWithReset(settings.serverUrl, settings.deviceToken, pin, token)
-        if (updated.isFailure) return Result.failure(updated.exceptionOrNull()!!)
-        val (salt, hash, version) = updated.getOrThrow()
-        settingsStore.setLockPinHash(salt, hash, version)
-        settingsStore.createRecoveryCodeIfMissing()?.let { tvLockOverlay.showRecoveryCodeOnce(it) }
-        tvLockOverlay.refreshContent()
+        // Telegram approval only authorizes the reset. The TV creates and stores the new PIN locally.
+        // Render never receives the plaintext PIN and never generates its salt/hash.
+        updatePinFromTv(pin)
         return Result.success(Unit)
     }
 
