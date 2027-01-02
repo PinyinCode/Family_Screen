@@ -719,11 +719,15 @@ class FamilyScreenApp : Application() {
             if (!approved) return Result.failure(IllegalStateException("Gia đình đã từ chối yêu cầu khôi phục PIN."))
             return Result.success(Unit)
         } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
             return Result.failure(error)
         } finally {
-            pendingPinResetCode = ""
-            pendingPinResetExpiresAtMs = 0L
-            pendingPinResetDecision = null
+            if (pendingPinResetDecision === decision) {
+                if (!decision.isCompleted) decision.cancel()
+                pendingPinResetCode = ""
+                pendingPinResetExpiresAtMs = 0L
+                pendingPinResetDecision = null
+            }
         }
     }
 
