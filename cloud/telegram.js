@@ -359,8 +359,15 @@ function registerTelegram(app, deps) {
         deps.ensureDeviceLock(d).pinResetRequest?.id === requestId);
       const lock = target && deps.ensureDeviceLock(target);
       const request = lock && lock.pinResetRequest;
-      if (!target || !request || request.status !== "PENDING" || Number(request.expiresAtMs || 0) < Date.now()) {
+      if (!target || !request || Number(request.expiresAtMs || 0) < Date.now()) {
         return send(chatId, "Yêu cầu khôi phục PIN đã hết hạn hoặc không còn hợp lệ.", menu);
+      }
+      if (request.status !== "PENDING") {
+        const decidedAt = request.approvedBy === "WEB" ? "giao diện web" : "Telegram";
+        const resultText = request.status === "APPROVED"
+          ? "Yêu cầu đã được duyệt tại " + decidedAt + ". Không cần xác nhận lại."
+          : "Yêu cầu đã bị từ chối tại " + (request.rejectedBy === "WEB" ? "giao diện web" : "Telegram") + ".";
+        return send(chatId, resultText, menu);
       }
       if (decision === "approve") {
         lock.pinResetGrant = { token: crypto.randomBytes(32).toString("hex"), expiresAtMs: Date.now() + 5 * 60 * 1000, approvedBy: userId };
