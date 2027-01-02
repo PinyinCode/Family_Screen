@@ -287,6 +287,10 @@
   }
 
   function renderView() {
+    if (session?.directOnly && controlTransport !== "telegram") {
+      controlTransport = "telegram";
+      localStorage.setItem(TRANSPORT_KEY, "telegram");
+    }
     renderControlTransport();
     if (!session?.senderToken) {
       el.pairView.classList.remove("hidden");
