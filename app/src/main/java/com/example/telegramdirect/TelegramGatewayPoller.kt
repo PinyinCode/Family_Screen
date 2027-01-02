@@ -48,7 +48,7 @@ class TelegramGatewayPoller(
         groupLastActivityAt = activityAt
         groupIdleMenuJob?.cancel()
         groupIdleMenuJob = scope.launch {
-            delay(5 * 60_000L)
+            delay(30_000L)
             if (groupLastActivityAt == activityAt && !stopping && prefs.getBoolean("enabled", false)) {
                 runCatching { showMainMenu(chatId) }
                     .onFailure { app.logger.warn("FS_TG_GATEWAY", "Không thể tự hiện lại menu sau 5 phút: ${it.message}") }
