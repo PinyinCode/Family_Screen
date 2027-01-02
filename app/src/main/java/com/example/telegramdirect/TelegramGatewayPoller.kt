@@ -134,9 +134,11 @@ class TelegramGatewayPoller(
             } catch (error: Exception) {
                 val detail = error.message.orEmpty()
                 app.logger.warn("FS_TG_GATEWAY", "Polling Telegram lỗi, sẽ tự kết nối lại: $detail")
-                // A competing poller is a split-brain signal. Back off long enough for
-                // the group heartbeat election to converge instead of fighting in a 409 loop.
-                delay(if (detail.contains("conflict", ignoreCase = true)) 60_000L else 5_000L)
+                if (detail.contains("conflict", ignoreCase = true)) {
+                    app.telegramGatewayCoordinator.onPollConflict()
+                    return
+                }
+                delay(5_000L)
                 runCatching { api("deleteWebhook", JSONObject().put("drop_pending_updates", false)) }
                 continue
             }
