@@ -51,6 +51,21 @@
         Kết nối với tivi
       </button>
       <p id="pair-error" class="error-text hidden"></p>
+      <div class="divider"></div>
+      <section class="card" id="direct-pair-card">
+        <h3>Ghép nối Telegram Direct — không cần Render</h3>
+        <p class="helper">Nhập mã TV trong Cài đặt trên TV. Điện thoại chỉ lưu mã TV cục bộ; lệnh sẽ được xác thực bằng Telegram User ID và nhóm đã cấu hình trên TV.</p>
+        <label class="field">
+          <span>Mã TV</span>
+          <input id="direct-device-id-input" type="text" maxlength="11" autocapitalize="characters" placeholder="TV-XXXXXXXX" />
+        </label>
+        <label class="field">
+          <span>Tên TV (không bắt buộc)</span>
+          <input id="direct-device-name-input" type="text" maxlength="60" placeholder="Ví dụ: Phòng khách" />
+        </label>
+        <button id="direct-pair-btn" class="btn btn-primary btn-block" type="button">Thêm TV bằng Telegram Direct</button>
+        <button id="render-pair-mode-btn" class="btn btn-ghost btn-block hidden" type="button">Chuyển về ghép nối qua Render</button>
+      </section>
       <button id="cancel-pair-btn" class="btn btn-ghost btn-block" type="button">Hủy, quay lại TV đang dùng</button>
     </main>
 
