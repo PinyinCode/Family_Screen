@@ -38,6 +38,7 @@ sealed interface WsIncomingEvent {
     data class TvStandbyRequested(val requestedAtMs: Long) : WsIncomingEvent
     data class TvPinUpdated(val salt: String, val hash: String, val version: Long) : WsIncomingEvent
     data class TvPinChangeRequested(val requestId: String, val recovery: Boolean) : WsIncomingEvent
+    data object TelegramGatewayStartRequested : WsIncomingEvent
 }
 
 class WebSocketManager(
@@ -328,6 +329,10 @@ class WebSocketManager(
         }
 
         when (parsed.type.uppercase()) {
+            "TV_TELEGRAM_GATEWAY_START" -> {
+                logger.info(tag, "Nhận yêu cầu khởi động Telegram Gateway từ quản lý.")
+                _events.tryEmit(WsIncomingEvent.TelegramGatewayStartRequested)
+            }
             "PING" -> {
                 webSocket.send(
                     adapter.toJson(
