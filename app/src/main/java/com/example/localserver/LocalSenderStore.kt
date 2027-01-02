@@ -172,17 +172,30 @@ class LocalSenderStore(context: Context) {
         }
     }
 
-    private fun cleanupOldMedia() {
+    /** Keeps only a bounded rolling set of app-uploaded TV media. Safe to call at startup. */
+    fun cleanupOldMedia() {
         val files = mediaDir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() } ?: return
-        val cutoff = System.currentTimeMillis() - 14L * 24 * 60 * 60 * 1000
-        files.forEachIndexed { index, file ->
-            if (index >= 50 || file.lastModified() < cutoff) {
+        val cutoff = System.currentTimeMillis() - MAX_MEDIA_AGE_MS
+        var keptCount = 0
+        var keptBytes = 0L
+        files.forEach { file ->
+            val size = file.length()
+            val keep = file.lastModified() >= cutoff &&
+                keptCount < MAX_MEDIA_FILES &&
+                keptBytes + size <= MAX_MEDIA_TOTAL_BYTES
+            if (keep) {
+                keptCount++
+                keptBytes += size
+            } else {
                 runCatching { file.delete() }
             }
         }
     }
 
     companion object {
+        private const val MAX_MEDIA_FILES = 50
+        private const val MAX_MEDIA_AGE_MS = 14L * 24 * 60 * 60 * 1000
+        private const val MAX_MEDIA_TOTAL_BYTES = 40L * 1024 * 1024
         private val SAFE_ID_REGEX = Regex("^[a-zA-Z0-9_-]{4,80}$")
     }
 }
