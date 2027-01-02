@@ -187,10 +187,11 @@ class TelegramGatewayCoordinator(
 
     private fun receiveConfig(text: String) {
         val p = text.split("|")
-        if (p.size != 3) return
+        if (p.size !in 3..4) return
         val version = p[1].toLongOrNull() ?: return
         val list = p[2].split(",").filter { DEVICE_ID.matches(it) }.distinct()
         if (list.isEmpty() || version < configVersion()) return
+        highestBotUpdateOffset = maxOf(highestBotUpdateOffset, p.getOrNull(3)?.toLongOrNull() ?: 0L)
         saveConfig(list, version)
         if (list.firstOrNull() != activeGatewayId) {
             activeGatewayId = ""
@@ -261,7 +262,9 @@ class TelegramGatewayCoordinator(
     private fun broadcastConfig() {
         val list = priorityList()
         if (list.isEmpty()) return
-        app.telegramDirectClient.sendCoordinatorSignal("FS_GW_CFG|${configVersion()}|${list.joinToString(",")}")
+        app.telegramDirectClient.sendCoordinatorSignal(
+            "FS_GW_CFG|${configVersion()}|${list.joinToString(",")}|${app.telegramGatewayPoller.currentUpdateOffset()}"
+        )
     }
 
     private fun priorityList(): List<String> = prefs.getString("priority", "").orEmpty()
