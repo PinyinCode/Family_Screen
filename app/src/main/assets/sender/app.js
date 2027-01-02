@@ -11,9 +11,6 @@
     pairCodeInput: document.getElementById("pair-code-input"),
     pairSubmitBtn: document.getElementById("pair-submit-btn"),
     pairError: document.getElementById("pair-error"),
-    directDeviceIdInput: document.getElementById("direct-device-id-input"),
-    directDeviceNameInput: document.getElementById("direct-device-name-input"),
-    directPairBtn: document.getElementById("direct-pair-btn"),
     unpairBtn: document.getElementById("unpair-btn"),
     messageInput: document.getElementById("message-input"),
     cameraInput: document.getElementById("camera-input"),
@@ -48,6 +45,11 @@
     tvPinInput: document.getElementById("tv-pin-input"),
     savePinBtn: document.getElementById("save-pin-btn"),
     pinRecoveryBtn: document.getElementById("pin-recovery-btn"),
+    pinResetApproval: document.getElementById("pin-reset-approval"),
+    pinResetApprovalText: document.getElementById("pin-reset-approval-text"),
+    pinResetApprovalActions: document.getElementById("pin-reset-approval-actions"),
+    pinResetApproveBtn: document.getElementById("pin-reset-approve-btn"),
+    pinResetRejectBtn: document.getElementById("pin-reset-reject-btn"),
     lockStatusText: document.getElementById("lock-status-text"),
     historyList: document.getElementById("history-list"),
     usageView: document.getElementById("usage-view"),
@@ -75,14 +77,11 @@
   const DURATION_KEY = "family_screen_duration_v1";
   const SENDER_CHOICE_KEY = "family_screen_sender_choice_v1";
   const SENDER_CUSTOM_KEY = "family_screen_sender_custom_v1";
-  const TRANSPORT_KEY = "family_screen_control_transport_v1";
   let sessions = loadSessions();
   let session = loadSession();
   let isAddingDevice = false;
   let selectedDuration = loadDuration();
   let selectedSenderChoice = localStorage.getItem(SENDER_CHOICE_KEY) || "Bố mẹ";
-  let controlTransport = localStorage.getItem(TRANSPORT_KEY) === "telegram" ? "telegram" : "render";
-  if (session?.directOnly) controlTransport = "telegram";
   let compressedBlob = null;
   let previewObjectUrl = null;
   let pollTimer = null;
@@ -233,7 +232,6 @@
   }
 
   function refreshOtherDeviceNames() {
-    if (controlTransport === "telegram") return;
     sessions.filter((item) => item.senderToken !== session?.senderToken).forEach(async (item) => {
       try {
         const data = await apiFetch(`/api/messages?sinceSeq=${Number.MAX_SAFE_INTEGER}`, {}, item.senderToken);
@@ -287,11 +285,6 @@
   }
 
   function renderView() {
-    if (session?.directOnly && controlTransport !== "telegram") {
-      controlTransport = "telegram";
-      localStorage.setItem(TRANSPORT_KEY, "telegram");
-    }
-    renderControlTransport();
     if (!session?.senderToken) {
       el.pairView.classList.remove("hidden");
       el.mainView.classList.add("hidden");
@@ -310,19 +303,11 @@
     el.tvStatusPill.classList.remove("hidden");
     renderDeviceManager();
     renderHeader();
-    if (controlTransport === "telegram") {
-      el.tvStatusPill.classList.add("hidden");
-      el.tvSessionCard.classList.add("hidden");
-    }
+    fetchHistory();
     if (pollTimer) clearInterval(pollTimer);
-    if (controlTransport === "render") {
-      fetchHistory();
-      pollTimer = setInterval(fetchHistory, 8000);
-    } else {
-      pollTimer = null;
-      setStatus("Telegram Direct: lệnh được gửi qua ứng dụng Telegram, không gọi Render/Cloudflare.");
-    }
     if (sessionTickTimer) clearInterval(sessionTickTimer);
+    pollTimer = setInterval(() => { fetchHistory(); refreshPinResetApproval(); }, 5000);
+    refreshPinResetApproval();
     sessionTickTimer = setInterval(renderTvSessionBanner, 30000);
   }
 
@@ -356,10 +341,6 @@
   }
 
   function renderTvSessionBanner() {
-    if (controlTransport === "telegram") {
-      el.tvSessionCard.classList.add("hidden");
-      return;
-    }
     if (!session?.senderToken) {
       el.tvSessionCard.classList.add("hidden");
       return;
@@ -569,13 +550,6 @@
       el.tvNameStatus.classList.add("error-text");
       return;
     }
-    if (controlTransport === "telegram") {
-      shareTelegramDirect("rename", deviceName);
-      el.tvNameStatus.textContent = "Đã mở Telegram với lệnh đổi tên. Chọn nhóm gia đình và nhấn Gửi; tên chỉ đổi sau khi TV nhận lệnh.";
-      el.tvNameStatus.classList.remove("hidden", "error-text");
-      el.tvNameStatus.classList.add("status-text");
-      return;
-    }
     el.saveTvNameBtn.disabled = true;
     el.tvNameStatus.classList.add("hidden");
     try {
@@ -599,11 +573,6 @@
 
   async function handleUpdateTv() {
     if (!confirm("Tải và cài bản mới nhất lên TV? Ứng dụng trên TV sẽ khởi động lại.")) return;
-    if (controlTransport === "telegram") {
-      shareTelegramDirect("update");
-      el.tvUpdateStatus.textContent = "Đã mở Telegram với lệnh cập nhật. Chọn nhóm gia đình và nhấn Gửi.";
-      return;
-    }
     el.updateTvBtn.disabled = true;
     try {
       await apiFetch("/api/tv/update", { method: "POST" });
@@ -637,87 +606,6 @@
     });
     el.usageView.classList.toggle("hidden", name !== "usage");
     el.messagesView.classList.toggle("hidden", name !== "messages");
-  }
-
-  function renderControlTransport() {
-    const renderBtn = document.getElementById("transport-render-btn");
-    const telegramBtn = document.getElementById("transport-telegram-btn");
-    const note = document.getElementById("transport-status");
-    const pairModeBtn = document.getElementById("render-pair-mode-btn");
-    if (renderBtn) {
-      renderBtn.disabled = Boolean(session?.directOnly);
-      renderBtn.classList.toggle("btn-primary", controlTransport === "render");
-      renderBtn.classList.toggle("btn-secondary", controlTransport !== "render");
-      renderBtn.setAttribute("aria-pressed", String(controlTransport === "render"));
-    }
-    if (telegramBtn) {
-      telegramBtn.classList.toggle("btn-primary", controlTransport === "telegram");
-      telegramBtn.classList.toggle("btn-secondary", controlTransport !== "telegram");
-      telegramBtn.setAttribute("aria-pressed", String(controlTransport === "telegram"));
-    }
-    const direct = controlTransport === "telegram";
-    if (el.pairSubmitBtn) el.pairSubmitBtn.disabled = direct;
-    if (pairModeBtn) pairModeBtn.classList.toggle("hidden", !direct || Boolean(session?.directOnly));
-    if (note) note.textContent = direct
-      ? "Telegram Direct không dùng Render/Cloudflare. Có thể gửi trạng thái, lịch sử tóm tắt, khóa/mở khóa, Standby, nhắn văn bản, đổi tên, đóng thông báo và cập nhật TV. Mỗi lần gửi phải chọn nhóm Telegram rồi nhấn Gửi. Lịch sử, ảnh, PIN và ghép nối/xóa thiết bị vẫn cần Render."
-      : "Dùng máy chủ Family Screen như hiện tại. Chế độ này hỗ trợ đầy đủ lịch sử, trạng thái và đồng bộ.";
-    document.querySelectorAll(".photo-actions input, [data-duration], #important-checkbox, #turn-off-checkbox, #lock-after-checkbox, #toggle-pin-form-btn, #save-pin-btn, #pin-recovery-btn, #pair-submit-btn, #unpair-btn, #refresh-usage-btn, #refresh-history-btn, #clear-history-btn").forEach((control) => {
-      control.disabled = direct;
-    });
-    const historyTab = document.querySelector('.tabbar [data-tab="history"]');
-    if (historyTab) historyTab.classList.toggle("hidden", direct);
-    const historyPanel = document.querySelector('[data-panel="history"]');
-    if (historyPanel && direct && historyPanel.classList.contains("active")) showTab("control");
-    const directNote = document.getElementById("telegram-direct-limit-note");
-    if (directNote) directNote.classList.toggle("hidden", !direct);
-  }
-
-  function setControlTransport(mode) {
-    if (mode === "render" && session?.directOnly) {
-      setStatus("TV này được thêm bằng Telegram Direct và chưa có thông tin ghép nối Render. Muốn dùng Render, cần ghép nối TV qua mã 6 số trước.");
-      return;
-    }
-    controlTransport = mode === "telegram" ? "telegram" : "render";
-    localStorage.setItem(TRANSPORT_KEY, controlTransport);
-    renderControlTransport();
-    if (session?.senderToken) {
-      if (pollTimer) clearInterval(pollTimer);
-      pollTimer = null;
-      if (controlTransport === "render") {
-        fetchHistory();
-        pollTimer = setInterval(fetchHistory, 8000);
-      } else {
-        setStatus("Đã chuyển sang Telegram Direct. Lệnh điều khiển sẽ mở Telegram để gửi vào nhóm gia đình.");
-      }
-    }
-  }
-
-  function shareTelegramDirect(action, body = "") {
-    const deviceId = session?.device?.deviceId || session?.deviceId || "";
-    if (!/^TV-[A-Z0-9]{8}$/.test(deviceId)) {
-      setStatus("Không tìm thấy mã TV trong phiên đã ghép nối. Hãy ghép nối lại khi có kết nối máy chủ.", true);
-      return;
-    }
-    const safeBody = String(body || "").trim();
-    if (safeBody.length > 500) {
-      setStatus("Tin nhắn Telegram Direct tối đa 500 ký tự.", true);
-      return;
-    }
-    const command = `/fs ${action} ${deviceId}${safeBody ? " " + safeBody : ""}`;
-    const shareUrl = "https://t.me/share/url?text=" + encodeURIComponent(command);
-    if (typeof navigator.share === "function") {
-      try {
-        navigator.share({ text: command }).then(() => {
-          setStatus("Đã mở bảng chia sẻ. Chọn nhóm Telegram gia đình và nhấn Gửi; ứng dụng không thể tự xác nhận bạn đã gửi.");
-        }).catch((error) => {
-          if (error?.name !== "AbortError") setStatus("Không mở được chia sẻ Telegram. Hãy thử lại hoặc mở Telegram thủ công.", true);
-        });
-      } catch (_error) {
-        window.location.href = shareUrl;
-      }
-    } else {
-      window.location.href = shareUrl;
-    }
   }
 
   async function apiFetch(path, options = {}, authToken = null) {
@@ -812,35 +700,7 @@
     el.galleryInput.value = "";
   }
 
-  function handleDirectPair() {
-    const deviceId = (el.directDeviceIdInput?.value || "").trim().toUpperCase();
-    const deviceName = (el.directDeviceNameInput?.value || "").trim() || deviceId;
-    if (!/^TV-[A-Z0-9]{8}$/.test(deviceId)) {
-      showError(el.pairError, "Mã TV phải có dạng TV-XXXXXXXX. Xem mã trong Cài đặt trên TV.");
-      return;
-    }
-    const next = {
-      senderToken: "telegram-direct:" + deviceId,
-      deviceId,
-      device: { deviceId, deviceName, online: null },
-      senderName: el.senderNameInput?.value.trim() || "Bố mẹ",
-      directOnly: true
-    };
-    controlTransport = "telegram";
-    localStorage.setItem(TRANSPORT_KEY, "telegram");
-    saveSession(next);
-    isAddingDevice = false;
-    if (el.directDeviceIdInput) el.directDeviceIdInput.value = "";
-    showError(el.pairError, "");
-    renderView();
-    setStatus("Đã thêm TV vào Telegram Direct trên điện thoại. Không tạo phiên ghép nối Render. Hãy bảo đảm Telegram Direct trên TV đã cấu hình đúng nhóm và Telegram User ID được phép.");
-  }
-
   async function handlePair() {
-    if (controlTransport === "telegram") {
-      showError(el.pairError, "Bạn đang chọn Telegram Direct. Hãy nhập mã TV ở mục Ghép nối trực tiếp bên dưới; hoặc chuyển về ghép nối Render.");
-      return;
-    }
     showError(el.pairError, "");
     const pairCode = el.pairCodeInput.value.replace(/\D/g, "").trim();
     const senderName = el.senderNameInput.value.trim() || "Bố mẹ";
@@ -876,18 +736,6 @@
     const text = el.messageInput.value.trim();
     if (!text && !compressedBlob) {
       setStatus("Bạn hãy gõ tin nhắn hoặc chọn một ảnh trước nhé.", true);
-      return;
-    }
-    if (controlTransport === "telegram") {
-      if (compressedBlob) {
-        setStatus("Telegram Direct hiện chỉ gửi lệnh và tin nhắn văn bản. Gửi ảnh cần chuyển về Render.", true);
-        return;
-      }
-      if (el.importantCheckbox.checked || el.turnOffCheckbox.checked || Boolean(el.lockAfterCheckbox?.checked)) {
-        setStatus("Telegram Direct hiện chưa hỗ trợ tùy chọn quan trọng/tự khóa/tự tắt sau tin nhắn. Hãy bỏ chọn các tùy chọn này hoặc chuyển về Render.", true);
-        return;
-      }
-      shareTelegramDirect("message", text);
       return;
     }
     el.sendBtn.disabled = true;
@@ -943,13 +791,6 @@
   }
 
   async function handleLockTv(standby = false) {
-    if (controlTransport === "telegram") {
-      shareTelegramDirect(standby ? "lockstandby" : "lock");
-      setLockStatus(standby
-        ? "Đã mở chia sẻ lệnh khóa + Standby. Chọn nhóm gia đình và nhấn Gửi."
-        : "Đã mở chia sẻ lệnh khóa. Chọn nhóm gia đình và nhấn Gửi.");
-      return;
-    }
     setLockStatus(standby ? "Đang gửi lệnh khóa & tắt TV..." : "Đang gửi lệnh khóa TV...");
     el.lockTvBtn.disabled = true;
     el.lockStandbyBtn.disabled = true;
@@ -974,11 +815,6 @@
   }
 
   async function handleUnlockTv() {
-    if (controlTransport === "telegram") {
-      shareTelegramDirect("unlock");
-      setLockStatus("Đã mở chia sẻ lệnh mở khóa. Chọn nhóm gia đình và nhấn Gửi.");
-      return;
-    }
     setLockStatus("Đang gửi lệnh mở khóa TV...");
     el.unlockTvBtn.disabled = true;
     try {
@@ -993,11 +829,6 @@
   }
 
   async function handleStandbyTv() {
-    if (controlTransport === "telegram") {
-      shareTelegramDirect("off");
-      setLockStatus("Đã mở chia sẻ lệnh Standby. Chọn nhóm gia đình và nhấn Gửi.");
-      return;
-    }
     setLockStatus("Đang gửi lệnh tắt TV (Standby)...");
     el.standbyTvBtn.disabled = true;
     try {
@@ -1058,6 +889,63 @@
     }
   }
 
+  let activePinResetRequestId = "";
+
+  async function refreshPinResetApproval() {
+    if (!session?.senderToken || !el.pinResetApproval) return;
+    try {
+      const state = await apiFetch("/api/tv/pin-reset-approval");
+      if (state.status === "NONE" || state.status === "EXPIRED") {
+        el.pinResetApproval.classList.add("hidden");
+        activePinResetRequestId = "";
+        return;
+      }
+      activePinResetRequestId = state.requestId || "";
+      el.pinResetApproval.classList.remove("hidden");
+      if (state.status === "PENDING") {
+        el.pinResetApprovalText.textContent = "TV đang chờ xác nhận khôi phục PIN. Có thể duyệt tại đây hoặc trong Telegram; bên còn lại sẽ tự nhận thông báo.";
+        el.pinResetApprovalActions.classList.remove("hidden");
+        el.pinResetApproveBtn.disabled = false;
+        el.pinResetRejectBtn.disabled = false;
+      } else {
+        const approved = state.status === "APPROVED";
+        el.pinResetApprovalText.textContent = approved
+          ? "✅ Yêu cầu đã được duyệt ở " + (state.approvedBy === "WEB" ? "giao diện web" : "Telegram") + ". Không cần xác nhận lần nữa; TV có thể nhập PIN mới."
+          : state.status === "REJECTED"
+            ? "❌ Yêu cầu khôi phục PIN đã bị từ chối."
+            : "Trạng thái yêu cầu: " + state.status;
+        el.pinResetApprovalActions.classList.add("hidden");
+      }
+    } catch (_) {
+      // Keep the panel quiet during temporary network loss; next poll retries.
+    }
+  }
+
+  async function decidePinReset(decision) {
+    if (!activePinResetRequestId) return;
+    el.pinResetApproveBtn.disabled = true;
+    el.pinResetRejectBtn.disabled = true;
+    try {
+      const result = await apiFetch("/api/tv/pin-reset-decision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId: activePinResetRequestId, decision })
+      });
+      setLockStatus(result.alreadyDecided
+        ? "Yêu cầu đã được xác nhận ở nơi khác. Không cần xác nhận lại."
+        : decision === "APPROVE"
+          ? "Đã duyệt khôi phục PIN. Telegram đã được thông báo; TV có thể nhập PIN mới."
+          : "Đã từ chối khôi phục PIN. Telegram đã được thông báo.");
+      await refreshPinResetApproval();
+    } catch (err) {
+      setLockStatus(err.message || "Không thể xác nhận yêu cầu.", true);
+      await refreshPinResetApproval();
+    } finally {
+      el.pinResetApproveBtn.disabled = false;
+      el.pinResetRejectBtn.disabled = false;
+    }
+  }
+
   async function handlePinRecovery() {
     if (!session?.senderToken) return;
     if (!confirm("Gửi yêu cầu khôi phục PIN đến nhóm Telegram gia đình? Thành viên được phép sẽ duyệt hoặc từ chối.")) return;
@@ -1104,11 +992,6 @@
   }
 
   async function dismissOnTv(messageId) {
-    if (controlTransport === "telegram") {
-      shareTelegramDirect("dismiss");
-      setStatus("Đã mở Telegram với lệnh đóng thông báo hiện tại. Chọn nhóm gia đình và nhấn Gửi.");
-      return;
-    }
     try {
       await apiFetch(`/api/messages/${messageId}/dismiss`, { method: "POST" });
       setStatus("Đã gửi lệnh đóng thông báo trên tivi.");
@@ -1144,12 +1027,6 @@
 
   async function fetchHistory() {
     if (!session?.senderToken) return;
-    if (controlTransport === "telegram") {
-      if (el.usageStateText) el.usageStateText.textContent = "Chế độ Telegram Direct không truy vấn lịch sử qua máy chủ. Hãy xem phản hồi trạng thái trong nhóm Telegram gia đình.";
-      if (el.historyList) el.historyList.innerHTML = `<p class="helper">Lịch sử Render không khả dụng trong chế độ Telegram Direct.</p>`;
-      if (el.usageList) el.usageList.innerHTML = `<p class="helper">Muốn xem lịch sử sử dụng TV, hãy chuyển về chế độ Render.</p>`;
-      return;
-    }
     const token = session.senderToken;
     fetchUsage();
     try {
@@ -1276,19 +1153,6 @@
   el.galleryInput.addEventListener("change", (e) => handlePickedFile(e.target.files?.[0]));
   el.removePhotoBtn.addEventListener("click", clearSelectedPhoto);
   el.sendBtn.addEventListener("click", handleSend);
-  document.getElementById("direct-status-btn")?.addEventListener("click", () => shareTelegramDirect("status"));
-  document.getElementById("direct-history-btn")?.addEventListener("click", () => {
-    shareTelegramDirect("history");
-    setLockStatus("Đã mở Telegram với lệnh lấy lịch sử TV. Chọn nhóm gia đình và nhấn Gửi.");
-  });
-  document.getElementById("direct-dismiss-btn")?.addEventListener("click", () => {
-    shareTelegramDirect("dismiss");
-    setLockStatus("Đã mở Telegram với lệnh đóng thông báo. Chọn nhóm gia đình và nhấn Gửi.");
-  });
-  document.getElementById("render-pair-mode-btn")?.addEventListener("click", () => setControlTransport("render"));
-  el.directPairBtn?.addEventListener("click", handleDirectPair);
-  document.getElementById("transport-render-btn")?.addEventListener("click", () => setControlTransport("render"));
-  document.getElementById("transport-telegram-btn")?.addEventListener("click", () => setControlTransport("telegram"));
   el.lockTvBtn?.addEventListener("click", () => handleLockTv(false));
   el.lockStandbyBtn?.addEventListener("click", () => handleLockTv(true));
   el.unlockTvBtn?.addEventListener("click", handleUnlockTv);
