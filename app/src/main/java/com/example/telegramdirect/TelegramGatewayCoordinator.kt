@@ -32,7 +32,7 @@ class TelegramGatewayCoordinator(
     @Volatile private var discoveryStartedAt = 0L
     @Volatile private var lastActiveGatewaySeenAt = 0L
     @Volatile private var activeGatewayId = ""
-    @Volatile private var highestBotUpdateOffset = 0L
+    @Volatile private var highestBotUpdateOffset = prefs.getLong("highest_bot_update_offset", 0L)
     @Volatile private var conflictYieldUntilMs = 0L
 
     fun start() {
@@ -125,6 +125,11 @@ class TelegramGatewayCoordinator(
         lastSeen[ownId] = now
         tokenReady[ownId] = hasToken
         pollerReady[ownId] = app.telegramGatewayPoller.isRunning()
+        val localOffset = app.telegramGatewayPoller.currentUpdateOffset()
+        if (localOffset > highestBotUpdateOffset) {
+            highestBotUpdateOffset = localOffset
+            prefs.edit().putLong("highest_bot_update_offset", highestBotUpdateOffset).apply()
+        }
 
         if (hasToken && now - lastHeartbeatSent >= HEARTBEAT_INTERVAL_MS) {
             lastHeartbeatSent = now
@@ -171,6 +176,7 @@ class TelegramGatewayCoordinator(
         val version = p[4].toLongOrNull() ?: 0L
         val incoming = p[5].split(",").filter { DEVICE_ID.matches(it) }
         highestBotUpdateOffset = maxOf(highestBotUpdateOffset, p[6].toLongOrNull() ?: 0L)
+        prefs.edit().putLong("highest_bot_update_offset", highestBotUpdateOffset).apply()
         if (version > configVersion() && incoming.isNotEmpty()) {
             saveConfig(incoming, version)
             if (incoming.firstOrNull() != activeGatewayId) {
@@ -192,6 +198,7 @@ class TelegramGatewayCoordinator(
         val list = p[2].split(",").filter { DEVICE_ID.matches(it) }.distinct()
         if (list.isEmpty() || version < configVersion()) return
         highestBotUpdateOffset = maxOf(highestBotUpdateOffset, p.getOrNull(3)?.toLongOrNull() ?: 0L)
+        prefs.edit().putLong("highest_bot_update_offset", highestBotUpdateOffset).apply()
         saveConfig(list, version)
         if (list.firstOrNull() != activeGatewayId) {
             activeGatewayId = ""
