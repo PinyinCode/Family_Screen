@@ -59,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.AppDestination
@@ -257,6 +258,7 @@ private fun BootAutoHideSplash(
 
 @Composable
 private fun FamilyScreenRoot(viewModel: MainViewModel) {
+    val appContext = LocalContext.current.applicationContext as FamilyScreenApp
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.HOME) }
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -364,7 +366,7 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                         viewModel.setLockPinFromTv(currentPin, newPin, onResult)
                     },
                     onTestLockScreen = { viewModel.lockTvNow(standby = false) },
-                    onCheckForUpdates = { (application as FamilyScreenApp).updateManager.checkAndInstall(settings.tvLocked) },
+                    onCheckForUpdates = { appContext.updateManager.checkAndInstall(settings.tvLocked) },
                     onCheckParentPin = { pin, result -> viewModel.checkParentPin(pin, result) },
                     onLoadPairedPhones = { result -> viewModel.loadPairedPhones(result) },
                     onRemovePairedPhones = { phones, result -> viewModel.removePairedPhones(phones, result) },
