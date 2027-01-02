@@ -273,13 +273,18 @@ class FamilyScreenApp : Application() {
             while (true) {
                 kotlinx.coroutines.delay(60_000L)
                 val current = settingsStore.getSnapshot()
-                if (settingsStore.isDeviceNameSyncPending() &&
-                    current.connectionMode == com.example.data.model.ConnectionMode.CLOUD_REMOTE &&
+                if (current.connectionMode == com.example.data.model.ConnectionMode.CLOUD_REMOTE &&
                     current.serverUrl.isNotBlank() && current.deviceToken.isNotBlank()
                 ) {
-                    cloudClient.updateDeviceName(current.serverUrl, current.deviceToken, current.deviceName)
-                        .onSuccess { settingsStore.setDeviceNameSyncPending(false) }
-                        .onFailure { logger.warn("FS_TG_DIRECT", "Đang chờ mạng để đồng bộ tên TV lên Render: ${it.message}") }
+                    if (settingsStore.isLockPinSyncPending()) {
+                        runCatching { pushTvStateToCloud(current) }
+                            .onFailure { logger.warn("FS_LOCK", "PIN đã đổi cục bộ; đang chờ mạng để đồng bộ lên Render: ${it.message}") }
+                    }
+                    if (settingsStore.isDeviceNameSyncPending()) {
+                        cloudClient.updateDeviceName(current.serverUrl, current.deviceToken, current.deviceName)
+                            .onSuccess { settingsStore.setDeviceNameSyncPending(false) }
+                            .onFailure { logger.warn("FS_TG_DIRECT", "Đang chờ mạng để đồng bộ tên TV lên Render: ${it.message}") }
+                    }
                 }
             }
         }
@@ -364,9 +369,8 @@ class FamilyScreenApp : Application() {
                             "SUCCESS" -> {
                                 val value = pin.orEmpty()
                                 runCatching {
-                                    settingsStore.setLockPin(value)
-                                    settingsStore.createRecoveryCodeIfMissing()?.let { tvLockOverlay.showRecoveryCodeOnce(it) }
-                                    tvLockOverlay.refreshContent()
+                                    // Keep Direct PIN changes on the same local-first sync path as TV PIN changes.
+                                    updatePinFromTv(value)
                                 }.fold(
                                     onSuccess = { "Đã ${if (recovery) "khôi phục" else "đổi"} PIN thành công trên TV." },
                                     onFailure = { "Không lưu được PIN trên TV: ${it.message}" }
@@ -598,9 +602,12 @@ class FamilyScreenApp : Application() {
 
     suspend fun updatePinFromTv(pin: String) {
         val updated = settingsStore.setLockPin(pin, version = System.currentTimeMillis())
+        settingsStore.setLockPinSyncPending(true)
         settingsStore.createRecoveryCodeIfMissing()?.let { tvLockOverlay.showRecoveryCodeOnce(it) }
         tvLockOverlay.refreshContent()
-        pushTvStateToCloud(updated)
+        // TV PIN is authoritative locally; retry cloud sync until Render acknowledges it.
+        runCatching { pushTvStateToCloud(updated) }
+            .onFailure { logger.warn("FS_LOCK", "Đã lưu PIN trên TV; Render sẽ được đồng bộ lại khi có mạng: ${it.message}") }
     }
 
     suspend fun updatePinHashFromRemote(salt: String, hash: String, version: Long) {
@@ -676,7 +683,16 @@ class FamilyScreenApp : Application() {
             pinHash = s.tvLockPinHash,
             pinVersion = s.tvLockPinVersion,
             canStandby = canStandby
-        )
+        ).onSuccess {
+            if (settingsStore.isLockPinSyncPending()) {
+                settingsStore.setLockPinSyncPending(false)
+                logger.info("FS_LOCK", "Đã đồng bộ PIN TV lên Render thành công.")
+            }
+        }.onFailure {
+            if (settingsStore.isLockPinSyncPending()) {
+                logger.warn("FS_LOCK", "PIN vẫn an toàn trên TV; chưa đồng bộ được Render: ${it.message}")
+            }
+        }
 
         if (settingsStore.isDeviceNameSyncPending()) {
             cloudClient.updateDeviceName(s.serverUrl, s.deviceToken, s.deviceName)
