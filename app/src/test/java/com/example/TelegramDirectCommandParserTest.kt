@@ -57,6 +57,10 @@ class TelegramDirectCommandParserTest {
             as TelegramDirectCommandParser.Result.Accepted
         assertEquals(TelegramDirectCommandParser.Action.UPDATE, update.command.action)
 
+        val history = parse(text = "/fs history TV-ABC12345")
+            as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.HISTORY, history.command.action)
+
         val dismiss = parse(text = "/fs dismiss TV-ABC12345")
             as TelegramDirectCommandParser.Result.Accepted
         assertEquals(TelegramDirectCommandParser.Action.DISMISS, dismiss.command.action)
