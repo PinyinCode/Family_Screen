@@ -633,6 +633,7 @@
     const note = document.getElementById("transport-status");
     const pairModeBtn = document.getElementById("render-pair-mode-btn");
     if (renderBtn) {
+      renderBtn.disabled = Boolean(session?.directOnly);
       renderBtn.classList.toggle("btn-primary", controlTransport === "render");
       renderBtn.classList.toggle("btn-secondary", controlTransport !== "render");
       renderBtn.setAttribute("aria-pressed", String(controlTransport === "render"));
@@ -660,6 +661,10 @@
   }
 
   function setControlTransport(mode) {
+    if (mode === "render" && session?.directOnly) {
+      setStatus("TV này được thêm bằng Telegram Direct và chưa có thông tin ghép nối Render. Muốn dùng Render, cần ghép nối TV qua mã 6 số trước.");
+      return;
+    }
     controlTransport = mode === "telegram" ? "telegram" : "render";
     localStorage.setItem(TRANSPORT_KEY, controlTransport);
     renderControlTransport();
@@ -797,7 +802,7 @@
 
   function handleDirectPair() {
     const deviceId = (el.directDeviceIdInput?.value || "").trim().toUpperCase();
-    const deviceName = (el.directDeviceNameInput?.value || "").trim() || "TV " + deviceId;
+    const deviceName = (el.directDeviceNameInput?.value || "").trim() || deviceId;
     if (!/^TV-[A-Z0-9]{8}$/.test(deviceId)) {
       showError(el.pairError, "Mã TV phải có dạng TV-XXXXXXXX. Xem mã trong Cài đặt trên TV.");
       return;
