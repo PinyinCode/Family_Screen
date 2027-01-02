@@ -28,6 +28,7 @@ class TelegramGatewayCoordinator(
     private val pollerReady = ConcurrentHashMap<String, Boolean>()
     @Volatile private var job: Job? = null
     @Volatile private var lastHeartbeatSent = 0L
+    @Volatile private var startupDiscoverySent = false
     @Volatile private var lastHelloSent = 0L
     @Volatile private var discoveryStartedAt = 0L
     @Volatile private var lastActiveGatewaySeenAt = 0L
@@ -38,6 +39,7 @@ class TelegramGatewayCoordinator(
     fun start() {
         if (job?.isActive == true) return
         discoveryStartedAt = System.currentTimeMillis()
+        startupDiscoverySent = false
         job = scope.launch {
             while (isActive) {
                 runCatching { tick() }.onFailure {
@@ -131,7 +133,14 @@ class TelegramGatewayCoordinator(
             prefs.edit().putLong("highest_bot_update_offset", highestBotUpdateOffset).apply()
         }
 
-        if (hasToken && now - lastHeartbeatSent >= HEARTBEAT_INTERVAL_MS) {
+        val multipleCandidates = priorityList().size > 1
+        // One startup announcement discovers another TV; a lone Gateway then stays quiet.
+        // Periodic heartbeats are only needed for multi-TV election and failover.
+        if (hasToken && (!startupDiscoverySent || multipleCandidates &&
+                now - lastHeartbeatSent >= HEARTBEAT_INTERVAL_MS
+            )
+        ) {
+            startupDiscoverySent = true
             lastHeartbeatSent = now
             app.telegramDirectClient.sendCoordinatorSignal(
                 "FS_GW_HB|$ownId|1|${if (app.telegramGatewayPoller.isRunning()) 1 else 0}|" +
@@ -147,7 +156,7 @@ class TelegramGatewayCoordinator(
                 broadcastConfig()
             }
         }
-        if (hasToken && priorityList().isNotEmpty() && now - lastHelloSent >= HELLO_INTERVAL_MS) {
+        if (hasToken && priorityList().size > 1 && now - lastHelloSent >= HELLO_INTERVAL_MS) {
             lastHelloSent = now
             app.telegramDirectClient.sendCoordinatorSignal("FS_GW_HELLO|$ownId")
         }
