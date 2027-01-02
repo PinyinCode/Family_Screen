@@ -14,7 +14,7 @@ object TelegramDirectCommandParser {
     private const val MAX_MESSAGE_LENGTH = 500
     private val deviceIdPattern = Regex("TV-[A-Z0-9]{8}")
 
-    enum class Action { STATUS, MESSAGE, LOCK, LOCK_STANDBY, UNLOCK, DISMISS, RENAME, STANDBY, CONFIRM_STANDBY }
+    enum class Action { STATUS, MESSAGE, LOCK, LOCK_STANDBY, UNLOCK, DISMISS, RENAME, UPDATE, STANDBY, CONFIRM_STANDBY }
 
     data class Command(
         val action: Action,
@@ -67,7 +67,7 @@ object TelegramDirectCommandParser {
         if (normalized.isEmpty() || normalized.length > MAX_MESSAGE_LENGTH + 64) {
             return reject(Rejection.MALFORMED_COMMAND)
         }
-        val legacyMatch = Regex("^/fs\\s+(status|message|lock|lockstandby|unlock|dismiss|rename|off|confirm-off)\\s+(TV-[A-Z0-9]{8})(?:\\s+([\\s\\S]*))?$").matchEntire(normalized)
+        val legacyMatch = Regex("^/fs\\s+(status|message|lock|lockstandby|unlock|dismiss|rename|update|off|confirm-off)\\s+(TV-[A-Z0-9]{8})(?:\\s+([\\s\\S]*))?$").matchEntire(normalized)
         val actionAndBody: Pair<Action, String?> = if (legacyMatch != null) {
             val legacyAction = when (legacyMatch.groupValues[1]) {
                 "status" -> Action.STATUS
@@ -77,6 +77,7 @@ object TelegramDirectCommandParser {
                 "unlock" -> Action.UNLOCK
                 "dismiss" -> Action.DISMISS
                 "rename" -> Action.RENAME
+                "update" -> Action.UPDATE
                 "off" -> Action.STANDBY
                 "confirm-off" -> Action.CONFIRM_STANDBY
                 else -> return reject(Rejection.UNSUPPORTED_COMMAND)
