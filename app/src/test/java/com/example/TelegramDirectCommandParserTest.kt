@@ -64,6 +64,13 @@ class TelegramDirectCommandParserTest {
         val dismiss = parse(text = "/fs dismiss TV-ABC12345")
             as TelegramDirectCommandParser.Result.Accepted
         assertEquals(TelegramDirectCommandParser.Action.DISMISS, dismiss.command.action)
+        val pin = parse(text = "/fs pin TV-ABC12345")
+            as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.SET_PIN, pin.command.action)
+
+        val pinReset = parse(text = "/fs pinreset TV-ABC12345")
+            as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.RESET_PIN, pinReset.command.action)
     }
 
     @Test fun rejectsWrongGroupAndUnknownSender() {
