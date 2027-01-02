@@ -133,7 +133,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     var nameInput by remember(settings.deviceName) { mutableStateOf(settings.deviceName) }
     var serverInput by remember(settings.serverUrl) { mutableStateOf(settings.serverUrl) }
-    var showAdvanced by remember { mutableStateOf(false) }
+    var showAdvanced by remember { mutableStateOf(true) }
     var selectedConnectionTab by remember { mutableStateOf("wifi") }
     var showPinDialog by remember { mutableStateOf(false) }
     var showPhonesDialog by remember { mutableStateOf(false) }
