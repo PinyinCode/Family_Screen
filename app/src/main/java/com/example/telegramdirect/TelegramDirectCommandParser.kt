@@ -67,7 +67,7 @@ object TelegramDirectCommandParser {
         if (normalized.isEmpty() || normalized.length > MAX_MESSAGE_LENGTH + 64) {
             return reject(Rejection.MALFORMED_COMMAND)
         }
-        val legacyMatch = Regex("^/fs\\s+(status|message|lock|lockstandby|unlock|dismiss|off|confirm-off)\\s+(TV-[A-Z0-9]{8})(?:\\s+([\\s\\S]*))?$").matchEntire(normalized)
+        val legacyMatch = Regex("^/fs\\s+(status|message|lock|lockstandby|unlock|dismiss|rename|off|confirm-off)\\s+(TV-[A-Z0-9]{8})(?:\\s+([\\s\\S]*))?$").matchEntire(normalized)
         val actionAndBody: Pair<Action, String?> = if (legacyMatch != null) {
             val legacyAction = when (legacyMatch.groupValues[1]) {
                 "status" -> Action.STATUS
@@ -76,6 +76,7 @@ object TelegramDirectCommandParser {
                 "lockstandby" -> Action.LOCK_STANDBY
                 "unlock" -> Action.UNLOCK
                 "dismiss" -> Action.DISMISS
+                "rename" -> Action.RENAME
                 "off" -> Action.STANDBY
                 "confirm-off" -> Action.CONFIRM_STANDBY
                 else -> return reject(Rejection.UNSUPPORTED_COMMAND)
