@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -163,20 +167,20 @@ class ReplyActivity : ComponentActivity() {
                                 minLines = 2,
                                 maxLines = 4,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                keyboardActions = KeyboardActions(onDone = { send(replyText) })
+                                keyboardActions = KeyboardActions(onDone = { keyboard?.hide() })
                             )
-                            Button(
-                                onClick = {
-                                    keyboard?.hide()
-                                    reviewReply()
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Xem lại trước khi gửi", style = MaterialTheme.typography.titleMedium)
-                            }
                             LaunchedEffect(step) {
                                 textFocus.requestFocus()
                                 keyboard?.show()
+                                var keyboardWasVisible = false
+                                snapshotFlow { WindowInsets.ime.getBottom(LocalDensity.current) }
+                                    .collect { imeBottom ->
+                                        if (imeBottom > 0) {
+                                            keyboardWasVisible = true
+                                        } else if (keyboardWasVisible && replyText.isNotBlank()) {
+                                            reviewReply()
+                                        }
+                                    }
                             }
                         }
                         Step.Review -> {
