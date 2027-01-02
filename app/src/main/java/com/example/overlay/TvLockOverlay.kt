@@ -54,7 +54,8 @@ class TvLockOverlay(
     private val onUnlockedByPin: () -> Unit,
     private val verifyRecoveryCode: suspend (String) -> Boolean = { false },
     private val onPinRecovered: suspend (String, String) -> Unit = { _, _ -> },
-    private val onOnlinePinReset: suspend (String) -> Result<Unit> = { Result.failure(IllegalStateException("Không hỗ trợ khôi phục trực tuyến.")) }
+    private val onOnlinePinReset: suspend (String) -> Result<Unit> = { Result.failure(IllegalStateException("Không hỗ trợ khôi phục trực tuyến.")) },
+    private val onOnlinePinResetApproval: suspend () -> Result<Unit> = { Result.failure(IllegalStateException("Không hỗ trợ duyệt khôi phục PIN qua Telegram.")) }
 ) {
     private val tag = "FS_LOCK"
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -223,6 +224,20 @@ class TvLockOverlay(
     private fun handleLockedKeyDownLocked(keyCode: Int, repeatCount: Int) {
         if (isStandbyOnlyMode) {
             hide()
+            return
+        }
+
+        // Route the global remote key hook to the active Direct PIN dialog first.
+        // Otherwise D-pad events fall through to the underlying lock keypad.
+        directPinDialog?.takeIf { it.isShowing }?.let { dialog ->
+            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                dialog.cancel()
+            } else {
+                dialog.window?.decorView?.let { target ->
+                    target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+                    target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+                }
+            }
             return
         }
 
@@ -819,43 +834,46 @@ class TvLockOverlay(
     }
 
     private fun promptOnlinePinReset() {
-        val first = EditText(context).apply {
-            hint = "PIN mới gồm 4 số"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            isSingleLine = true
-        }
-        AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+        val waiting = AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("Xin duyệt qua Telegram")
-            .setMessage("Yêu cầu sẽ được gửi đến nhóm gia đình. Chỉ đặt PIN mới sau khi thành viên được phép duyệt.")
-            .setView(first).setNegativeButton("Hủy", null)
-            .setPositiveButton("Tiếp tục") { _, _ ->
-                val pin = first.text?.toString().orEmpty()
-                if (!PinSecurity.isValidPin(pin)) showRecoveryError("PIN phải gồm đúng 4 chữ số.")
-                else {
-                    val confirm = EditText(context).apply {
-                        hint = "Nhập lại PIN mới"
-                        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                        isSingleLine = true
-                    }
-                    AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
-                        .setTitle("Xác nhận PIN mới").setView(confirm).setNegativeButton("Hủy", null)
-                        .setPositiveButton("Gửi yêu cầu") { _, _ ->
-                            if (confirm.text?.toString() != pin) showRecoveryError("Hai lần nhập PIN không trùng nhau.")
-                            else {
-                                showRecoveryError("Đang gửi yêu cầu và chờ nhóm gia đình duyệt. TV cần giữ kết nối Internet.")
-                                scope.launch {
-                                    val result = onOnlinePinReset(pin)
-                                    mainHandler.post {
-                                        AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
-                                            .setTitle(if (result.isSuccess) "Đã khôi phục PIN" else "Chưa khôi phục được PIN")
-                                            .setMessage(result.exceptionOrNull()?.message ?: "PIN mới đã được lưu. Hãy lưu mã khôi phục ngoại tuyến vừa hiển thị.")
-                                            .setPositiveButton("Đóng", null).create().also { showRecoveryInputDialog(it) }
-                                    }
-                                }
-                            }
-                        }.create().also { showOverlayDialog(it) }
+            .setMessage("Đang gửi yêu cầu đến nhóm gia đình. Sau khi được duyệt, TV sẽ mở giao diện nhập PIN mới. PIN chỉ nhập trên TV.")
+            .setNegativeButton("Đóng", null)
+            .create()
+        showOverlayDialog(waiting)
+        scope.launch {
+            val approval = onOnlinePinResetApproval()
+            mainHandler.post {
+                if (!approval.isSuccess) {
+                    waiting.setMessage(approval.exceptionOrNull()?.message ?: "Không gửi được yêu cầu khôi phục PIN.")
+                    return@post
                 }
-            }.create().also { showOverlayDialog(it) }
+                waiting.dismiss()
+                showDirectPinRequest(recovery = true) { pin, result ->
+                    if (result != "SUCCESS") {
+                        showRecoveryError(
+                            when (result) {
+                                "EXPIRED" -> "Yêu cầu nhập PIN đã hết hạn."
+                                "REPLACED" -> "Yêu cầu nhập PIN đã bị thay thế."
+                                else -> "Đã hủy nhập PIN mới."
+                            }
+                        )
+                    } else {
+                        scope.launch {
+                            val saved = onOnlinePinReset(pin.orEmpty())
+                            mainHandler.post {
+                                val message = saved.exceptionOrNull()?.message
+                                    ?: "PIN mới đã được lưu trực tiếp trên TV."
+                                AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+                                    .setTitle(if (saved.isSuccess) "Khôi phục PIN thành công" else "Không lưu được PIN")
+                                    .setMessage(message)
+                                    .setPositiveButton("Đóng", null)
+                                    .create().also { showOverlayDialog(it) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /**
