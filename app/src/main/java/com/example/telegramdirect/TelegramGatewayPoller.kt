@@ -39,6 +39,22 @@ class TelegramGatewayPoller(
     @Volatile private var stopping = false
     @Volatile private var botId = 0L
     @Volatile private var botToken = ""
+    @Volatile private var groupIdleMenuJob: Job? = null
+    @Volatile private var groupLastActivityAt = 0L
+
+    private fun resetGroupIdleMenu(chatId: Long) {
+        if (chatId == 0L) return
+        val activityAt = System.currentTimeMillis()
+        groupLastActivityAt = activityAt
+        groupIdleMenuJob?.cancel()
+        groupIdleMenuJob = scope.launch {
+            delay(5 * 60_000L)
+            if (groupLastActivityAt == activityAt && !stopping && prefs.getBoolean("enabled", false)) {
+                runCatching { showMainMenu(chatId) }
+                    .onFailure { app.logger.warn("FS_TG_GATEWAY", "Không thể tự hiện lại menu sau 5 phút: ${it.message}") }
+            }
+        }
+    }
 
     fun start() {
         prefs.edit().putBoolean("enabled", true).apply()
@@ -102,6 +118,7 @@ class TelegramGatewayPoller(
         val settings = app.settingsStore.getSnapshot()
         val groupId = settings.telegramDirectGroupId.toLongOrNull()
             ?: error("Chưa cấu hình Group ID Telegram trên TV Gateway.")
+        resetGroupIdleMenu(groupId)
         val allowedUsers = settings.telegramDirectAllowedUserIds.split(",")
             .mapNotNull { it.trim().toLongOrNull() }.toSet()
         require(allowedUsers.isNotEmpty()) { "Chưa cấu hình Telegram User ID được phép." }
@@ -172,6 +189,7 @@ class TelegramGatewayPoller(
             if (relayTvReply(message, groupId)) return
         }
         if (userId !in allowedUsers) return
+        if (type == "group" || type == "supergroup") resetGroupIdleMenu(chatId)
         val messageDate = message.optLong("date", 0L)
         val nowSeconds = System.currentTimeMillis() / 1000L
         if (messageDate <= 0L || messageDate > nowSeconds + 30L || nowSeconds - messageDate > 120L) return
@@ -318,6 +336,7 @@ class TelegramGatewayPoller(
             answerCallback(callbackId, "Tài khoản hoặc nhóm chưa được cấp quyền.")
             return
         }
+        if (chatType == "group" || chatType == "supergroup") resetGroupIdleMenu(chatId)
         // Telegram callback queries expire after a short time. Acknowledge before
         // any Render lookup or group relay so slow work cannot leave the button spinning.
         answerCallback(callbackId, "Đang xử lý…")
