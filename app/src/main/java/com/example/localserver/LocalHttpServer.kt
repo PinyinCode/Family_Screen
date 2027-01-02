@@ -26,6 +26,7 @@ import java.net.URLDecoder
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -58,12 +59,14 @@ class LocalHttpServer(
     private val onUnlockTvRequested: suspend () -> Unit = {},
     private val onStandbyTvRequested: () -> Unit = {},
     private val onPinUpdatedLocally: () -> Unit = {},
+    private val onPinChangeRequested: (String, (String) -> Unit) -> Unit = { _, done -> done("UNAVAILABLE") },
     private val onUpdateRequested: () -> Unit = {},
     private val onStatusChanged: (LocalServerStatus) -> Unit
 ) {
     private val tag = "FS_LOCAL"
     private val running = AtomicBoolean(false)
     private val seqCounter = AtomicLong(System.currentTimeMillis() / 1000)
+    private val pinChangeStatuses = ConcurrentHashMap<String, String>()
 
     @Volatile
     private var serverSocket: ServerSocket? = null
@@ -285,6 +288,10 @@ class LocalHttpServer(
 
             method == "POST" && path == "/api/tv/pin" -> handleSetPin(headers, body, out)
 
+            method == "POST" && path == "/api/tv/pin-change-request" -> handlePinChangeRequest(headers, out)
+
+            method == "GET" && path == "/api/tv/pin-change-status" -> handlePinChangeStatus(headers, query, out)
+
             method == "GET" && !path.startsWith("/api/") -> serveStaticAsset(path, out, isHead = isHead)
 
             else -> writeJson(out, 404, JSONObject().put("error", "Không tìm thấy đường dẫn."))
@@ -502,6 +509,34 @@ class LocalHttpServer(
         val resp = JSONObject().put("ok", true).put("tvOnline", true)
         attachTvStatusFields(resp)
         writeJson(out, 200, resp)
+    }
+
+    private fun handlePinChangeRequest(headers: Map<String, String>, out: OutputStream) {
+        if (authenticateSender(headers, emptyMap()) == null) {
+            writeJson(out, 401, JSONObject().put("error", "Chưa xác thực điện thoại."))
+            return
+        }
+        val requestId = UUID.randomUUID().toString()
+        pinChangeStatuses[requestId] = "PENDING"
+        onPinChangeRequested(requestId) { status ->
+            pinChangeStatuses[requestId] = status
+        }
+        writeJson(out, 202, JSONObject().put("ok", true).put("tvOnline", true)
+            .put("requestId", requestId).put("status", "PENDING"))
+    }
+
+    private fun handlePinChangeStatus(
+        headers: Map<String, String>,
+        query: Map<String, String>,
+        out: OutputStream
+    ) {
+        if (authenticateSender(headers, query) == null) {
+            writeJson(out, 401, JSONObject().put("error", "Chưa xác thực điện thoại."))
+            return
+        }
+        val requestId = query["requestId"].orEmpty()
+        val status = pinChangeStatuses[requestId] ?: "NOT_FOUND"
+        writeJson(out, 200, JSONObject().put("status", status))
     }
 
     private fun handleSetPin(headers: Map<String, String>, body: ByteArray, out: OutputStream) {
