@@ -337,10 +337,6 @@ class TelegramGatewayPoller(
                 answerCallback(callbackId, "Đổi Gateway trực tiếp trên TV")
                 sendMessage(chatId, "Để đổi Gateway không cần Render: trước tiên tắt Gateway cũ trong Cài đặt → Telegram Direct trên TV cũ. Sau đó trên TV mới, nhập cùng Bot Token và bật Gateway. Telegram chỉ cho một Gateway polling Bot tại một thời điểm.")
             }
-            data == "history" || data == "audit" -> {
-                answerCallback(callbackId, "Cần Render")
-                sendMessage(chatId, "Lịch sử và nhật ký cần Render Server.", renderKeyboard())
-            }
             data.startsWith("gateway:") -> {
                 answerCallback(callbackId, "Đổi Gateway trực tiếp trên TV.")
                 sendMessage(chatId, "Trên TV muốn làm Gateway mới, mở Cài đặt → Telegram Direct, nhập cùng Bot Token và bật Gateway. Sau khi Gateway mới bắt đầu polling, tắt Gateway cũ. Chỉ một Gateway được polling cùng Bot Token tại một thời điểm.")
