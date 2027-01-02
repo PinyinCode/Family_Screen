@@ -637,9 +637,19 @@
       telegramBtn.classList.toggle("btn-secondary", controlTransport !== "telegram");
       telegramBtn.setAttribute("aria-pressed", String(controlTransport === "telegram"));
     }
-    if (note) note.textContent = controlTransport === "telegram"
-      ? "Không dùng Render hoặc Cloudflare để gửi lệnh. Mỗi lần thao tác, Telegram mở bảng chia sẻ; chọn nhóm gia đình và nhấn Gửi. TV phải bật Telegram Direct và cấp quyền cho tài khoản gửi."
+    const direct = controlTransport === "telegram";
+    if (note) note.textContent = direct
+      ? "Telegram Direct không dùng Render/Cloudflare. Có thể gửi trạng thái, khóa/mở khóa, Standby, nhắn văn bản, đổi tên, đóng thông báo và cập nhật TV. Mỗi lần gửi phải chọn nhóm Telegram rồi nhấn Gửi. Lịch sử, ảnh, PIN và ghép nối/xóa thiết bị vẫn cần Render."
       : "Dùng máy chủ Family Screen như hiện tại. Chế độ này hỗ trợ đầy đủ lịch sử, trạng thái và đồng bộ.";
+    document.querySelectorAll(".photo-actions input, [data-duration], #important-checkbox, #turn-off-checkbox, #lock-after-checkbox, #toggle-pin-form-btn, #save-pin-btn, #pin-recovery-btn, #pair-submit-btn, #add-device-btn, #unpair-btn, #refresh-usage-btn, #refresh-history-btn, #clear-history-btn").forEach((control) => {
+      control.disabled = direct;
+    });
+    const historyTab = document.querySelector('.tabbar [data-tab="history"]');
+    if (historyTab) historyTab.classList.toggle("hidden", direct);
+    const historyPanel = document.querySelector('[data-panel="history"]');
+    if (historyPanel && direct && historyPanel.classList.contains("active")) showTab("control");
+    const directNote = document.getElementById("telegram-direct-limit-note");
+    if (directNote) directNote.classList.toggle("hidden", !direct);
   }
 
   function setControlTransport(mode) {
@@ -819,6 +829,10 @@
     if (controlTransport === "telegram") {
       if (compressedBlob) {
         setStatus("Telegram Direct hiện chỉ gửi lệnh và tin nhắn văn bản. Gửi ảnh cần chuyển về Render.", true);
+        return;
+      }
+      if (el.importantCheckbox.checked || el.turnOffCheckbox.checked || Boolean(el.lockAfterCheckbox?.checked)) {
+        setStatus("Telegram Direct hiện chưa hỗ trợ tùy chọn quan trọng/tự khóa/tự tắt sau tin nhắn. Hãy bỏ chọn các tùy chọn này hoặc chuyển về Render.", true);
         return;
       }
       shareTelegramDirect("message", text);
