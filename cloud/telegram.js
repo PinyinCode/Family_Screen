@@ -411,9 +411,12 @@ function registerTelegram(app, deps) {
       }
       gatewayMap()[userId] = deviceId;
       controlModeMap()[userId] = "DIRECT";
+      const gatewayStarted = Boolean(deps.sendToTv(deviceId, { type: "TV_TELEGRAM_GATEWAY_START", requestedAtMs: Date.now() }));
       await deps.saveStateNow();
       deps.addAudit("TELEGRAM_GATEWAY_SELECTED", "Telegram user " + userId + " chọn Gateway " + (pair.device.deviceName || deviceId));
-      return send(chatId, "✅ Đã chọn " + (pair.device.deviceName || deviceId) + " làm Gateway và bật Redirect. Nếu Gateway này tắt hoặc mất kết nối, mở lại Chế độ điều khiển → Chọn / đổi Gateway để chọn TV đang online khác. Các TV khác vẫn giữ Direct độc lập.", settingsMenu);
+      return send(chatId, "✅ Đã chọn " + (pair.device.deviceName || deviceId) + " làm Gateway và bật Redirect. " +
+        (gatewayStarted ? "Đã gửi yêu cầu khởi động Gateway đến TV; chờ TV kết nối Bot." : "Không gửi được lệnh khởi động. Hãy mở Telegram Direct trên TV và bật Gateway thủ công.") +
+        " Nếu Gateway tắt, chọn Gateway khác khi có TV online. Các TV đích vẫn điều khiển trực tiếp qua Telegram.", settingsMenu);
     }
     if (data === "mainmenu") return send(chatId, "Family Screen – menu chính.", menu);
     if (data === "picktv") { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || settingsMenu); }
