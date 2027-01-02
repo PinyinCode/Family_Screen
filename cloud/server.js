@@ -1046,7 +1046,11 @@ app.post("/api/tv/state", (req, res) => {
   }
   device.lastSeenMs = Date.now();
   if (changed) saveStateNow();
-  const pinAccepted = !body.pinHash || Number(ls.pinVersion || 0) === incomingPinVersion;
+  const pinAccepted = !body.pinHash || (
+    Number(ls.pinVersion || 0) === incomingPinVersion &&
+    String(ls.pinSalt || "") === String(body.pinSalt || "") &&
+    String(ls.pinHash || "") === String(body.pinHash || "")
+  );
   if (body.pinHash && !pinAccepted) {
     return res.status(409).json({ error: "Render đang có phiên bản PIN mới hơn; TV chưa được xác nhận đồng bộ.", pinVersion: ls.pinVersion });
   }
