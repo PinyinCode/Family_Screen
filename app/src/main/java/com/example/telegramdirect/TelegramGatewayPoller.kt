@@ -140,12 +140,12 @@ class TelegramGatewayPoller(
         val chatId = chat.optLong("id")
         val type = chat.optString("type")
         if (type != "private" && chatId != groupId) return
-        // The TV's TDLib account replies in the family group. Forward a matching
-        // pending status reply to the Bot chat that initiated the request.
-        if (userId !in allowedUsers) {
-            if (type == "group" || type == "supergroup") relayTvReply(message, groupId)
-            return
+        // Relay expected TV responses before checking the human allowlist. A TV may
+        // use the same Telegram account as a parent, so its replies can be allowlisted too.
+        if (type == "group" || type == "supergroup") {
+            if (relayTvReply(message, groupId)) return
         }
+        if (userId !in allowedUsers) return
         val messageDate = message.optLong("date", 0L)
         val nowSeconds = System.currentTimeMillis() / 1000L
         if (messageDate <= 0L || messageDate > nowSeconds + 30L || nowSeconds - messageDate > 120L) return
@@ -402,28 +402,29 @@ class TelegramGatewayPoller(
         }
     }
 
-    private suspend fun relayTvReply(message: JSONObject, groupId: Long) {
-        val chat = message.optJSONObject("chat") ?: return
-        if (chat.optLong("id") != groupId) return
+    private suspend fun relayTvReply(message: JSONObject, groupId: Long): Boolean {
+        val chat = message.optJSONObject("chat") ?: return false
+        if (chat.optLong("id") != groupId) return false
         val text = message.optString("text").trim()
         val isStatus = text.startsWith("TV:")
         val isHistory = text.startsWith("📺 LỊCH SỬ TV")
         val isPin = text.startsWith("🔐 PIN DIRECT TV")
-        if (!isStatus && !isHistory && !isPin) return
-        val targetId = Regex("\\((TV-[A-Z0-9]{8})\\)").find(text)?.groupValues?.getOrNull(1) ?: return
+        if (!isStatus && !isHistory && !isPin) return false
+        val targetId = Regex("\\((TV-[A-Z0-9]{8})\\)").find(text)?.groupValues?.getOrNull(1) ?: return false
         val key = if (isStatus) "status" else if (isHistory) "history" else "pin"
         val requestedAt = prefs.getLong("${key}_requested_$targetId", 0L)
         val replyChat = prefs.getLong("${key}_chat_$targetId", 0L)
         val now = System.currentTimeMillis()
         val messageAt = message.optLong("date", 0L) * 1000L
         if (requestedAt <= 0L || replyChat == 0L || now - requestedAt > 90_000L ||
-            messageAt < requestedAt - 2_000L || messageAt > now + 30_000L) return
+            messageAt < requestedAt - 2_000L || messageAt > now + 30_000L) return false
         prefs.edit()
             .remove("${key}_requested_$targetId")
             .remove("${key}_chat_$targetId")
             .apply()
         val heading = if (isStatus) "📺 Trạng thái" else if (isHistory) "📚 Lịch sử" else "🔐 PIN"
         sendMessage(replyChat, "$heading phản hồi trực tiếp từ TV $targetId:\n$text")
+        return true
     }
 
     private fun actionLabel(action: String) = when (action) {
