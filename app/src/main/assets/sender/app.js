@@ -229,6 +229,7 @@
   }
 
   function refreshOtherDeviceNames() {
+    if (controlTransport === "telegram") return;
     sessions.filter((item) => item.senderToken !== session?.senderToken).forEach(async (item) => {
       try {
         const data = await apiFetch(`/api/messages?sinceSeq=${Number.MAX_SAFE_INTEGER}`, {}, item.senderToken);
@@ -1065,6 +1066,12 @@
 
   async function fetchHistory() {
     if (!session?.senderToken) return;
+    if (controlTransport === "telegram") {
+      if (el.usageStateText) el.usageStateText.textContent = "Chế độ Telegram Direct không truy vấn lịch sử qua máy chủ. Hãy xem phản hồi trạng thái trong nhóm Telegram gia đình.";
+      if (el.historyList) el.historyList.innerHTML = `<p class="helper">Lịch sử Render không khả dụng trong chế độ Telegram Direct.</p>`;
+      if (el.usageList) el.usageList.innerHTML = `<p class="helper">Muốn xem lịch sử sử dụng TV, hãy chuyển về chế độ Render.</p>`;
+      return;
+    }
     const token = session.senderToken;
     fetchUsage();
     try {
