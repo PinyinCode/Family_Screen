@@ -401,6 +401,12 @@ class FamilyScreenApp : Application() {
                 logger.info("FS_TG_DIRECT", "Đã nhận tin nhắn trực tiếp từ Telegram user ${command.senderUserId}")
                 "Đã gửi tin nhắn đến TV."
             }
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.LOCK_STANDBY -> {
+                lockTv(standby = true, version = System.currentTimeMillis(), syncToCloud = false)
+                val current = settingsStore.getSnapshot()
+                if (current.tvLocked) "Đã khóa TV và gửi lệnh Standby bằng Telegram Direct."
+                else "Không thể khóa: hãy cài PIN cục bộ trên TV trước."
+            }
             com.example.telegramdirect.TelegramDirectCommandParser.Action.LOCK -> {
                 lockTv(version = System.currentTimeMillis(), syncToCloud = false)
                 val locked = settingsStore.getSnapshot().tvLocked
