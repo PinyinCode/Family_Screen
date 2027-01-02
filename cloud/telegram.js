@@ -239,7 +239,7 @@ function registerTelegram(app, deps) {
     const clientMsgId = "tg-" + updateId;
     const duplicate = state.messages.find(m => m.senderId === activeSender.senderId && m.clientMsgId === clientMsgId);
     if (duplicate) return duplicate;
-    if (!device(userId)) throw new Error("Không tìm thấy TV đã chọn.");
+    if (!controlDevice(userId)) throw new Error("Không tìm thấy TV/Gateway đã chọn.");
     state.lastSeq += 1;
     const msg = {
       id: "msg-" + crypto.randomUUID().slice(0, 10), seq: state.lastSeq, deviceId: activeSender.deviceId,
@@ -321,7 +321,7 @@ function registerTelegram(app, deps) {
     if (raw === "/history") return send(chatId, history(userId), menu);
     if (raw === "/audit") return send(chatId, audit(userId), menu);
     if (raw === "/lock" || raw === "/unlock" || raw === "/standby" || raw === "/lockstandby") {
-      if (!device(userId)) { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
+      if (!controlDevice(userId)) { const pick = controlMode(userId) === "DIRECT" ? gatewayPicker(userId) : tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
       if (controlMode(userId) === "DIRECT" && !gatewayIsOnline(userId)) {
         return send(chatId, "⚠️ Gateway hiện offline. Hãy bật Gateway hoặc chọn TV Gateway khác rồi thử lại.", menu);
       }
@@ -440,7 +440,7 @@ function registerTelegram(app, deps) {
     if (data === "history") return send(chatId, history(userId), settingsMenu);
     if (data === "audit") return send(chatId, audit(userId), settingsMenu);
     if (data.indexOf("ask:") === 0) {
-      if (!device(userId)) { const pick = tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
+      if (!controlDevice(userId)) { const pick = controlMode(userId) === "DIRECT" ? gatewayPicker(userId) : tvPicker(userId); return send(chatId, pick.text, pick.keyboard || menu); }
       if (controlMode(userId) === "DIRECT" && !gatewayIsOnline(userId)) {
         const pick = gatewayPicker(userId);
         return send(chatId, "Gateway hiện offline. Chọn một Gateway đang online.\n\n" + pick.text, pick.keyboard);
