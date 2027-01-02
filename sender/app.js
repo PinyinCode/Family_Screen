@@ -948,7 +948,7 @@
 
   async function handlePinRecovery() {
     if (!session?.senderToken) return;
-    if (!confirm("Gửi yêu cầu khôi phục PIN đến nhóm Telegram gia đình? Thành viên được phép sẽ duyệt hoặc từ chối.")) return;
+    if (!confirm("Gửi yêu cầu khôi phục PIN để gia đình xác nhận trên giao diện web hoặc Telegram? Chỉ cần một bên duyệt.")) return;
     el.pinRecoveryBtn.disabled = true;
     try {
       const request = await apiFetch("/api/tv/pin-reset-request", { method: "POST" });
