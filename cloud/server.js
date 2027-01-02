@@ -1046,7 +1046,11 @@ app.post("/api/tv/state", (req, res) => {
   }
   device.lastSeenMs = Date.now();
   if (changed) saveStateNow();
-  res.json({ ok: true, lockState: lockStateForTv(device) });
+  const pinAccepted = !body.pinHash || Number(ls.pinVersion || 0) === incomingPinVersion;
+  if (body.pinHash && !pinAccepted) {
+    return res.status(409).json({ error: "Render đang có phiên bản PIN mới hơn; TV chưa được xác nhận đồng bộ.", pinVersion: ls.pinVersion });
+  }
+  res.json({ ok: true, pinAccepted, lockState: lockStateForTv(device) });
 });
 
 app.get("/api/audit", (req, res) => {
