@@ -840,44 +840,25 @@
     }
   }
 
-  async function submitNewPin({ resetToken = "", currentPin = "" } = {}) {
-    const pin = (el.tvPinInput.value || "").replace(/\D/g, "").trim();
-    if (pin.length !== 4) throw new Error("Mã PIN mới phải gồm đúng 4 chữ số.");
-    const confirmPin = window.prompt("Nhập lại PIN mới để xác nhận:");
-    if (confirmPin === null) return false;
-    if (confirmPin.replace(/\D/g, "").trim() !== pin) throw new Error("Hai lần nhập PIN mới không trùng nhau.");
-    const res = await apiFetch("/api/tv/pin", {
+  async function submitNewPin({ resetToken = "" } = {}) {
+    const recovery = Boolean(resetToken);
+    const res = await apiFetch("/api/tv/pin-change-request", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pin, confirmPin: confirmPin.replace(/\D/g, "").trim(), currentPin, resetToken })
+      body: JSON.stringify(recovery ? { recovery: true, resetToken } : { recovery: false })
     });
     el.tvPinInput.value = "";
     el.pinFormWrap.classList.add("hidden");
     updateTvPill(Boolean(res.tvOnline), undefined, res);
-    setLockStatus("Đã lưu PIN mới và đồng bộ cho TV.");
+    setLockStatus("Đã gửi yêu cầu đến TV. Hãy nhập và xác nhận PIN ngay trên màn hình TV trong 5 phút.");
     return true;
   }
 
   async function handleSavePin() {
-    const pin = (el.tvPinInput.value || "").replace(/\D/g, "").trim();
-    if (pin.length !== 4) {
-      setLockStatus("Mã PIN phải gồm đúng 4 chữ số.", true);
-      return;
-    }
-    let currentPin = "";
-    if (lastTvHasPin) {
-      currentPin = window.prompt("Nhập PIN hiện tại để đổi mã:");
-      if (currentPin === null) return;
-      currentPin = currentPin.replace(/\D/g, "").trim();
-      if (currentPin.length !== 4) {
-        setLockStatus("PIN hiện tại phải gồm đúng 4 chữ số.", true);
-        return;
-      }
-    }
     el.savePinBtn.disabled = true;
-    setLockStatus("Đang xác minh và cập nhật PIN...");
+    setLockStatus("Đang gửi yêu cầu để TV xác nhận đổi PIN...");
     try {
-      await submitNewPin({ currentPin });
+      await submitNewPin();
     } catch (err) {
       setLockStatus(err.message, true);
     } finally {
@@ -899,9 +880,6 @@
         await new Promise(resolve => setTimeout(resolve, 4000));
         const status = await apiFetch("/api/tv/pin-reset-status");
         if (status.status === "APPROVED" && status.resetToken) {
-          const pin = window.prompt("Yêu cầu đã được duyệt. Nhập PIN mới gồm 4 chữ số:");
-          if (pin === null) return;
-          el.tvPinInput.value = pin.replace(/\D/g, "").slice(0, 4);
           await submitNewPin({ resetToken: status.resetToken });
           return;
         }
