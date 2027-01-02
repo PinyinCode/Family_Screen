@@ -121,6 +121,7 @@ class FamilyScreenApp : Application() {
             settingsProvider = { settingsStore.getSnapshot() },
             verifyRecoveryCode = { code -> settingsStore.verifyRecoveryCode(code) },
             onOnlinePinReset = { pin -> resetPinViaTelegram(pin) },
+            onOnlinePinResetApproval = { requestPinResetApproval() },
             onPinRecovered = { code, pin ->
                 if (settingsStore.consumeRecoveryCode(code)) updatePinFromTv(pin, syncToCloud = false)
                 else logger.warn("FS_LOCK", "Mã khôi phục đã hết hiệu lực trước khi lưu PIN mới.")
@@ -693,7 +694,7 @@ class FamilyScreenApp : Application() {
         tvLockOverlay.refreshContent()
     }
 
-    suspend fun resetPinViaTelegram(pin: String): Result<Unit> {
+    suspend fun requestPinResetApproval(): Result<Unit> {
         if (telegramDirectClient.state.value !is com.example.telegramdirect.TelegramDirectClient.State.Connected) {
             return Result.failure(IllegalStateException("TV chưa kết nối Telegram Direct. Hãy kiểm tra Internet, Group ID và phiên Telegram trên TV."))
         }
@@ -703,29 +704,38 @@ class FamilyScreenApp : Application() {
         pendingPinResetExpiresAtMs = System.currentTimeMillis() + 10 * 60_000L
         pendingPinResetDecision = decision
         val current = settingsStore.getSnapshot()
-        telegramDirectClient.notifyConfiguredGroup(
-            "🔐 YÊU CẦU KHÔI PHỤC PIN FAMILY SCREEN\n" +
-                "TV: ${current.deviceName} (${current.deviceId})\n" +
-                "Mã xác nhận dùng một lần: $code\n" +
-                "Để duyệt, thành viên được phép gửi trong nhóm: /fs approve-pinreset ${current.deviceId} $code\n" +
-                "Để từ chối: /fs reject-pinreset ${current.deviceId} $code\n" +
-                "Yêu cầu hết hạn sau 10 phút. Không gửi PIN mới vào Telegram."
-        )
         try {
+            telegramDirectClient.notifyConfiguredGroup(
+                "🔐 YÊU CẦU KHÔI PHỤC PIN FAMILY SCREEN\\n" +
+                    "TV: ${current.deviceName} (${current.deviceId})\\n" +
+                    "Mã xác nhận dùng một lần: $code\\n" +
+                    "Để duyệt, thành viên được phép gửi trong nhóm: /fs approve-pinreset ${current.deviceId} $code\\n" +
+                    "Để từ chối: /fs reject-pinreset ${current.deviceId} $code\\n" +
+                    "Yêu cầu hết hạn sau 10 phút. Không gửi PIN mới vào Telegram."
+            )
+            logger.info("FS_TG_DIRECT", "Đã gửi yêu cầu duyệt khôi phục PIN cho TV ${current.deviceId} qua Telegram Direct.")
             val approved = kotlinx.coroutines.withTimeoutOrNull(10 * 60_000L) { decision.await() }
                 ?: return Result.failure(IllegalStateException("Hết 10 phút chờ xác nhận Telegram. Hãy gửi yêu cầu mới nếu cần."))
             if (!approved) return Result.failure(IllegalStateException("Gia đình đã từ chối yêu cầu khôi phục PIN."))
-            // Approval is verified by the TV's own authenticated MTProto session.
-            // The TV alone generates the salt/hash and stores the new PIN; Render is not involved.
-            updatePinFromTv(pin, syncToCloud = false)
-            telegramDirectClient.notifyConfiguredGroup(
-                "✅ TV ${current.deviceName} (${current.deviceId}) đã cập nhật PIN thành công. Không gửi PIN qua Telegram."
-            )
             return Result.success(Unit)
+        } catch (error: Exception) {
+            return Result.failure(error)
         } finally {
             pendingPinResetCode = ""
             pendingPinResetExpiresAtMs = 0L
             pendingPinResetDecision = null
+        }
+    }
+
+    suspend fun resetPinViaTelegram(pin: String): Result<Unit> {
+        return runCatching {
+            // Approval was already received through the TV's authenticated Telegram Direct session.
+            // The PIN is generated, hashed, and stored locally; Render is not used for this flow.
+            updatePinFromTv(pin, syncToCloud = false)
+            val current = settingsStore.getSnapshot()
+            telegramDirectClient.notifyConfiguredGroup(
+                "✅ TV ${current.deviceName} (${current.deviceId}) đã cập nhật PIN thành công. Không gửi PIN qua Telegram."
+            )
         }
     }
 
