@@ -91,6 +91,8 @@ class TvLockOverlay(
     private var watchTickJob: Job? = null
     private var inactivityStandbyJob: Job? = null
     private var directPinDialog: AlertDialog? = null
+    private var directPinFirstField: EditText? = null
+    private var directPinConfirmField: EditText? = null
     private var directPinTimeout: Runnable? = null
     private var directPinCancel: (() -> Unit)? = null
     private var onlineApprovalDialog: AlertDialog? = null
@@ -232,12 +234,35 @@ class TvLockOverlay(
         // Route the global remote key hook to the active Direct PIN dialog first.
         // Otherwise D-pad events fall through to the underlying lock keypad.
         directPinDialog?.takeIf { it.isShowing }?.let { dialog ->
-            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
-                dialog.cancel()
-            } else {
-                dialog.window?.decorView?.let { target ->
-                    target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-                    target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+            val first = directPinFirstField
+            val confirm = directPinConfirmField
+            val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            val negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+            when (keyCode) {
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> dialog.cancel()
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    when {
+                        first?.hasFocus() == true -> confirm?.requestFocus()
+                        confirm?.hasFocus() == true -> positive?.requestFocus()
+                        positive?.hasFocus() == true -> negative?.requestFocus()
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    when {
+                        negative?.hasFocus() == true -> positive?.requestFocus()
+                        positive?.hasFocus() == true -> confirm?.requestFocus()
+                        confirm?.hasFocus() == true -> first?.requestFocus()
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    // Preserve cursor editing inside the currently focused PIN field.
+                    dialog.window?.decorView?.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+                    dialog.window?.decorView?.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+                }
+                else -> {
+                    // Number keys and OK are delivered only to the active PIN dialog.
+                    dialog.window?.decorView?.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+                    dialog.window?.decorView?.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
                 }
             }
             return
@@ -980,6 +1005,8 @@ class TvLockOverlay(
                 directPinTimeout?.let(mainHandler::removeCallbacks)
                 directPinTimeout = null
                 if (directPinDialog === dialog) directPinDialog = null
+                directPinFirstField = null
+                directPinConfirmField = null
                 directPinCancel = null
                 onResult(pin, result)
             }
@@ -987,7 +1014,18 @@ class TvLockOverlay(
             dialog.setOnCancelListener { finish(null, "CANCELLED") }
             dialog.setOnDismissListener { if (!completed) finish(null, "CANCELLED") }
             dialog.setOnShowListener {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                // Keep D-pad focus inside the PIN form. Without an explicit initial
+                // focus, some TV launchers keep moving the selection on the lock screen.
+                dialog.window?.setSoftInputMode(
+                    android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                )
+                first.isFocusable = true
+                first.isFocusableInTouchMode = true
+                first.requestFocus()
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
+                    isFocusable = true
+                    isFocusableInTouchMode = true
+                    setOnClickListener {
                     val pin = first.text?.toString().orEmpty()
                     val repeated = confirm.text?.toString().orEmpty()
                     when {
@@ -999,6 +1037,7 @@ class TvLockOverlay(
                         }
                     }
                 }
+                }
             }
             val timeout = Runnable {
                 if (dialog.isShowing) {
@@ -1007,6 +1046,8 @@ class TvLockOverlay(
                 }
             }
             directPinDialog = dialog
+            directPinFirstField = first
+            directPinConfirmField = confirm
             directPinTimeout = timeout
             showOverlayDialog(dialog)
             mainHandler.postDelayed(timeout, 5 * 60_000L)
