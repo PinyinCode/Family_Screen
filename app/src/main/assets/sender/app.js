@@ -72,11 +72,13 @@
   const DURATION_KEY = "family_screen_duration_v1";
   const SENDER_CHOICE_KEY = "family_screen_sender_choice_v1";
   const SENDER_CUSTOM_KEY = "family_screen_sender_custom_v1";
+  const TRANSPORT_KEY = "family_screen_control_transport_v1";
   let sessions = loadSessions();
   let session = loadSession();
   let isAddingDevice = false;
   let selectedDuration = loadDuration();
   let selectedSenderChoice = localStorage.getItem(SENDER_CHOICE_KEY) || "Bố mẹ";
+  let controlTransport = localStorage.getItem(TRANSPORT_KEY) === "telegram" ? "telegram" : "render";
   let compressedBlob = null;
   let previewObjectUrl = null;
   let pollTimer = null;
@@ -280,6 +282,7 @@
   }
 
   function renderView() {
+    renderControlTransport();
     if (!session?.senderToken) {
       el.pairView.classList.remove("hidden");
       el.mainView.classList.add("hidden");
@@ -298,10 +301,15 @@
     el.tvStatusPill.classList.remove("hidden");
     renderDeviceManager();
     renderHeader();
-    fetchHistory();
     if (pollTimer) clearInterval(pollTimer);
+    if (controlTransport === "render") {
+      fetchHistory();
+      pollTimer = setInterval(fetchHistory, 8000);
+    } else {
+      pollTimer = null;
+      setStatus("Telegram Direct: lệnh được gửi qua ứng dụng Telegram, không gọi Render/Cloudflare.");
+    }
     if (sessionTickTimer) clearInterval(sessionTickTimer);
-    pollTimer = setInterval(fetchHistory, 8000);
     sessionTickTimer = setInterval(renderTvSessionBanner, 30000);
   }
 
@@ -602,6 +610,69 @@
     el.messagesView.classList.toggle("hidden", name !== "messages");
   }
 
+  function renderControlTransport() {
+    const renderBtn = document.getElementById("transport-render-btn");
+    const telegramBtn = document.getElementById("transport-telegram-btn");
+    const note = document.getElementById("transport-status");
+    if (renderBtn) {
+      renderBtn.classList.toggle("btn-primary", controlTransport === "render");
+      renderBtn.classList.toggle("btn-secondary", controlTransport !== "render");
+      renderBtn.setAttribute("aria-pressed", String(controlTransport === "render"));
+    }
+    if (telegramBtn) {
+      telegramBtn.classList.toggle("btn-primary", controlTransport === "telegram");
+      telegramBtn.classList.toggle("btn-secondary", controlTransport !== "telegram");
+      telegramBtn.setAttribute("aria-pressed", String(controlTransport === "telegram"));
+    }
+    if (note) note.textContent = controlTransport === "telegram"
+      ? "Không dùng Render hoặc Cloudflare để gửi lệnh. Mỗi lần thao tác, Telegram mở bảng chia sẻ; chọn nhóm gia đình và nhấn Gửi. TV phải bật Telegram Direct và cấp quyền cho tài khoản gửi."
+      : "Dùng máy chủ Family Screen như hiện tại. Chế độ này hỗ trợ đầy đủ lịch sử, trạng thái và đồng bộ.";
+  }
+
+  function setControlTransport(mode) {
+    controlTransport = mode === "telegram" ? "telegram" : "render";
+    localStorage.setItem(TRANSPORT_KEY, controlTransport);
+    renderControlTransport();
+    if (session?.senderToken) {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = null;
+      if (controlTransport === "render") {
+        fetchHistory();
+        pollTimer = setInterval(fetchHistory, 8000);
+      } else {
+        setStatus("Đã chuyển sang Telegram Direct. Lệnh điều khiển sẽ mở Telegram để gửi vào nhóm gia đình.");
+      }
+    }
+  }
+
+  function shareTelegramDirect(action, body = "") {
+    const deviceId = session?.device?.deviceId || session?.deviceId || "";
+    if (!/^TV-[A-Z0-9]{8}$/.test(deviceId)) {
+      setStatus("Không tìm thấy mã TV trong phiên đã ghép nối. Hãy ghép nối lại khi có kết nối máy chủ.", true);
+      return;
+    }
+    const safeBody = String(body || "").trim();
+    if (safeBody.length > 500) {
+      setStatus("Tin nhắn Telegram Direct tối đa 500 ký tự.", true);
+      return;
+    }
+    const command = `/fs ${action} ${deviceId}${safeBody ? " " + safeBody : ""}`;
+    const shareUrl = "https://t.me/share/url?text=" + encodeURIComponent(command);
+    if (typeof navigator.share === "function") {
+      try {
+        navigator.share({ text: command }).then(() => {
+          setStatus("Đã mở bảng chia sẻ. Chọn nhóm Telegram gia đình và nhấn Gửi; ứng dụng không thể tự xác nhận bạn đã gửi.");
+        }).catch((error) => {
+          if (error?.name !== "AbortError") setStatus("Không mở được chia sẻ Telegram. Hãy thử lại hoặc mở Telegram thủ công.", true);
+        });
+      } catch (_error) {
+        window.location.href = shareUrl;
+      }
+    } else {
+      window.location.href = shareUrl;
+    }
+  }
+
   async function apiFetch(path, options = {}, authToken = null) {
     const headers = new Headers(options.headers || {});
     if (authToken || session?.senderToken) {
@@ -732,6 +803,14 @@
       setStatus("Bạn hãy gõ tin nhắn hoặc chọn một ảnh trước nhé.", true);
       return;
     }
+    if (controlTransport === "telegram") {
+      if (compressedBlob) {
+        setStatus("Telegram Direct hiện chỉ gửi lệnh và tin nhắn văn bản. Gửi ảnh cần chuyển về Render.", true);
+        return;
+      }
+      shareTelegramDirect("message", text);
+      return;
+    }
     el.sendBtn.disabled = true;
     setStatus("Đang gửi lên tivi...");
     try {
@@ -785,6 +864,13 @@
   }
 
   async function handleLockTv(standby = false) {
+    if (controlTransport === "telegram") {
+      shareTelegramDirect("lock");
+      setLockStatus(standby
+        ? "Đã mở chia sẻ lệnh khóa. Sau đó nhấn Tắt TV (Standby) để gửi lệnh thứ hai."
+        : "Đã mở chia sẻ lệnh khóa. Chọn nhóm gia đình và nhấn Gửi.");
+      return;
+    }
     setLockStatus(standby ? "Đang gửi lệnh khóa & tắt TV..." : "Đang gửi lệnh khóa TV...");
     el.lockTvBtn.disabled = true;
     el.lockStandbyBtn.disabled = true;
@@ -809,6 +895,11 @@
   }
 
   async function handleUnlockTv() {
+    if (controlTransport === "telegram") {
+      shareTelegramDirect("unlock");
+      setLockStatus("Đã mở chia sẻ lệnh mở khóa. Chọn nhóm gia đình và nhấn Gửi.");
+      return;
+    }
     setLockStatus("Đang gửi lệnh mở khóa TV...");
     el.unlockTvBtn.disabled = true;
     try {
@@ -823,6 +914,11 @@
   }
 
   async function handleStandbyTv() {
+    if (controlTransport === "telegram") {
+      shareTelegramDirect("off");
+      setLockStatus("Đã mở chia sẻ lệnh Standby. Chọn nhóm gia đình và nhấn Gửi.");
+      return;
+    }
     setLockStatus("Đang gửi lệnh tắt TV (Standby)...");
     el.standbyTvBtn.disabled = true;
     try {
@@ -1095,6 +1191,8 @@
   el.galleryInput.addEventListener("change", (e) => handlePickedFile(e.target.files?.[0]));
   el.removePhotoBtn.addEventListener("click", clearSelectedPhoto);
   el.sendBtn.addEventListener("click", handleSend);
+  document.getElementById("transport-render-btn")?.addEventListener("click", () => setControlTransport("render"));
+  document.getElementById("transport-telegram-btn")?.addEventListener("click", () => setControlTransport("telegram"));
   el.lockTvBtn?.addEventListener("click", () => handleLockTv(false));
   el.lockStandbyBtn?.addEventListener("click", () => handleLockTv(true));
   el.unlockTvBtn?.addEventListener("click", handleUnlockTv);
