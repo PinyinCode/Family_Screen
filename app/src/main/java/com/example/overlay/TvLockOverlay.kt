@@ -820,8 +820,12 @@ class TvLockOverlay(
         selectedRecoveryOption = 0
         val dialog = AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("Quên mã PIN")
-            .setSingleChoiceItems(arrayOf("Khôi phục ngoại tuyến bằng mã riêng", "Xin duyệt khôi phục qua Telegram"), 0) { _, which ->
+            .setSingleChoiceItems(arrayOf("Khôi phục ngoại tuyến bằng mã riêng", "Xin duyệt khôi phục qua Telegram"), 0) { dialogInterface, which ->
+                // Close the recovery-options tab before opening the selected flow.
+                // If the online request is later cancelled, the original TV lock screen
+                // is therefore the visible screen underneath the waiting dialog.
                 recoveryOptionsDialog = null
+                dialogInterface.dismiss()
                 if (which == 0) showOfflineRecoveryDialog() else promptOnlinePinReset()
             }
             .setNegativeButton("Đóng", null)
