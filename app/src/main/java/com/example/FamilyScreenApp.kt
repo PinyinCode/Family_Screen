@@ -86,6 +86,10 @@ class FamilyScreenApp : Application() {
     @Volatile
     private var pendingDirectStandbySenderId: Long = 0L
 
+    @Volatile private var pendingPinResetCode: String = ""
+    @Volatile private var pendingPinResetExpiresAtMs: Long = 0L
+    @Volatile private var pendingPinResetDecision: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
+
     override fun onCreate() {
         super.onCreate()
         logger = DiagnosticLogBuffer()
@@ -113,7 +117,7 @@ class FamilyScreenApp : Application() {
             verifyRecoveryCode = { code -> settingsStore.verifyRecoveryCode(code) },
             onOnlinePinReset = { pin -> resetPinViaTelegram(pin) },
             onPinRecovered = { code, pin ->
-                if (settingsStore.consumeRecoveryCode(code)) updatePinFromTv(pin)
+                if (settingsStore.consumeRecoveryCode(code)) updatePinFromTv(pin, syncToCloud = false)
                 else logger.warn("FS_LOCK", "Mã khôi phục đã hết hiệu lực trước khi lưu PIN mới.")
             },
             onUnlockedByPin = {
@@ -371,6 +375,21 @@ class FamilyScreenApp : Application() {
 
         val command = parsed.command
         return when (command.action) {
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.APPROVE_PIN_RESET,
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.REJECT_PIN_RESET -> {
+                val suppliedCode = command.message.orEmpty()
+                val valid = pendingPinResetCode.isNotBlank() &&
+                    suppliedCode == pendingPinResetCode &&
+                    System.currentTimeMillis() <= pendingPinResetExpiresAtMs
+                if (!valid) {
+                    "Yêu cầu khôi phục PIN không còn hiệu lực hoặc mã xác nhận không đúng."
+                } else {
+                    val approved = command.action == com.example.telegramdirect.TelegramDirectCommandParser.Action.APPROVE_PIN_RESET
+                    pendingPinResetDecision?.complete(approved)
+                    if (approved) "Đã duyệt khôi phục PIN cho TV ${settings.deviceName}. TV sẽ tiếp tục quy trình đặt PIN mới."
+                    else "Đã từ chối yêu cầu khôi phục PIN cho TV ${settings.deviceName}."
+                }
+            }
             com.example.telegramdirect.TelegramDirectCommandParser.Action.RENAME -> {
                 val newName = command.message?.trim().orEmpty()
                 if (newName.isBlank() || newName.length > 60) return "Tên TV phải có từ 1 đến 60 ký tự."
@@ -403,7 +422,7 @@ class FamilyScreenApp : Application() {
                                 val value = pin.orEmpty()
                                 runCatching {
                                     // Keep Direct PIN changes on the same local-first sync path as TV PIN changes.
-                                    updatePinFromTv(value)
+                                    updatePinFromTv(value, syncToCloud = false)
                                 }.fold(
                                     onSuccess = { "Đã ${if (recovery) "khôi phục" else "đổi"} PIN thành công trên TV." },
                                     onFailure = { "Không lưu được PIN trên TV: ${it.message}" }
@@ -633,16 +652,18 @@ class FamilyScreenApp : Application() {
         }
     }
 
-    suspend fun updatePinFromTv(pin: String) {
+    suspend fun updatePinFromTv(pin: String, syncToCloud: Boolean = true) {
         val previous = settingsStore.getSnapshot()
         val nextVersion = maxOf(System.currentTimeMillis(), previous.tvLockPinVersion + 1L)
         val updated = settingsStore.setLockPin(pin, version = nextVersion)
-        settingsStore.setLockPinSyncPending(true)
+        settingsStore.setLockPinSyncPending(syncToCloud)
         settingsStore.createRecoveryCodeIfMissing()?.let { tvLockOverlay.showRecoveryCodeOnce(it) }
         tvLockOverlay.refreshContent()
-        // TV PIN is authoritative locally; retry cloud sync until Render acknowledges it.
-        runCatching { pushTvStateToCloud(updated) }
-            .onFailure { logger.warn("FS_LOCK", "Đã lưu PIN trên TV; Render sẽ được đồng bộ lại khi có mạng: ${it.message}") }
+        // Telegram Direct / offline recovery stores the PIN locally and never waits for Render.
+        if (syncToCloud) {
+            runCatching { pushTvStateToCloud(updated) }
+                .onFailure { logger.warn("FS_LOCK", "Đã lưu PIN trên TV; Render sẽ được đồng bộ lại khi có mạng: ${it.message}") }
+        }
     }
 
     suspend fun updatePinHashFromRemote(salt: String, hash: String, version: Long) {
@@ -652,29 +673,39 @@ class FamilyScreenApp : Application() {
     }
 
     suspend fun resetPinViaTelegram(pin: String): Result<Unit> {
-        val settings = settingsStore.getSnapshot()
-        if (settings.connectionMode != com.example.data.model.ConnectionMode.CLOUD_REMOTE ||
-            settings.serverUrl.isBlank() || settings.deviceToken.isBlank()
-        ) return Result.failure(IllegalStateException("TV chưa kết nối máy chủ từ xa. Khôi phục Telegram cần Internet và ghép nối Cloud."))
-        val request = cloudClient.requestPinReset(settings.serverUrl, settings.deviceToken)
-        if (request.isFailure) return Result.failure(request.exceptionOrNull()!!)
-        var token = ""
-        val deadline = System.currentTimeMillis() + 10 * 60_000L
-        while (System.currentTimeMillis() < deadline && token.isBlank()) {
-            kotlinx.coroutines.delay(4_000L)
-            val status = cloudClient.getPinResetStatus(settings.serverUrl, settings.deviceToken)
-            if (status.isFailure) return Result.failure(status.exceptionOrNull()!!)
-            when (status.getOrThrow().status) {
-                "APPROVED" -> token = status.getOrThrow().resetToken
-                "REJECTED" -> return Result.failure(IllegalStateException("Gia đình đã từ chối yêu cầu khôi phục PIN."))
-                "EXPIRED" -> return Result.failure(IllegalStateException("Yêu cầu đã hết hạn. Hãy thử lại."))
-            }
+        if (telegramDirectClient.state.value !is com.example.telegramdirect.TelegramDirectClient.State.Connected) {
+            return Result.failure(IllegalStateException("TV chưa kết nối Telegram Direct. Hãy kiểm tra Internet, Group ID và phiên Telegram trên TV."))
         }
-        if (token.isBlank()) return Result.failure(IllegalStateException("Chưa được duyệt trong 10 phút. Hãy thử lại."))
-        // Telegram approval only authorizes the reset. The TV creates and stores the new PIN locally.
-        // Render never receives the plaintext PIN and never generates its salt/hash.
-        updatePinFromTv(pin)
-        return Result.success(Unit)
+        val code = java.security.SecureRandom().nextInt(100_000_000).toString().padStart(8, '0')
+        val decision = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        pendingPinResetCode = code
+        pendingPinResetExpiresAtMs = System.currentTimeMillis() + 10 * 60_000L
+        pendingPinResetDecision = decision
+        val current = settingsStore.getSnapshot()
+        telegramDirectClient.notifyConfiguredGroup(
+            "🔐 YÊU CẦU KHÔI PHỤC PIN FAMILY SCREEN\n" +
+                "TV: ${current.deviceName} (${current.deviceId})\n" +
+                "Mã xác nhận dùng một lần: $code\n" +
+                "Để duyệt, thành viên được phép gửi trong nhóm: /fs approve-pinreset $code\n" +
+                "Để từ chối: /fs reject-pinreset $code\n" +
+                "Yêu cầu hết hạn sau 10 phút. Không gửi PIN mới vào Telegram."
+        )
+        try {
+            val approved = kotlinx.coroutines.withTimeoutOrNull(10 * 60_000L) { decision.await() }
+                ?: return Result.failure(IllegalStateException("Hết 10 phút chờ xác nhận Telegram. Hãy gửi yêu cầu mới nếu cần."))
+            if (!approved) return Result.failure(IllegalStateException("Gia đình đã từ chối yêu cầu khôi phục PIN."))
+            // Approval is verified by the TV's own authenticated MTProto session.
+            // The TV alone generates the salt/hash and stores the new PIN; Render is not involved.
+            updatePinFromTv(pin, syncToCloud = false)
+            telegramDirectClient.notifyConfiguredGroup(
+                "✅ TV ${current.deviceName} (${current.deviceId}) đã cập nhật PIN thành công. Không gửi PIN qua Telegram."
+            )
+            return Result.success(Unit)
+        } finally {
+            pendingPinResetCode = ""
+            pendingPinResetExpiresAtMs = 0L
+            pendingPinResetDecision = null
+        }
     }
 
     suspend fun reportPendingPinUnlockNotification() {
