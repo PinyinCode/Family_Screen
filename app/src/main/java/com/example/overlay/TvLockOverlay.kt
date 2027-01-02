@@ -239,27 +239,27 @@ class TvLockOverlay(
             return
         }
 
-        activePinPadDialog?.takeIf { it.isShowing }?.let {
-            handlePinPadKeyLocked(keyCode, repeatCount)
-            return
-        }
-        directPinDialog?.takeIf { it.isShowing }?.let { dialog ->
-            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) dialog.cancel()
-            return
-        }
-
-        // Route remote navigation to the Telegram approval wait dialog. The
-        // AccessibilityService consumes the physical key first, so it must be
-        // explicitly redispatched to this dialog rather than the PIN keypad below.
+        // The Telegram approval wait dialog has highest priority: Back must
+        // always close it, even if another PIN dialog reference is still being cleaned up.
         onlineApprovalDialog?.takeIf { it.isShowing }?.let { dialog ->
             if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
                 dialog.cancel()
+                if (dialog.isShowing) dialog.dismiss()
             } else {
                 dialog.window?.decorView?.let { target ->
                     target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
                     target.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
                 }
             }
+            return
+        }
+
+        activePinPadDialog?.takeIf { it.isShowing }?.let {
+            handlePinPadKeyLocked(keyCode, repeatCount)
+            return
+        }
+        directPinDialog?.takeIf { it.isShowing }?.let { dialog ->
+            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) dialog.cancel()
             return
         }
 
@@ -868,9 +868,10 @@ class TvLockOverlay(
             .create()
         var approvalJob: Job? = null
         var cancellationSent = false
+        var approvalResolved = false
         onlineApprovalDialog = waiting
         fun cancelApprovalRequest() {
-            if (cancellationSent) return
+            if (cancellationSent || approvalResolved) return
             cancellationSent = true
             approvalJob?.cancel()
             logger.info(tag, "Đã hủy yêu cầu chờ duyệt PIN qua Telegram trên TV.")
@@ -881,6 +882,8 @@ class TvLockOverlay(
         }
         waiting.setOnCancelListener { cancelApprovalRequest() }
         waiting.setOnDismissListener {
+            // Also cancel if the dialog is dismissed by any route other than Back/button.
+            cancelApprovalRequest()
             if (onlineApprovalDialog === waiting) onlineApprovalDialog = null
         }
         waiting.setCanceledOnTouchOutside(false)
@@ -901,6 +904,7 @@ class TvLockOverlay(
             mainHandler.post {
                 if (!waiting.isShowing) return@post
                 if (!approval.isSuccess) {
+                    approvalResolved = true
                     waiting.setTitle("Không thể hoàn tất yêu cầu")
                     waiting.setMessage(approval.exceptionOrNull()?.message ?: "Không gửi được yêu cầu khôi phục PIN.")
                     waiting.getButton(AlertDialog.BUTTON_NEGATIVE)?.text = "Đóng"
@@ -910,6 +914,7 @@ class TvLockOverlay(
                     mainHandler.postDelayed({ if (waiting.isShowing) waiting.dismiss() }, STATUS_DIALOG_AUTO_DISMISS_MS)
                     return@post
                 }
+                approvalResolved = true
                 waiting.dismiss()
                 if (!hasPinCached) {
                     // Telegram approval is sufficient when this TV has no local PIN configured.
