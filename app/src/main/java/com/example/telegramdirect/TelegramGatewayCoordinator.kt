@@ -163,7 +163,9 @@ class TelegramGatewayCoordinator(
         if (p.size < 8 || !DEVICE_ID.matches(p[1])) return
         val id = p[1]
         val now = System.currentTimeMillis()
-        lastSeen[id] = now
+        val sentAt = p[7].toLongOrNull() ?: return
+        if (sentAt > now + 30_000L || now - sentAt > ONLINE_WINDOW_MS) return
+        lastSeen[id] = sentAt
         tokenReady[id] = p[2] == "1"
         pollerReady[id] = p[3] == "1"
         val version = p[4].toLongOrNull() ?: 0L
@@ -179,7 +181,7 @@ class TelegramGatewayCoordinator(
         // Ignore an old leader's delayed heartbeat after a newer priority change.
         if (p[3] == "1" && id in incoming && version >= configVersion()) {
             activeGatewayId = id
-            lastActiveGatewaySeenAt = now
+            lastActiveGatewaySeenAt = sentAt
         }
     }
 
