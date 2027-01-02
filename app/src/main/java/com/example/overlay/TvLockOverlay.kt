@@ -91,6 +91,8 @@ class TvLockOverlay(
     private var directPinDialog: AlertDialog? = null
     private var directPinTimeout: Runnable? = null
     private var directPinCancel: (() -> Unit)? = null
+    private var recoveryOptionsDialog: AlertDialog? = null
+    private var selectedRecoveryOption: Int = 0
 
     fun show(messageOverride: String? = null, startBlackout: Boolean = false) {
         scope.launch {
@@ -220,6 +222,36 @@ class TvLockOverlay(
     private fun handleLockedKeyDownLocked(keyCode: Int, repeatCount: Int) {
         if (isStandbyOnlyMode) {
             hide()
+            return
+        }
+
+        // The global accessibility key hook also receives D-pad events while an AlertDialog
+        // is displayed. Route them to the recovery choice list instead of moving the PIN keypad.
+        recoveryOptionsDialog?.takeIf { it.isShowing }?.let { dialog ->
+            val list = dialog.listView
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    selectedRecoveryOption = (selectedRecoveryOption - 1).coerceAtLeast(0)
+                    list.setSelection(selectedRecoveryOption)
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    selectedRecoveryOption = (selectedRecoveryOption + 1).coerceAtMost(1)
+                    list.setSelection(selectedRecoveryOption)
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> Unit
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    if (repeatCount == 0) {
+                        list.performItemClick(
+                            list.getChildAt(selectedRecoveryOption),
+                            selectedRecoveryOption,
+                            list.getItemIdAtPosition(selectedRecoveryOption)
+                        )
+                    }
+                }
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> dialog.dismiss()
+            }
             return
         }
 
@@ -695,11 +727,30 @@ class TvLockOverlay(
     }
 
     private fun showRecoveryOptions() {
-        AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+        recoveryOptionsDialog?.dismiss()
+        selectedRecoveryOption = 0
+        val dialog = AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("Quên mã PIN")
             .setItems(arrayOf("Khôi phục ngoại tuyến bằng mã riêng", "Xin duyệt khôi phục qua Telegram")) { _, which ->
+                recoveryOptionsDialog = null
                 if (which == 0) showOfflineRecoveryDialog() else promptOnlinePinReset()
-            }.setNegativeButton("Đóng", null).create().also { showOverlayDialog(it) }
+            }
+            .setNegativeButton("Đóng", null)
+            .create()
+        recoveryOptionsDialog = dialog
+        dialog.setOnDismissListener {
+            if (recoveryOptionsDialog === dialog) recoveryOptionsDialog = null
+        }
+        dialog.setOnShowListener {
+            dialog.listView.apply {
+                isFocusable = true
+                isFocusableInTouchMode = true
+                selectedRecoveryOption = 0
+                setSelection(selectedRecoveryOption)
+                requestFocus()
+            }
+        }
+        showOverlayDialog(dialog)
     }
 
     private fun promptOnlinePinReset() {
