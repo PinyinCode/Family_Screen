@@ -343,6 +343,11 @@ class FamilyScreenApp : Application() {
                 logger.info("FS_TG_DIRECT", "Đã đổi tên TV cục bộ thành $newName qua Telegram Direct.")
                 "Đã đổi tên TV thành '$newName' trực tiếp trên TV."
             }
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.UPDATE -> {
+                val current = settingsStore.getSnapshot()
+                updateManager.checkAndInstall(current.tvLocked)
+                "Đã nhận yêu cầu cập nhật trực tiếp. Trạng thái cập nhật hiện tại: ${com.example.service.UpdateManager.status.ifBlank { "đang khởi động" }}"
+            }
             com.example.telegramdirect.TelegramDirectCommandParser.Action.STATUS -> {
                 val current = settingsStore.getSnapshot()
                 val sessions = com.example.service.WatchSessionTracker.getUsageSessions()
