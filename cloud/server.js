@@ -866,8 +866,6 @@ app.post("/api/tv/pin-change-request", (req, res) => {
         ls.pinResetRequest?.status !== "APPROVED") {
       return res.status(403).json({ error: "Yêu cầu khôi phục chưa được duyệt hoặc đã hết hạn." });
     }
-    grant.usedAtMs = Date.now();
-    ls.pinResetGrant = null;
   }
   const requestId = crypto.randomUUID();
   const request = {
@@ -890,9 +888,13 @@ app.post("/api/tv/pin-change-request", (req, res) => {
     if (recovery && ls.pinResetRequest) ls.pinResetRequest.status = "APPROVED";
     return res.status(409).json({ error: "TV đang offline. Chưa gửi được yêu cầu; PIN không thay đổi." });
   }
+  if (recovery && ls.pinResetGrant) {
+    ls.pinResetGrant.usedAtMs = Date.now();
+    ls.pinResetGrant = null;
+  }
   saveStateNow();
   addAudit("TV_PIN_CHANGE_REQUEST", sender.senderName + " yêu cầu TV xác nhận đổi PIN");
-  res.status(202).json({ ok: true, requestId, status: "PENDING", expiresAtMs: request.expiresAtMs });
+  res.status(202).json({ ok: true, tvOnline: true, requestId, status: "PENDING", expiresAtMs: request.expiresAtMs });
 });
 
 app.get("/api/tv/pin-change-status", (req, res) => {
@@ -1033,6 +1035,9 @@ app.post("/api/tv/state", (req, res) => {
     if (ls.pinResetRequest && ls.pinResetRequest.status === "APPROVED") {
       ls.pinResetRequest.status = "COMPLETED";
       ls.pinResetGrant = null;
+      if (!(ls.pinChangeRequest && ls.pinChangeRequest.status === "PENDING")) {
+        Promise.resolve(telegramBot?.notifyPinResetComplete(device)).catch((error) => console.warn("[PIN] Telegram notify failed:", error.message));
+      }
     }
     changed = true;
   }
@@ -1188,6 +1193,9 @@ wss.on("connection", (ws, req) => {
         if (ls.pinResetRequest && ls.pinResetRequest.status === "APPROVED") {
           ls.pinResetRequest.status = "COMPLETED";
           ls.pinResetGrant = null;
+          if (!(ls.pinChangeRequest && ls.pinChangeRequest.status === "PENDING")) {
+            Promise.resolve(telegramBot?.notifyPinResetComplete(device)).catch((error) => console.warn("[PIN] Telegram notify failed:", error.message));
+          }
         }
         changed = true;
       }
