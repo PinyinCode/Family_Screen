@@ -686,8 +686,8 @@ class FamilyScreenApp : Application() {
             "🔐 YÊU CẦU KHÔI PHỤC PIN FAMILY SCREEN\n" +
                 "TV: ${current.deviceName} (${current.deviceId})\n" +
                 "Mã xác nhận dùng một lần: $code\n" +
-                "Để duyệt, thành viên được phép gửi trong nhóm: /fs approve-pinreset $code\n" +
-                "Để từ chối: /fs reject-pinreset $code\n" +
+                "Để duyệt, thành viên được phép gửi trong nhóm: /fs approve-pinreset ${current.deviceId} $code\n" +
+                "Để từ chối: /fs reject-pinreset ${current.deviceId} $code\n" +
                 "Yêu cầu hết hạn sau 10 phút. Không gửi PIN mới vào Telegram."
         )
         try {
