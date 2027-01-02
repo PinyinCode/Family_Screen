@@ -342,6 +342,33 @@ class TelegramDirectClient(
     }
 
 
+    /** Sends a message and waits for Telegram's MTProto result so callers can report real delivery failures. */
+    suspend fun sendConfiguredGroupMessage(text: String): Result<Unit> {
+        if (mutableState.value !is State.Connected) {
+            return Result.failure(IllegalStateException("Telegram Direct chưa kết nối."))
+        }
+        val settings = app.settingsStore.getSnapshot()
+        val chatId = settings.telegramDirectGroupId.toLongOrNull()
+            ?: return Result.failure(IllegalStateException("Group ID Telegram chưa hợp lệ."))
+        val active = client
+            ?: return Result.failure(IllegalStateException("Telegram Direct client đã đóng."))
+        val completion = kotlinx.coroutines.CompletableDeferred<Result<Unit>>()
+        val content = TdApi.InputMessageText(TdApi.FormattedText(text, emptyArray()), null, true)
+        active.send(TdApi.SendMessage(chatId, null, null, null, null, content), Client.ResultHandler { result ->
+            when (result) {
+                is TdApi.Message -> completion.complete(Result.success(Unit))
+                is TdApi.Error -> completion.complete(Result.failure(
+                    IllegalStateException("Telegram không gửi được tin nhắn: ${result.code} ${result.message}")
+                ))
+                else -> completion.complete(Result.failure(
+                    IllegalStateException("Telegram trả về kết quả gửi không xác định.")
+                ))
+            }
+        })
+        return kotlinx.coroutines.withTimeoutOrNull(20_000L) { completion.await() }
+            ?: Result.failure(IllegalStateException("Telegram không xác nhận gửi tin nhắn trong 20 giây."))
+    }
+
     /** Sends short-lived coordination signals to the family group; messages are deleted after delivery. */
     fun sendCoordinatorSignal(text: String) {
         if (mutableState.value !is State.Connected) return
