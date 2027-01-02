@@ -37,6 +37,7 @@ sealed interface WsIncomingEvent {
     data class TvUnlockRequested(val version: Long) : WsIncomingEvent
     data class TvStandbyRequested(val requestedAtMs: Long) : WsIncomingEvent
     data class TvPinUpdated(val salt: String, val hash: String, val version: Long) : WsIncomingEvent
+    data class TvPinChangeRequested(val requestId: String, val recovery: Boolean) : WsIncomingEvent
 }
 
 class WebSocketManager(
@@ -375,13 +376,11 @@ class WebSocketManager(
                     )
                 )
             }
-            "TV_SET_PIN" -> {
-                val salt = parsed.pinSalt.orEmpty()
-                val hash = parsed.pinHash.orEmpty()
-                val version = parsed.pinVersion ?: System.currentTimeMillis()
-                if (salt.isNotBlank() && hash.isNotBlank()) {
-                    logger.info(tag, "Nhận cập nhật mã PIN 4 số từ điện thoại")
-                    _events.tryEmit(WsIncomingEvent.TvPinUpdated(salt, hash, version))
+            "TV_PIN_CHANGE_REQUEST" -> {
+                val requestId = parsed.pinRequestId.orEmpty()
+                if (requestId.isNotBlank()) {
+                    logger.info(tag, "Nhận yêu cầu đổi PIN; TV sẽ tự nhập và lưu PIN")
+                    _events.tryEmit(WsIncomingEvent.TvPinChangeRequested(requestId, parsed.pinRecovery == true))
                 }
             }
             "MESSAGE_NEW" -> {
@@ -412,9 +411,6 @@ class WebSocketManager(
                 val items = parsed.messages.orEmpty()
                 logger.info(tag, "Nhận SYNC_RESPONSE (${items.size} tin)")
                 parsed.lockState?.let { ls ->
-                    if (!ls.pinSalt.isNullOrBlank() && !ls.pinHash.isNullOrBlank() && ls.pinVersion > 0L) {
-                        _events.tryEmit(WsIncomingEvent.TvPinUpdated(ls.pinSalt, ls.pinHash, ls.pinVersion))
-                    }
                     if (ls.lockVersion > 0L) {
                         if (ls.locked) {
                             _events.tryEmit(
