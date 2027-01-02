@@ -735,8 +735,8 @@ class FamilyScreenApp : Application() {
     suspend fun notifyPinResetApprovalCancelled() {
         val current = settingsStore.getSnapshot()
         val message =
-            "🚫 ĐÃ HỦY YÊU CẦU KHÔI PHỤC PIN FAMILY SCREEN\\n" +
-            "TV: ${current.deviceName} (${current.deviceId})\\n" +
+            "🚫 ĐÃ HỦY YÊU CẦU KHÔI PHỤC PIN FAMILY SCREEN\n" +
+            "TV: ${current.deviceName} (${current.deviceId})\n" +
             "Yêu cầu đã được hủy trực tiếp trên TV. Mã xác nhận cũ không còn hiệu lực; không cần duyệt yêu cầu này."
         telegramDirectClient.sendConfiguredGroupMessage(message)
             .onSuccess {
