@@ -348,6 +348,32 @@ class FamilyScreenApp : Application() {
                 updateManager.checkAndInstall(current.tvLocked)
                 "Đã nhận yêu cầu cập nhật trực tiếp. Trạng thái cập nhật hiện tại: ${com.example.service.UpdateManager.status.ifBlank { "đang khởi động" }}"
             }
+            com.example.telegramdirect.TelegramDirectCommandParser.Action.HISTORY -> {
+                val dateFormat = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale("vi", "VN"))
+                val sessions = com.example.service.WatchSessionTracker.getUsageSessions().takeLast(6).asReversed()
+                val sessionText = if (sessions.isEmpty()) {
+                    "Chưa có lịch sử bật/tắt TV."
+                } else {
+                    sessions.mapIndexed { index, session ->
+                        val endAt = session.offAtMs ?: System.currentTimeMillis()
+                        val duration = com.example.service.WatchSessionTracker.formatDurationVi(
+                            (endAt - session.onAtMs).coerceAtLeast(0L)
+                        )
+                        "${index + 1}. ${dateFormat.format(java.util.Date(session.onAtMs))} · ${if (session.offAtMs == null) "đang bật" else "đã tắt"} · $duration"
+                    }.joinToString("\n")
+                }
+                val messages = database.messageDao().getRecentMessages().take(6)
+                val messageText = if (messages.isEmpty()) {
+                    "Chưa có tin nhắn lưu trên TV."
+                } else {
+                    messages.joinToString("\n") { message ->
+                        val body = message.body.replace("\\s+".toRegex(), " ").take(90)
+                        val media = if (message.imageUrl != null) " [có ảnh]" else ""
+                        "• ${dateFormat.format(java.util.Date(message.createdAtMs))} ${message.senderName}: $body$media"
+                    }
+                }
+                "📺 LỊCH SỬ TV ${settings.deviceName}\n\nBẬT/TẮT GẦN ĐÂY\n$sessionText\n\nTIN NHẮN GẦN ĐÂY\n$messageText"
+            }
             com.example.telegramdirect.TelegramDirectCommandParser.Action.STATUS -> {
                 val current = settingsStore.getSnapshot()
                 val sessions = com.example.service.WatchSessionTracker.getUsageSessions()
