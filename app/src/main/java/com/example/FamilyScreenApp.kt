@@ -601,7 +601,9 @@ class FamilyScreenApp : Application() {
     }
 
     suspend fun updatePinFromTv(pin: String) {
-        val updated = settingsStore.setLockPin(pin, version = System.currentTimeMillis())
+        val previous = settingsStore.getSnapshot()
+        val nextVersion = maxOf(System.currentTimeMillis(), previous.tvLockPinVersion + 1L)
+        val updated = settingsStore.setLockPin(pin, version = nextVersion)
         settingsStore.setLockPinSyncPending(true)
         settingsStore.createRecoveryCodeIfMissing()?.let { tvLockOverlay.showRecoveryCodeOnce(it) }
         tvLockOverlay.refreshContent()
