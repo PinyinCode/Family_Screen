@@ -991,11 +991,39 @@ app.post("/api/tv/pin-reset-decision", async (req, res) => {
   if (request.status !== "PENDING") {
     return res.json({ ok: true, alreadyDecided: true, status: request.status });
   }
+  let tvCommandSent = false;
   if (decision === "APPROVE") {
+    // A TV-originated recovery request has no browser waiting to consume resetToken.
+    // Push the approved recovery prompt directly to the TV over its authenticated WebSocket.
+    if (request.requestedBy === "TV") {
+      const pinRequestId = crypto.randomUUID();
+      const pinChangeRequest = {
+        id: pinRequestId,
+        status: "PENDING",
+        recovery: true,
+        createdAtMs: Date.now(),
+        expiresAtMs: Date.now() + 5 * 60 * 1000,
+        requestedBy: "Khôi phục PIN từ giao diện web"
+      };
+      ls.pinChangeRequest = pinChangeRequest;
+      tvCommandSent = sendToTv(device.deviceId, {
+        type: "TV_PIN_CHANGE_REQUEST",
+        pinRequestId,
+        pinRecovery: true,
+        ts: pinChangeRequest.createdAtMs
+      }) > 0;
+      if (!tvCommandSent) {
+        ls.pinChangeRequest = null;
+        return res.status(409).json({ error: "Đã giữ yêu cầu chờ duyệt, nhưng TV đang offline nên chưa gửi được lệnh. Hãy kết nối TV với máy chủ rồi duyệt lại." });
+      }
+      ls.pinResetGrant = null;
+    } else {
+      // A web-originated request is completed by the browser polling for this one-time grant.
+      ls.pinResetGrant = { token: crypto.randomBytes(32).toString("hex"), expiresAtMs: Date.now() + 5 * 60 * 1000, approvedBy: "WEB" };
+    }
     request.status = "APPROVED";
     request.approvedAtMs = Date.now();
     request.approvedBy = "WEB";
-    ls.pinResetGrant = { token: crypto.randomBytes(32).toString("hex"), expiresAtMs: Date.now() + 5 * 60 * 1000, approvedBy: "WEB" };
   } else {
     request.status = "REJECTED";
     request.rejectedAtMs = Date.now();
@@ -1005,7 +1033,7 @@ app.post("/api/tv/pin-reset-decision", async (req, res) => {
   await saveStateNow();
   addAudit("TV_PIN_RESET_" + decision, (device.deviceName || device.deviceId) + " được " + (decision === "APPROVE" ? "duyệt" : "từ chối") + " khôi phục PIN từ giao diện web");
   Promise.resolve(telegramBot?.notifyPinResetDecision(device, decision, "WEB")).catch((error) => console.warn("[PIN] Telegram decision notify failed:", error.message));
-  res.json({ ok: true, status: request.status });
+  res.json({ ok: true, status: request.status, tvCommandSent });
 });
 
 // ---- TV quản lý các điện thoại đã ghép nối (màn hình TV yêu cầu PIN trước khi gọi) ----
