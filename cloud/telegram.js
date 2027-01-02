@@ -621,7 +621,7 @@ function registerTelegram(app, deps) {
   async function notifyPinResetComplete(device) {
     const chats = Array.from(allowedChatIds);
     await Promise.allSettled(chats.map(chatId => send(chatId,
-      "✅ PIN TV đã được đặt lại thành công.\n📺 Thiết bị: " + String(device.deviceName || device.deviceId) +
+      "✅ PIN đã được TV cập nhật thành công.\n📺 Thiết bị: " + String(device.deviceName || device.deviceId) +
       "\n🕒 " + new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }))));
   }
 
