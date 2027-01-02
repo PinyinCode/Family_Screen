@@ -158,8 +158,15 @@ class TelegramGatewayCoordinator(
         pollerReady[id] = p[3] == "1"
         val version = p[4].toLongOrNull() ?: 0L
         val incoming = p[5].split(",").filter { DEVICE_ID.matches(it) }
-        if (version > configVersion() && incoming.isNotEmpty()) saveConfig(incoming, version)
-        if (p[3] == "1") {
+        if (version > configVersion() && incoming.isNotEmpty()) {
+            saveConfig(incoming, version)
+            if (incoming.firstOrNull() != activeGatewayId) {
+                activeGatewayId = ""
+                lastActiveGatewaySeenAt = 0L
+            }
+        }
+        // Ignore an old leader's delayed heartbeat after a newer priority change.
+        if (p[3] == "1" && incoming.firstOrNull() == id && version >= configVersion()) {
             activeGatewayId = id
             lastActiveGatewaySeenAt = now
         }
