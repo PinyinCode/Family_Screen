@@ -125,6 +125,8 @@ data class WsEnvelopeDto(
     val pinSalt: String? = null,
     val pinHash: String? = null,
     val pinVersion: Long? = null,
+    val pinRequestId: String? = null,
+    val pinRecovery: Boolean? = null,
     val canStandby: Boolean? = null,
     val standbyRequestedAtMs: Long? = null,
     val lockState: WsLockStateDto? = null,
