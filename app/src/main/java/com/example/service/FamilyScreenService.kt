@@ -198,8 +198,11 @@ class FamilyScreenService : Service() {
                 userStopped = false
                 app.appScope.launch { app.telegramDirectClient.start() }
             }
-            ACTION_START_TELEGRAM_GATEWAY -> app.telegramGatewayPoller.start()
-            ACTION_STOP_TELEGRAM_GATEWAY -> app.telegramGatewayPoller.stop()
+            ACTION_START_TELEGRAM_GATEWAY -> app.telegramGatewayCoordinator.start()
+            ACTION_STOP_TELEGRAM_GATEWAY -> {
+                app.telegramGatewayCoordinator.stop()
+                app.telegramGatewayPoller.stop()
+            }
             ACTION_APPLY_CONNECTION_MODE -> {
                 userStopped = false
                 serviceScope.launch { applyConnectionMode() }
