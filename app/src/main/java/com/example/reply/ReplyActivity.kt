@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +51,7 @@ import kotlinx.coroutines.launch
 
 /** Màn hình trả lời Telegram bằng bàn phím TV và micro tích hợp trong bàn phím (nếu có). */
 class ReplyActivity : ComponentActivity() {
-    private enum class Step { Type, Review, Sending }
+    private enum class Step { Type, Sending }
 
     private var step by mutableStateOf(Step.Type)
     private var notice by mutableStateOf("")
@@ -96,15 +97,6 @@ class ReplyActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun reviewReply() {
-        if (replyText.isBlank()) {
-            notice = "Con hãy nhập nội dung trước khi xem lại."
-            return
-        }
-        notice = ""
-        step = Step.Review
-    }
-
     private fun send(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) {
@@ -133,6 +125,8 @@ class ReplyActivity : ComponentActivity() {
         val density = LocalDensity.current
         val imeInsets = WindowInsets.ime
         val textFocus = remember { FocusRequester() }
+        val sendFocus = remember { FocusRequester() }
+        BackHandler(enabled = step != Step.Sending) { finish() }
         Box(
             modifier = Modifier.fillMaxSize().background(Color(0xCC060B16)),
             contentAlignment = Alignment.Center
@@ -171,6 +165,13 @@ class ReplyActivity : ComponentActivity() {
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { keyboard?.hide() })
                             )
+                            Button(
+                                onClick = { send(replyText) },
+                                enabled = replyText.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth().focusRequester(sendFocus)
+                            ) {
+                                Text("Gửi", style = MaterialTheme.typography.titleMedium)
+                            }
                             LaunchedEffect(step) {
                                 textFocus.requestFocus()
                                 keyboard?.show()
@@ -179,47 +180,10 @@ class ReplyActivity : ComponentActivity() {
                                     .collect { imeBottom ->
                                         if (imeBottom > 0) {
                                             keyboardWasVisible = true
-                                        } else if (keyboardWasVisible && replyText.isNotBlank()) {
-                                            reviewReply()
+                                        } else if (keyboardWasVisible) {
+                                            sendFocus.requestFocus()
                                         }
                                     }
-                            }
-                        }
-                        Step.Review -> {
-                            Text("Kiểm tra nội dung trước khi gửi", style = MaterialTheme.typography.titleMedium)
-                            Text("Tin nhắn của bố mẹ", style = MaterialTheme.typography.labelLarge)
-                            Text(
-                                original,
-                                modifier = Modifier.fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .padding(12.dp),
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            Text("Câu trả lời của con", style = MaterialTheme.typography.labelLarge)
-                            Text(
-                                replyText,
-                                modifier = Modifier.fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .padding(12.dp),
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            Button(
-                                onClick = { send(replyText) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Xác nhận gửi", style = MaterialTheme.typography.titleMedium)
-                            }
-                            androidx.compose.material3.OutlinedButton(
-                                onClick = { step = Step.Type },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Sửa câu trả lời")
-                            }
-                            androidx.compose.material3.TextButton(
-                                onClick = { finish() },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Huỷ")
                             }
                         }
                         Step.Sending -> Text("Đang gửi…", style = MaterialTheme.typography.titleMedium)
