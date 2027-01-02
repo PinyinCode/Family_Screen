@@ -705,15 +705,15 @@ class FamilyScreenApp : Application() {
         pendingPinResetDecision = decision
         val current = settingsStore.getSnapshot()
         try {
-            telegramDirectClient.notifyConfiguredGroup(
+            telegramDirectClient.sendConfiguredGroupMessage(
                 "🔐 YÊU CẦU KHÔI PHỤC PIN FAMILY SCREEN\n" +
                     "TV: ${current.deviceName} (${current.deviceId})\n" +
                     "Mã xác nhận dùng một lần: $code\n" +
                     "Để duyệt, thành viên được phép gửi trong nhóm: /fs approve-pinreset ${current.deviceId} $code\n" +
                     "Để từ chối: /fs reject-pinreset ${current.deviceId} $code\n" +
                     "Yêu cầu hết hạn sau 10 phút. Không gửi PIN mới vào Telegram."
-            )
-            logger.info("FS_TG_DIRECT", "Đã gửi yêu cầu duyệt khôi phục PIN cho TV ${current.deviceId} qua Telegram Direct.")
+            ).getOrElse { return Result.failure(it) }
+            logger.info("FS_TG_DIRECT", "Telegram đã xác nhận gửi yêu cầu duyệt khôi phục PIN cho TV ${current.deviceId}.")
             val approved = kotlinx.coroutines.withTimeoutOrNull(10 * 60_000L) { decision.await() }
                 ?: return Result.failure(IllegalStateException("Hết 10 phút chờ xác nhận Telegram. Hãy gửi yêu cầu mới nếu cần."))
             if (!approved) return Result.failure(IllegalStateException("Gia đình đã từ chối yêu cầu khôi phục PIN."))
