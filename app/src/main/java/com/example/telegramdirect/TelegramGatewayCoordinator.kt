@@ -202,6 +202,15 @@ class TelegramGatewayCoordinator(
             now - lastActiveGatewaySeenAt <= ACTIVE_GATEWAY_TIMEOUT_MS &&
             lastSeen[activeGatewayId]?.let { now - it <= ONLINE_WINDOW_MS } == true
 
+        // A TV rebooting after a power cut waits briefly for the already-elected
+        // backup to announce itself before attempting Bot API polling.
+        if (!activeFresh && activeGatewayId.isBlank() &&
+            now - discoveryStartedAt < STARTUP_ELECTION_GRACE_MS
+        ) {
+            app.telegramGatewayPoller.pauseForElection()
+            return
+        }
+
         val elected = if (activeFresh) {
             activeGatewayId
         } else {
@@ -258,6 +267,7 @@ class TelegramGatewayCoordinator(
         private const val HEARTBEAT_INTERVAL_MS = 20_000L
         private const val HELLO_INTERVAL_MS = 60_000L
         private const val DISCOVERY_WINDOW_MS = 40_000L
+        private const val STARTUP_ELECTION_GRACE_MS = 20_000L
         private const val ONLINE_WINDOW_MS = 75_000L
         private const val ACTIVE_GATEWAY_TIMEOUT_MS = 65_000L
     }
