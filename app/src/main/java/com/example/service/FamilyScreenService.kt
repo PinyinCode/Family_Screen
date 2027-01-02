@@ -333,8 +333,8 @@ class FamilyScreenService : Service() {
                         app.logger.warn(tag, "Bỏ qua PIN gửi từ Render; TV là nguồn PIN trung tâm.")
                     }
                     is WsIncomingEvent.TelegramGatewayStartRequested -> {
-                        app.telegramGatewayPoller.start()
-                        app.logger.info(tag, "Đã nhận yêu cầu bật Telegram Redirect Gateway trên TV này.")
+                        app.telegramGatewayCoordinator.start()
+                        app.logger.info(tag, "Đã nhận yêu cầu tham gia bầu chọn Telegram Gateway trên TV này.")
                     }
                     is WsIncomingEvent.TvPinChangeRequested -> {
                         val settings = app.settingsStore.getSnapshot()
