@@ -88,6 +88,9 @@ class TvLockOverlay(
     private var cooldownJob: Job? = null
     private var watchTickJob: Job? = null
     private var inactivityStandbyJob: Job? = null
+    private var directPinDialog: AlertDialog? = null
+    private var directPinTimeout: Runnable? = null
+    private var directPinCancel: (() -> Unit)? = null
 
     fun show(messageOverride: String? = null, startBlackout: Boolean = false) {
         scope.launch {
@@ -737,6 +740,87 @@ class TvLockOverlay(
                         }.create().also { showOverlayDialog(it) }
                 }
             }.create().also { showOverlayDialog(it) }
+    }
+
+    /**
+     * Shows a one-shot PIN change/recovery request initiated by an authorized Telegram user.
+     * The PIN is entered and confirmed only on the TV; it is never sent to Telegram.
+     */
+    fun showDirectPinRequest(recovery: Boolean, onResult: (String?, String) -> Unit) {
+        mainHandler.post {
+            directPinCancel?.invoke()
+            directPinDialog?.let { old ->
+                old.setOnDismissListener(null)
+                old.setOnCancelListener(null)
+                old.dismiss()
+            }
+            val first = EditText(context).apply {
+                hint = "PIN mới gồm 4 chữ số"
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                isSingleLine = true
+                filters = arrayOf(android.text.InputFilter.LengthFilter(4))
+            }
+            val confirm = EditText(context).apply {
+                hint = "Nhập lại PIN mới"
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                isSingleLine = true
+                filters = arrayOf(android.text.InputFilter.LengthFilter(4))
+            }
+            val fields = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(24, 8, 24, 0)
+                addView(first, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ))
+                addView(confirm, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ))
+            }
+            val dialog = AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle(if (recovery) "Khôi phục PIN qua Telegram" else "Đổi PIN qua Telegram")
+                .setMessage("Yêu cầu được gửi từ Telegram. Nhập PIN mới bằng remote và xác nhận ngay trên TV. Hộp thoại tự hết hạn sau 5 phút.")
+                .setView(fields)
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton("Xác nhận", null)
+                .create()
+            var completed = false
+            fun finish(pin: String?, result: String) {
+                if (completed) return
+                completed = true
+                directPinTimeout?.let(mainHandler::removeCallbacks)
+                directPinTimeout = null
+                if (directPinDialog === dialog) directPinDialog = null
+                directPinCancel = null
+                onResult(pin, result)
+            }
+            directPinCancel = { finish(null, "REPLACED") }
+            dialog.setOnCancelListener { finish(null, "CANCELLED") }
+            dialog.setOnDismissListener { if (!completed) finish(null, "CANCELLED") }
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val pin = first.text?.toString().orEmpty()
+                    val repeated = confirm.text?.toString().orEmpty()
+                    when {
+                        !PinSecurity.isValidPin(pin) -> first.error = "PIN phải gồm đúng 4 chữ số."
+                        repeated != pin -> confirm.error = "Hai lần nhập PIN không trùng nhau."
+                        else -> {
+                            finish(pin, "SUCCESS")
+                            dialog.dismiss()
+                        }
+                    }
+                }
+            }
+            val timeout = Runnable {
+                if (dialog.isShowing) {
+                    finish(null, "EXPIRED")
+                    dialog.dismiss()
+                }
+            }
+            directPinDialog = dialog
+            directPinTimeout = timeout
+            showOverlayDialog(dialog)
+            mainHandler.postDelayed(timeout, 5 * 60_000L)
+        }
     }
 
     private fun showOfflineRecoveryDialog() {
