@@ -232,11 +232,15 @@ class TvLockOverlay(
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP -> {
                     selectedRecoveryOption = (selectedRecoveryOption - 1).coerceAtLeast(0)
+                    list.setItemChecked(selectedRecoveryOption, true)
                     list.setSelection(selectedRecoveryOption)
+                    list.smoothScrollToPosition(selectedRecoveryOption)
                 }
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
                     selectedRecoveryOption = (selectedRecoveryOption + 1).coerceAtMost(1)
+                    list.setItemChecked(selectedRecoveryOption, true)
                     list.setSelection(selectedRecoveryOption)
+                    list.smoothScrollToPosition(selectedRecoveryOption)
                 }
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> Unit
                 KeyEvent.KEYCODE_DPAD_CENTER,
@@ -244,9 +248,9 @@ class TvLockOverlay(
                 KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                     if (repeatCount == 0) {
                         list.performItemClick(
-                            list.getChildAt(selectedRecoveryOption),
+                            list.getChildAt(selectedRecoveryOption) ?: list.adapter.getView(selectedRecoveryOption, null, list),
                             selectedRecoveryOption,
-                            list.getItemIdAtPosition(selectedRecoveryOption)
+                            list.adapter.getItemId(selectedRecoveryOption)
                         )
                     }
                 }
@@ -731,7 +735,7 @@ class TvLockOverlay(
         selectedRecoveryOption = 0
         val dialog = AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("Quên mã PIN")
-            .setItems(arrayOf("Khôi phục ngoại tuyến bằng mã riêng", "Xin duyệt khôi phục qua Telegram")) { _, which ->
+            .setSingleChoiceItems(arrayOf("Khôi phục ngoại tuyến bằng mã riêng", "Xin duyệt khôi phục qua Telegram"), 0) { _, which ->
                 recoveryOptionsDialog = null
                 if (which == 0) showOfflineRecoveryDialog() else promptOnlinePinReset()
             }
@@ -745,7 +749,9 @@ class TvLockOverlay(
             dialog.listView.apply {
                 isFocusable = true
                 isFocusableInTouchMode = true
+                choiceMode = android.widget.AbsListView.CHOICE_MODE_SINGLE
                 selectedRecoveryOption = 0
+                setItemChecked(selectedRecoveryOption, true)
                 setSelection(selectedRecoveryOption)
                 requestFocus()
             }
