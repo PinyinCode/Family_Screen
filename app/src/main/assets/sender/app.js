@@ -865,9 +865,9 @@
 
   async function handleLockTv(standby = false) {
     if (controlTransport === "telegram") {
-      shareTelegramDirect("lock");
+      shareTelegramDirect(standby ? "lockstandby" : "lock");
       setLockStatus(standby
-        ? "Đã mở chia sẻ lệnh khóa. Sau đó nhấn Tắt TV (Standby) để gửi lệnh thứ hai."
+        ? "Đã mở chia sẻ lệnh khóa + Standby. Chọn nhóm gia đình và nhấn Gửi."
         : "Đã mở chia sẻ lệnh khóa. Chọn nhóm gia đình và nhấn Gửi.");
       return;
     }
@@ -1191,6 +1191,7 @@
   el.galleryInput.addEventListener("change", (e) => handlePickedFile(e.target.files?.[0]));
   el.removePhotoBtn.addEventListener("click", clearSelectedPhoto);
   el.sendBtn.addEventListener("click", handleSend);
+  document.getElementById("direct-status-btn")?.addEventListener("click", () => shareTelegramDirect("status"));
   document.getElementById("transport-render-btn")?.addEventListener("click", () => setControlTransport("render"));
   document.getElementById("transport-telegram-btn")?.addEventListener("click", () => setControlTransport("telegram"));
   el.lockTvBtn?.addEventListener("click", () => handleLockTv(false));
