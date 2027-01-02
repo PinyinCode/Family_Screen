@@ -33,6 +33,7 @@ class TelegramGatewayCoordinator(
     @Volatile private var lastActiveGatewaySeenAt = 0L
     @Volatile private var activeGatewayId = ""
     @Volatile private var highestBotUpdateOffset = 0L
+    @Volatile private var conflictYieldUntilMs = 0L
 
     fun start() {
         if (job?.isActive == true) return
@@ -55,6 +56,13 @@ class TelegramGatewayCoordinator(
 
     fun onBotTokenConfigured() {
         start()
+    }
+
+    /** A Telegram 409 means another poller currently owns this bot token. Yield instead of fighting it. */
+    fun onPollConflict() {
+        conflictYieldUntilMs = System.currentTimeMillis() + CONFLICT_YIELD_MS
+        app.logger.warn("FS_TG_ELECTION", "Telegram báo 409 Conflict; TV này nhường quyền polling để Gateway đang hoạt động ổn định.")
+        app.telegramGatewayPoller.pauseForElection()
     }
 
     fun onIncomingMessage(message: TdApi.Message) {
@@ -193,6 +201,10 @@ class TelegramGatewayCoordinator(
         val ownId = app.settingsStore.getSnapshot().deviceId
         val now = System.currentTimeMillis()
         val priority = priorityList()
+        if (now < conflictYieldUntilMs) {
+            app.telegramGatewayPoller.pauseForElection()
+            return
+        }
         if (priority.isEmpty()) {
             app.telegramGatewayPoller.pauseForElection()
             return
@@ -268,6 +280,7 @@ class TelegramGatewayCoordinator(
         private const val HELLO_INTERVAL_MS = 60_000L
         private const val DISCOVERY_WINDOW_MS = 40_000L
         private const val STARTUP_ELECTION_GRACE_MS = 20_000L
+        private const val CONFLICT_YIELD_MS = 90_000L
         private const val ONLINE_WINDOW_MS = 75_000L
         private const val ACTIVE_GATEWAY_TIMEOUT_MS = 65_000L
     }
