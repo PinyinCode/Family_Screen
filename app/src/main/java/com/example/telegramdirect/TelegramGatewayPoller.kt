@@ -88,6 +88,14 @@ class TelegramGatewayPoller(
 
     fun isRunning(): Boolean = job?.isActive == true
 
+    fun currentUpdateOffset(): Long = prefs.getLong("update_offset", 0L)
+
+    fun advanceUpdateOffset(minimum: Long) {
+        if (minimum <= 0L) return
+        val current = currentUpdateOffset()
+        if (minimum > current) prefs.edit().putLong("update_offset", minimum).apply()
+    }
+
     private suspend fun pollLoop() {
         botToken = app.telegramDirectSecretStore.getBotToken().orEmpty()
         require(botToken.isNotBlank()) { "Chưa lưu Bot API Token trên TV Gateway." }
