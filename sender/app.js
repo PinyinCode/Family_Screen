@@ -890,6 +890,8 @@
   }
 
   let activePinResetRequestId = "";
+  let pinRecoveryDispatchInProgress = false;
+  let pinRecoveryDispatchedRequestId = "";
 
   async function refreshPinResetApproval() {
     if (!session?.senderToken || !el.pinResetApproval) return;
@@ -898,6 +900,7 @@
       if (state.status === "NONE" || state.status === "EXPIRED") {
         el.pinResetApproval.classList.add("hidden");
         activePinResetRequestId = "";
+        pinRecoveryDispatchedRequestId = "";
         return;
       }
       activePinResetRequestId = state.requestId || "";
@@ -910,11 +913,33 @@
       } else {
         const approved = state.status === "APPROVED";
         el.pinResetApprovalText.textContent = approved
-          ? "✅ Yêu cầu đã được duyệt ở " + (state.approvedBy === "WEB" ? "giao diện web" : "Telegram") + ". Không cần xác nhận lần nữa; TV có thể nhập PIN mới."
+          ? (state.requestedBy === "TV"
+            ? "✅ Đã duyệt. Lệnh nhập PIN mới đã được gửi đến TV."
+            : "✅ Đã duyệt ở " + (state.approvedBy === "WEB" ? "giao diện web" : "Telegram") + ". Đang chuyển yêu cầu nhập PIN mới đến TV...")
           : state.status === "REJECTED"
             ? "❌ Yêu cầu khôi phục PIN đã bị từ chối."
             : "Trạng thái yêu cầu: " + state.status;
         el.pinResetApprovalActions.classList.add("hidden");
+
+        // For requests started on the web, consume the one-time grant and send the TV command
+        // in the background. Never hold the recovery button or the rest of the UI while waiting.
+        if (approved && state.requestedBy === "WEB" && state.requestId &&
+            pinRecoveryDispatchedRequestId !== state.requestId && !pinRecoveryDispatchInProgress) {
+          pinRecoveryDispatchInProgress = true;
+          pinRecoveryDispatchedRequestId = state.requestId;
+          try {
+            const grant = await apiFetch("/api/tv/pin-reset-status");
+            if (grant.status !== "APPROVED" || !grant.resetToken) {
+              throw new Error("Đã duyệt nhưng quyền khôi phục đã hết hạn. Hãy gửi yêu cầu mới.");
+            }
+            await submitNewPin({ resetToken: grant.resetToken });
+          } catch (err) {
+            pinRecoveryDispatchedRequestId = "";
+            setLockStatus(err.message || "Không gửi được lệnh khôi phục đến TV.", true);
+          } finally {
+            pinRecoveryDispatchInProgress = false;
+          }
+        }
       }
     } catch (_) {
       // Keep the panel quiet during temporary network loss; next poll retries.
@@ -934,7 +959,9 @@
       setLockStatus(result.alreadyDecided
         ? "Yêu cầu đã được xác nhận ở nơi khác. Không cần xác nhận lại."
         : decision === "APPROVE"
-          ? "Đã duyệt khôi phục PIN. Telegram đã được thông báo; TV có thể nhập PIN mới."
+          ? (result.tvCommandSent
+            ? "Đã duyệt và gửi lệnh nhập PIN mới đến TV."
+            : "Đã duyệt khôi phục PIN. Đang chuyển quyền cho thiết bị yêu cầu...")
           : "Đã từ chối khôi phục PIN. Telegram đã được thông báo.");
       await refreshPinResetApproval();
     } catch (err) {
@@ -950,25 +977,15 @@
     if (!session?.senderToken) return;
     if (!confirm("Gửi yêu cầu khôi phục PIN để gia đình xác nhận trên giao diện web hoặc Telegram? Chỉ cần một bên duyệt.")) return;
     el.pinRecoveryBtn.disabled = true;
+    setLockStatus("Đang gửi yêu cầu khôi phục PIN...");
     try {
       const request = await apiFetch("/api/tv/pin-reset-request", { method: "POST" });
       setLockStatus(request.status === "APPROVED"
-        ? "Yêu cầu đã được duyệt. Đang lấy quyền đặt PIN mới..."
-        : "Đã gửi yêu cầu. Hãy duyệt trong nhóm Telegram gia đình; ứng dụng đang chờ phản hồi.");
-      const deadline = Date.now() + 10 * 60 * 1000;
-      while (Date.now() < deadline) {
-        await new Promise(resolve => setTimeout(resolve, 4000));
-        const status = await apiFetch("/api/tv/pin-reset-status");
-        if (status.status === "APPROVED" && status.resetToken) {
-          await submitNewPin({ resetToken: status.resetToken });
-          return;
-        }
-        if (status.status === "REJECTED") throw new Error("Nhóm gia đình đã từ chối yêu cầu khôi phục PIN.");
-        if (status.status === "EXPIRED") throw new Error("Yêu cầu khôi phục PIN đã hết hạn.");
-      }
-      throw new Error("Hết thời gian chờ duyệt Telegram. Hãy gửi yêu cầu mới nếu cần.");
+        ? "Yêu cầu đã được duyệt. Đang chuyển lệnh nhập PIN mới đến TV..."
+        : "Đã gửi yêu cầu xác nhận. Giao diện vẫn sử dụng bình thường; TV sẽ nhận lệnh sau khi được duyệt.");
+      await refreshPinResetApproval();
     } catch (err) {
-      setLockStatus(err.message, true);
+      setLockStatus(err.message || "Không gửi được yêu cầu khôi phục PIN.", true);
     } finally {
       el.pinRecoveryBtn.disabled = false;
     }
