@@ -168,13 +168,15 @@ class TelegramGatewayPoller(
             command == "/mode" -> showMode(chatId)
             command == "/menu" || command == "/start" -> showMainMenu(chatId)
             command == "/history" || command == "/audit" -> relayAction("history", targetId, groupId, chatId, "")
+            command == "/pin" -> sendActionConfirmation(chatId, "pin", targetId)
+            command == "/pinreset" -> sendActionConfirmation(chatId, "pinreset", targetId)
             command == "/lock" -> sendActionConfirmation(chatId, "lock", targetId)
             command == "/unlock" -> sendActionConfirmation(chatId, "unlock", targetId)
             command == "/standby" -> sendActionConfirmation(chatId, "standby", targetId)
             command == "/lockstandby" -> sendActionConfirmation(chatId, "lockstandby", targetId)
             command.startsWith("/send ") -> relayMessage(command.removePrefix("/send ").trim(), targetId, groupId, chatId)
             command.startsWith("/") && type != "private" -> Unit
-            command.startsWith("/") -> sendMessage(chatId, "Lệnh hỗ trợ: /status, /history, /lock, /unlock, /standby, /lockstandby, /send nội dung.")
+            command.startsWith("/") -> sendMessage(chatId, "Lệnh hỗ trợ: /status, /history, /pin, /pinreset, /lock, /unlock, /standby, /lockstandby, /send nội dung.")
             type == "private" -> relayMessage(command, targetId, groupId, chatId)
         }
     }
@@ -241,6 +243,8 @@ class TelegramGatewayPoller(
         val keyboard = JSONObject().put("inline_keyboard", JSONArray()
             .put(JSONArray().put(JSONObject().put("text", "🔒 Khóa TV").put("callback_data", "ask:lock"))
                 .put(JSONObject().put("text", "🔓 Mở khóa").put("callback_data", "ask:unlock")))
+            .put(JSONArray().put(JSONObject().put("text", "🔢 Đổi PIN").put("callback_data", "ask:pin"))
+                .put(JSONObject().put("text", "♻️ Khôi phục PIN").put("callback_data", "ask:pinreset")))
             .put(JSONArray().put(JSONObject().put("text", "🌙 Standby").put("callback_data", "ask:standby"))
                 .put(JSONObject().put("text", "🔒 + Standby").put("callback_data", "ask:lockstandby")))
             .put(JSONArray().put(JSONObject().put("text", "📺 Đổi TV đích").put("callback_data", "picktv")))
@@ -296,7 +300,7 @@ class TelegramGatewayPoller(
             }
             data.startsWith("ask:") -> {
                 val action = data.removePrefix("ask:")
-                if (action !in setOf("lock", "unlock", "standby", "lockstandby")) {
+                if (action !in setOf("lock", "unlock", "standby", "lockstandby", "pin", "pinreset")) {
                     answerCallback(callbackId, "Thao tác không hỗ trợ.")
                     return
                 }
@@ -368,14 +372,16 @@ class TelegramGatewayPoller(
             "lockstandby" -> listOf("lock", "off", "confirm-off")
             "status" -> listOf("status")
             "history" -> listOf("history")
+            "pin" -> listOf("pin")
+            "pinreset" -> listOf("pinreset")
             else -> {
                 answerCallback(callbackId, "Thao tác không hỗ trợ.")
                 return
             }
         }
         runCatching {
-            if (action == "status" || action == "history") {
-                val key = if (action == "status") "status" else "history"
+            if (action == "status" || action == "history" || action == "pin" || action == "pinreset") {
+                val key = if (action == "status") "status" else if (action == "history") "history" else "pin"
                 prefs.edit()
                     .putLong("${key}_chat_$targetId", replyChat)
                     .putLong("${key}_requested_$targetId", System.currentTimeMillis())
@@ -389,6 +395,7 @@ class TelegramGatewayPoller(
             answerCallback(callbackId, if (action == "status") "Đã hỏi trực tiếp TV $targetId." else "Đã chuyển lệnh đến $targetId.")
             if (action == "status") sendMessage(replyChat, "Đã hỏi trực tiếp TV $targetId. Đang chờ phản hồi trạng thái…")
             if (action == "history") sendMessage(replyChat, "Đã yêu cầu lịch sử trực tiếp từ TV $targetId. Đang chờ TV gửi dữ liệu…")
+            if (action == "pin" || action == "pinreset") sendMessage(replyChat, "Đã chuyển yêu cầu ${if (action == "pin") "đổi PIN" else "khôi phục PIN"} đến TV $targetId. PIN chỉ nhập trên TV, không gửi qua Telegram.")
             if (action == "lockstandby") sendMessage(replyChat, "Đã gửi lệnh khóa. Muốn tắt màn hình, gửi tiếp lệnh Standby.")
         }.onFailure {
             answerCallback(callbackId, "Không gửi được lệnh: ${it.message}")
@@ -401,9 +408,10 @@ class TelegramGatewayPoller(
         val text = message.optString("text").trim()
         val isStatus = text.startsWith("TV:")
         val isHistory = text.startsWith("📺 LỊCH SỬ TV")
-        if (!isStatus && !isHistory) return
+        val isPin = text.startsWith("🔐 PIN DIRECT TV")
+        if (!isStatus && !isHistory && !isPin) return
         val targetId = Regex("\\((TV-[A-Z0-9]{8})\\)").find(text)?.groupValues?.getOrNull(1) ?: return
-        val key = if (isStatus) "status" else "history"
+        val key = if (isStatus) "status" else if (isHistory) "history" else "pin"
         val requestedAt = prefs.getLong("${key}_requested_$targetId", 0L)
         val replyChat = prefs.getLong("${key}_chat_$targetId", 0L)
         val now = System.currentTimeMillis()
@@ -414,11 +422,13 @@ class TelegramGatewayPoller(
             .remove("${key}_requested_$targetId")
             .remove("${key}_chat_$targetId")
             .apply()
-        val heading = if (isStatus) "📺 Trạng thái" else "📚 Lịch sử"
+        val heading = if (isStatus) "📺 Trạng thái" else if (isHistory) "📚 Lịch sử" else "🔐 PIN"
         sendMessage(replyChat, "$heading phản hồi trực tiếp từ TV $targetId:\n$text")
     }
 
     private fun actionLabel(action: String) = when (action) {
+        "pin" -> "đổi PIN trên TV"
+        "pinreset" -> "khôi phục PIN trên TV"
         "lock" -> "khóa TV"
         "unlock" -> "mở khóa TV"
         "standby" -> "Standby TV"
