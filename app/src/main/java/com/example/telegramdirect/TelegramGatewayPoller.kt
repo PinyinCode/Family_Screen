@@ -153,6 +153,16 @@ class TelegramGatewayPoller(
         if (raw.isBlank()) return
         val targetId = prefs.getString("target_$userId", null) ?: app.settingsStore.getSnapshot().deviceId
         val command = raw.replace(Regex("^/([a-zA-Z0-9_]+)@[^\\s]+"), "/$1")
+        val composeKey = "compose_until_${userId}_${chatId}"
+        val composeUntil = prefs.getLong(composeKey, 0L)
+        if (!command.startsWith("/") && composeUntil >= System.currentTimeMillis()) {
+            prefs.edit().remove(composeKey).apply()
+            relayMessage(raw, targetId, groupId, chatId)
+            return
+        }
+        if (composeUntil > 0L && composeUntil < System.currentTimeMillis()) {
+            prefs.edit().remove(composeKey).apply()
+        }
         when {
             command == "/status" -> relayAction("status", targetId, groupId, chatId, "")
             command == "/tv" -> showDevicePicker(chatId, userId)
@@ -326,8 +336,12 @@ class TelegramGatewayPoller(
             data == "status" -> relayAction("status", targetId, groupId, chatId, callbackId)
             data == "history" || data == "audit" -> relayAction("history", targetId, groupId, chatId, callbackId)
             data == "compose" -> {
-                answerCallback(callbackId, "Gửi nội dung tin nhắn cho Bot.")
-                sendMessage(chatId, "Hãy gửi nội dung cần hiển thị trên TV tại đây, hoặc dùng /send nội dung.")
+                prefs.edit().putLong("compose_until_${userId}_${chatId}", System.currentTimeMillis() + 5 * 60_000L).apply()
+                answerCallback(callbackId, "Nhập nội dung tin nhắn.")
+                sendMessage(chatId, "Nhập nội dung cần hiển thị trên TV rồi nhấn Gửi. Tin nhắn sẽ được chuyển đến $targetId.", JSONObject()
+                    .put("force_reply", true)
+                    .put("input_field_placeholder", "Nhập tin nhắn gửi đến TV…")
+                    .put("selective", true))
             }
             data == "settings" -> { answerCallback(callbackId, "Cài đặt"); showSettings(chatId) }
             data == "controlmode" -> { answerCallback(callbackId, "Chế độ điều khiển"); showMode(chatId) }
