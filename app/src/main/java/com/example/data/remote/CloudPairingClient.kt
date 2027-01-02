@@ -398,9 +398,11 @@ class CloudPairingClient {
         pinHash: String,
         pinVersion: Long,
         canStandby: Boolean
-    ) = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(Dispatchers.IO) {
         val httpBase = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
-        if (httpBase.isBlank() || deviceToken.isBlank()) return@withContext
+        if (httpBase.isBlank() || deviceToken.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Thiếu địa chỉ máy chủ hoặc mã ghép nối TV."))
+        }
         runCatching {
             val payload = JSONObject()
                 .put("locked", locked)
@@ -413,11 +415,13 @@ class CloudPairingClient {
                 .put("canStandby", canStandby)
                 .toString()
             val req = Request.Builder()
-                .url("$httpBase/api/tv/state")
-                .addHeader("Authorization", "Bearer $deviceToken")
+                .url("$" + "httpBase/api/tv/state")
+                .addHeader("Authorization", "Bearer $" + "deviceToken")
                 .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
-            syncClient.newCall(req).execute().use { _ -> }
+            syncClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) error("Không đồng bộ được trạng thái/PIN lên Render (HTTP $" + "{" + "res.code" + "}).")
+            }
         }
     }
 
