@@ -143,7 +143,7 @@ class TelegramGatewayPoller(
         // The TV's TDLib account replies in the family group. Forward a matching
         // pending status reply to the Bot chat that initiated the request.
         if (userId !in allowedUsers) {
-            if (type == "group" || type == "supergroup") relayTvStatusReply(message, groupId)
+            if (type == "group" || type == "supergroup") relayTvReply(message, groupId)
             return
         }
         val messageDate = message.optLong("date", 0L)
@@ -167,14 +167,14 @@ class TelegramGatewayPoller(
             command == "/settings" -> showSettings(chatId)
             command == "/mode" -> showMode(chatId)
             command == "/menu" || command == "/start" -> showMainMenu(chatId)
-            command == "/history" || command == "/audit" -> sendMessage(chatId, "Lịch sử và nhật ký cần Render Server. Hãy chuyển về Render để xem.", renderKeyboard())
+            command == "/history" || command == "/audit" -> relayAction("history", targetId, groupId, chatId, "")
             command == "/lock" -> sendActionConfirmation(chatId, "lock", targetId)
             command == "/unlock" -> sendActionConfirmation(chatId, "unlock", targetId)
             command == "/standby" -> sendActionConfirmation(chatId, "standby", targetId)
             command == "/lockstandby" -> sendActionConfirmation(chatId, "lockstandby", targetId)
             command.startsWith("/send ") -> relayMessage(command.removePrefix("/send ").trim(), targetId, groupId, chatId)
             command.startsWith("/") && type != "private" -> Unit
-            command.startsWith("/") -> sendMessage(chatId, "Lệnh hỗ trợ: /status, /lock, /unlock, /standby, /lockstandby, /send nội dung.")
+            command.startsWith("/") -> sendMessage(chatId, "Lệnh hỗ trợ: /status, /history, /lock, /unlock, /standby, /lockstandby, /send nội dung.")
             type == "private" -> relayMessage(command, targetId, groupId, chatId)
         }
     }
@@ -319,6 +319,7 @@ class TelegramGatewayPoller(
             }
             data == "fscancel" || data == "cancel" -> answerCallback(callbackId, "Đã hủy.")
             data == "status" -> relayAction("status", targetId, groupId, chatId, callbackId)
+            data == "history" || data == "audit" -> relayAction("history", targetId, groupId, chatId, callbackId)
             data == "compose" -> {
                 answerCallback(callbackId, "Gửi nội dung tin nhắn cho Bot.")
                 sendMessage(chatId, "Hãy gửi nội dung cần hiển thị trên TV tại đây, hoặc dùng /send nội dung.")
@@ -369,16 +370,18 @@ class TelegramGatewayPoller(
             "standby" -> listOf("off", "confirm-off")
             "lockstandby" -> listOf("lock", "off", "confirm-off")
             "status" -> listOf("status")
+            "history" -> listOf("history")
             else -> {
                 answerCallback(callbackId, "Thao tác không hỗ trợ.")
                 return
             }
         }
         runCatching {
-            if (action == "status") {
+            if (action == "status" || action == "history") {
+                val key = if (action == "status") "status" else "history"
                 prefs.edit()
-                    .putLong("status_chat_$targetId", replyChat)
-                    .putLong("status_requested_$targetId", System.currentTimeMillis())
+                    .putLong("${key}_chat_$targetId", replyChat)
+                    .putLong("${key}_requested_$targetId", System.currentTimeMillis())
                     .apply()
             }
             commands.forEach { command ->
@@ -387,30 +390,35 @@ class TelegramGatewayPoller(
             }
         }.onSuccess {
             answerCallback(callbackId, if (action == "status") "Đã hỏi trực tiếp TV $targetId." else "Đã chuyển lệnh đến $targetId.")
-            if (action == "status") sendMessage(replyChat, "Đã gửi yêu cầu đến TV $targetId. Đang chờ chính TV phản hồi trạng thái…")
+            if (action == "status") sendMessage(replyChat, "Đã hỏi trực tiếp TV $targetId. Đang chờ phản hồi trạng thái…")
+            if (action == "history") sendMessage(replyChat, "Đã yêu cầu lịch sử trực tiếp từ TV $targetId. Đang chờ TV gửi dữ liệu…")
             if (action == "lockstandby") sendMessage(replyChat, "Đã gửi lệnh khóa. Muốn tắt màn hình, gửi tiếp lệnh Standby.")
         }.onFailure {
             answerCallback(callbackId, "Không gửi được lệnh: ${it.message}")
         }
     }
 
-    private suspend fun relayTvStatusReply(message: JSONObject, groupId: Long) {
+    private suspend fun relayTvReply(message: JSONObject, groupId: Long) {
         val chat = message.optJSONObject("chat") ?: return
         if (chat.optLong("id") != groupId) return
         val text = message.optString("text").trim()
-        if (!text.startsWith("TV:")) return
+        val isStatus = text.startsWith("TV:")
+        val isHistory = text.startsWith("📺 LỊCH SỬ TV")
+        if (!isStatus && !isHistory) return
         val targetId = Regex("\\((TV-[A-Z0-9]{8})\\)").find(text)?.groupValues?.getOrNull(1) ?: return
-        val requestedAt = prefs.getLong("status_requested_$targetId", 0L)
-        val replyChat = prefs.getLong("status_chat_$targetId", 0L)
+        val key = if (isStatus) "status" else "history"
+        val requestedAt = prefs.getLong("${key}_requested_$targetId", 0L)
+        val replyChat = prefs.getLong("${key}_chat_$targetId", 0L)
         val now = System.currentTimeMillis()
         val messageAt = message.optLong("date", 0L) * 1000L
-        if (requestedAt <= 0L || replyChat == 0L || now - requestedAt > 45_000L ||
+        if (requestedAt <= 0L || replyChat == 0L || now - requestedAt > 90_000L ||
             messageAt < requestedAt - 2_000L || messageAt > now + 30_000L) return
         prefs.edit()
-            .remove("status_requested_$targetId")
-            .remove("status_chat_$targetId")
+            .remove("${key}_requested_$targetId")
+            .remove("${key}_chat_$targetId")
             .apply()
-        sendMessage(replyChat, "📺 Trạng thái phản hồi trực tiếp từ TV $targetId:\\n$text")
+        val heading = if (isStatus) "📺 Trạng thái" else "📚 Lịch sử"
+        sendMessage(replyChat, "$heading phản hồi trực tiếp từ TV $targetId:\n$text")
     }
 
     private fun actionLabel(action: String) = when (action) {
