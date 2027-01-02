@@ -215,6 +215,13 @@ class FamilyScreenApp : Application() {
             }
         )
         localSenderStore = LocalSenderStore(this)
+        // Rolling storage cleanup: keep only recent app message history and uploaded media.
+        appScope.launch {
+            runCatching { database.messageDao().pruneToLatest(MAX_STORED_MESSAGES) }
+                .onFailure { logger.warn("FS_STORAGE", "Chưa dọn được lịch sử tin nhắn cũ: ${it.message}") }
+            runCatching { localSenderStore.cleanupOldMedia() }
+                .onFailure { logger.warn("FS_STORAGE", "Chưa dọn được ảnh tạm cũ: ${it.message}") }
+        }
         localHttpServer = LocalHttpServer(
             context = this,
             settingsStore = settingsStore,
@@ -223,6 +230,7 @@ class FamilyScreenApp : Application() {
             getRecentMessages = { database.messageDao().getRecentMessages().map { it.toDomain() } },
             onMessageReceived = { msg ->
                 database.messageDao().insertIgnore(com.example.data.local.MessageEntity.fromDomain(msg))
+                database.messageDao().pruneToLatest(MAX_STORED_MESSAGES)
                 val settings = settingsStore.getSnapshot()
                 val effectiveDuration = (msg.durationSeconds ?: settings.overlayDurationSeconds).coerceIn(5, 3600)
                 messageGate.submit(msg) {
@@ -509,6 +517,7 @@ class FamilyScreenApp : Application() {
                 database.messageDao().insertIgnore(
                     com.example.data.local.MessageEntity.fromDomain(message)
                 )
+                database.messageDao().pruneToLatest(MAX_STORED_MESSAGES)
                 val current = settingsStore.getSnapshot()
                 // Reuse the normal gate/overlay behavior. Its acknowledgement callback
                 // explicitly excludes tg-direct messages, so this path never calls Render.
