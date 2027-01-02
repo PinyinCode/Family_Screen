@@ -1025,8 +1025,20 @@
     el.tvPinInput.value = "";
     el.pinFormWrap.classList.add("hidden");
     updateTvPill(Boolean(res.tvOnline), undefined, res);
-    setLockStatus("Đã gửi yêu cầu đến TV. Hãy nhập và xác nhận PIN ngay trên màn hình TV trong 5 phút.");
-    return true;
+    setLockStatus("Đã gửi yêu cầu đến TV. Đang chờ TV xác nhận và lưu PIN...");
+    const deadline = Date.now() + 5 * 60 * 1000;
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 2500));
+      const status = await apiFetch("/api/tv/pin-change-status?requestId=" + encodeURIComponent(res.requestId));
+      if (status.status === "COMPLETED") {
+        setLockStatus("TV đã xác nhận và lưu PIN mới thành công.");
+        return true;
+      }
+      if (status.status === "EXPIRED" || status.status === "NOT_FOUND") {
+        throw new Error("Yêu cầu đổi PIN đã hết hạn hoặc TV chưa xác nhận.");
+      }
+    }
+    throw new Error("Hết 5 phút chờ TV xác nhận đổi PIN.");
   }
 
   async function handleSavePin() {
