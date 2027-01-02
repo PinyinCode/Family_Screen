@@ -34,17 +34,6 @@
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
-    <!-- Chỉ dùng khi con bấm ghi âm trên màn hình trả lời. -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-feature
-        android:name="android.hardware.microphone"
-        android:required="false" />
-    <queries>
-        <intent>
-            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
-        </intent>
-    </queries>
-
     <!-- Support both Android TV (Leanback) and phone/emulator previews -->
     <uses-feature
         android:name="android.software.leanback"
