@@ -495,16 +495,11 @@ function registerTelegram(app, deps) {
 
   async function reconcileWebhookOwnership() {
     const state = deps.getState();
-    const owner = String(state.telegramUpdateOwner || "RENDER");
-    const heartbeat = Number(state.telegramGatewayHeartbeatAtMs || 0);
-    if (owner === "GATEWAY" && Date.now() - heartbeat < 30_000) return;
-    if (owner === "GATEWAY") {
-      state.telegramUpdateOwner = "RENDER";
-      state.telegramGatewayHeartbeatAtMs = 0;
-      webhookRegistered = false;
-      await deps.saveStateNow();
-      deps.addAudit("TELEGRAM_GATEWAY_TIMEOUT", "Gateway mất heartbeat; Render tự nhận lại webhook.");
-    }
+    // Direct mode is persisted in Render's own state when selected through the Bot.
+    // Do not reclaim the Bot webhook on process restart: the TV Gateway owns getUpdates
+    // and Render must not steal updates merely because it restarted.
+    const directSelected = Object.values(state.telegramControlModes || {}).some(mode => String(mode).toUpperCase() === "DIRECT");
+    if (directSelected || String(state.telegramUpdateOwner || "") === "GATEWAY") return;
     if (webhookRegistered) return;
     try { await registerRenderWebhook(); }
     catch (error) { console.error("[Telegram] Webhook setup failed for " + new URL(base).hostname + ":", error.message); }
@@ -523,6 +518,8 @@ function registerTelegram(app, deps) {
       return res.json({ ok: true, owner: "GATEWAY", heartbeatAtMs: state.telegramGatewayHeartbeatAtMs });
     }
     if (action === "release") {
+      const userId = String((req.body && req.body.userId) || "");
+      if (userId && allowed.has(userId)) controlModeMap()[userId] = "RENDER";
       state.telegramUpdateOwner = "RENDER";
       state.telegramGatewayHeartbeatAtMs = 0;
       webhookRegistered = false;
