@@ -122,6 +122,7 @@ class FamilyScreenApp : Application() {
             verifyRecoveryCode = { code -> settingsStore.verifyRecoveryCode(code) },
             onOnlinePinReset = { pin -> resetPinViaTelegram(pin) },
             onOnlinePinResetApproval = { requestPinResetApproval() },
+            onOnlinePinResetCancelled = { notifyPinResetApprovalCancelled() },
             onPinRecovered = { code, pin ->
                 if (settingsStore.consumeRecoveryCode(code)) updatePinFromTv(pin, syncToCloud = false)
                 else logger.warn("FS_LOCK", "Mã khôi phục đã hết hiệu lực trước khi lưu PIN mới.")
@@ -729,6 +730,21 @@ class FamilyScreenApp : Application() {
                 pendingPinResetDecision = null
             }
         }
+    }
+
+    suspend fun notifyPinResetApprovalCancelled() {
+        val current = settingsStore.getSnapshot()
+        val message =
+            "🚫 ĐÃ HỦY YÊU CẦU KHÔI PHỤC PIN FAMILY SCREEN\\n" +
+            "TV: ${current.deviceName} (${current.deviceId})\\n" +
+            "Yêu cầu đã được hủy trực tiếp trên TV. Mã xác nhận cũ không còn hiệu lực; không cần duyệt yêu cầu này."
+        telegramDirectClient.sendConfiguredGroupMessage(message)
+            .onSuccess {
+                logger.info("FS_TG_DIRECT", "Đã gửi thông báo hủy yêu cầu khôi phục PIN lên Telegram.")
+            }
+            .onFailure {
+                logger.warn("FS_TG_DIRECT", "Không gửi được thông báo hủy yêu cầu khôi phục PIN: ${it.message}")
+            }
     }
 
     suspend fun resetPinViaTelegram(pin: String): Result<Unit> {
