@@ -1021,7 +1021,6 @@ class TvLockOverlay(
         description: String,
         onComplete: (String?) -> Unit
     ) {
-        mainHandler.post {
             activePinPadDialog?.takeIf { it.isShowing }?.dismiss()
             activePinPadBuffer.clear()
             activePinPadFirstValue = ""
@@ -1133,7 +1132,6 @@ class TvLockOverlay(
                 if (activePinPadDialog === dialog) clearPinPadStateLocked()
             }
             showOverlayDialog(dialog)
-        }
     }
 
     private fun clearPinPadStateLocked() {
