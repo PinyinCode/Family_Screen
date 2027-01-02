@@ -47,6 +47,21 @@ class TelegramDirectCommandParserTest {
         assertEquals("Nhắc con học bài nhé", command.message)
     }
 
+    @Test fun acceptsDirectRenameUpdateAndDismissCommands() {
+        val rename = parse(text = "/fs rename TV-ABC12345 Phòng học")
+            as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.RENAME, rename.command.action)
+        assertEquals("Phòng học", rename.command.message)
+
+        val update = parse(text = "/fs update TV-ABC12345")
+            as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.UPDATE, update.command.action)
+
+        val dismiss = parse(text = "/fs dismiss TV-ABC12345")
+            as TelegramDirectCommandParser.Result.Accepted
+        assertEquals(TelegramDirectCommandParser.Action.DISMISS, dismiss.command.action)
+    }
+
     @Test fun rejectsWrongGroupAndUnknownSender() {
         assertEquals(TelegramDirectCommandParser.Rejection.WRONG_GROUP,
             (parse(chatId = -100999L) as TelegramDirectCommandParser.Result.Rejected).reason)
