@@ -326,7 +326,32 @@ class FamilyScreenService : Service() {
                         app.standbyTv(requestedAtMs = event.requestedAtMs)
                     }
                     is WsIncomingEvent.TvPinUpdated -> {
-                        app.updatePinHashFromRemote(event.salt, event.hash, event.version)
+                        // Legacy event retained for compatibility; cloud PIN values are no longer authoritative.
+                        app.logger.warn(tag, "Bỏ qua PIN gửi từ Render; TV là nguồn PIN trung tâm.")
+                    }
+                    is WsIncomingEvent.TvPinChangeRequested -> {
+                        val settings = app.settingsStore.getSnapshot()
+                        if (!WatchSessionTracker.isScreenOn() ||
+                            !com.example.service.PermissionHelper.canDrawOverlays(this@FamilyScreenService)
+                        ) {
+                            app.logger.warn(tag, "Từ chối yêu cầu đổi PIN từ xa vì TV đang tắt hoặc thiếu quyền hiển thị.")
+                        } else {
+                            app.tvLockOverlay.showDirectPinRequest(event.recovery) { pin, result ->
+                                serviceScope.launch {
+                                    val message = when (result) {
+                                        "SUCCESS" -> runCatching { app.updatePinFromTv(pin.orEmpty()) }
+                                            .fold(
+                                                onSuccess = { "Đã đổi PIN thành công trên TV " + settings.deviceName + "." },
+                                                onFailure = { "Không lưu được PIN trên TV " + settings.deviceName + ": " + it.message }
+                                            )
+                                        "EXPIRED" -> "Yêu cầu đổi PIN trên TV " + settings.deviceName + " đã hết hạn."
+                                        "REPLACED" -> "Yêu cầu đổi PIN trên TV " + settings.deviceName + " đã bị thay thế."
+                                        else -> "Yêu cầu đổi PIN trên TV " + settings.deviceName + " đã bị hủy."
+                                    }
+                                    app.logger.info(tag, message)
+                                }
+                            }
+                        }
                     }
                 }
             }
