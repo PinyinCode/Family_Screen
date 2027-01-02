@@ -1,11 +1,14 @@
 package com.example.reply
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +51,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Màn hình trả lời Telegram bằng câu xác nhận hoặc nhập nội dung qua bàn phím TV. */
+/** Màn hình trả lời Telegram bằng câu xác nhận, giọng nói hoặc bàn phím TV. */
 class ReplyActivity : ComponentActivity() {
     private enum class Step { Choose, Type, Sending }
 
@@ -56,6 +59,28 @@ class ReplyActivity : ComponentActivity() {
     private var notice by mutableStateOf("")
     private var original by mutableStateOf("")
     private var replyText by mutableStateOf("")
+    private var waitingForSpeech = false
+
+    private val speechLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        waitingForSpeech = false
+        val spokenText = if (result.resultCode == RESULT_OK) {
+            result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()?.trim().orEmpty()
+        } else {
+            ""
+        }
+        if (spokenText.isNotBlank()) {
+            replyText = spokenText.take(500)
+            notice = "Đã nhận dạng. Con có thể sửa nội dung trước khi gửi."
+            step = Step.Type
+        } else {
+            notice = "Chưa nhận được nội dung giọng nói. Con có thể thử lại hoặc nhập bằng bàn phím."
+            step = Step.Choose
+        }
+        restartIdleTimer()
+    }
 
     private val app get() = application as FamilyScreenApp
     private var idleJob: Job? = null
@@ -74,20 +99,45 @@ class ReplyActivity : ComponentActivity() {
 
     override fun onUserInteraction() {
         super.onUserInteraction()
-        restartIdleTimer()
+        if (!waitingForSpeech) restartIdleTimer()
     }
 
     private fun restartIdleTimer() {
         idleJob?.cancel()
+        if (waitingForSpeech) return
         idleJob = lifecycleScope.launch {
             delay(IDLE_TIMEOUT_MS)
             if (step != Step.Sending) finish()
         }
     }
 
+    private fun startVoiceInput() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "vi-VN")
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Hãy nói nội dung muốn gửi cho bố mẹ")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        waitingForSpeech = true
+        idleJob?.cancel()
+        try {
+            speechLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            waitingForSpeech = false
+            notice = "TV không có dịch vụ nhận dạng giọng nói. Con hãy nhập bằng bàn phím."
+            restartIdleTimer()
+        } catch (_: Exception) {
+            waitingForSpeech = false
+            notice = "Không mở được nhận dạng giọng nói trên TV. Con hãy nhập bằng bàn phím."
+            restartIdleTimer()
+        }
+    }
+
     override fun onStop() {
         super.onStop()
-        finish()
+        if (!waitingForSpeech) finish()
     }
 
     override fun onDestroy() {
@@ -143,6 +193,7 @@ class ReplyActivity : ComponentActivity() {
                     when (step) {
                         Step.Choose -> {
                             Choice("Đã nhận được", filled = true, focusFirst = true) { send("Đã nhận được") }
+                            Choice("Nhập bằng giọng nói") { startVoiceInput() }
                             Choice("Nhập bằng bàn phím") {
                                 replyText = ""
                                 step = Step.Type
