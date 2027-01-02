@@ -148,7 +148,7 @@ fun SettingsScreen(
     var telegramApiHashInput by remember { mutableStateOf("") }
     var telegramApiError by remember { mutableStateOf<String?>(null) }
     var telegramApiSaved by remember { mutableStateOf(false) }
-    var showTelegramApiHash by remember { mutableStateOf(false) }
+    var showTelegramApiHash by remember { mutableStateOf(true) }
     var telegramGatewayTokenInput by remember { mutableStateOf("") }
     var telegramGatewayTokenError by remember { mutableStateOf<String?>(null) }
     var telegramGatewayTokenSaved by remember { mutableStateOf(false) }
@@ -876,7 +876,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                             onValueChange = { telegramGatewayTokenInput = it.trim(); telegramGatewayTokenError = null; telegramGatewayTokenSaved = false },
                             label = { Text("TELEGRAM_BOT_TOKEN") },
                             singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
+                            visualTransformation = VisualTransformation.None,
                             keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
                             modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings_telegram_gateway_bot_token")
                         )
