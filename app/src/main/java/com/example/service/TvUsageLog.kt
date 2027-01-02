@@ -74,6 +74,7 @@ class TvUsageLog(private val maxSessions: Int = 300) {
             val p = line.split(',').mapNotNull { it.toLongOrNull() }
             if (p.size == 4) items.add(TvUsageSession(p[0], p[1], p[2].takeIf { it >= 0 }, p[3]))
         }
+        while (items.size > maxSessions) items.removeAt(0)
     }
 
     companion object {
