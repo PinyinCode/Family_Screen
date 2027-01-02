@@ -51,6 +51,7 @@ class SettingsStore(private val context: Context) {
         val TELEGRAM_DIRECT_REPLAY_KEYS = stringPreferencesKey("telegram_direct_replay_keys")
         val DEVICE_NAME_SYNC_PENDING = booleanPreferencesKey("device_name_sync_pending")
         val DEVICE_NAME_VERSION = longPreferencesKey("device_name_version")
+        val TV_LOCK_PIN_SYNC_PENDING = booleanPreferencesKey("tv_lock_pin_sync_pending")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -252,6 +253,13 @@ class SettingsStore(private val context: Context) {
         }
         return getSnapshot()
     }
+
+    suspend fun setLockPinSyncPending(pending: Boolean) {
+        context.settingsDataStore.edit { it[Keys.TV_LOCK_PIN_SYNC_PENDING] = pending }
+    }
+
+    suspend fun isLockPinSyncPending(): Boolean =
+        context.settingsDataStore.data.first()[Keys.TV_LOCK_PIN_SYNC_PENDING] ?: false
 
     suspend fun setLockPin(
         pin: String,
