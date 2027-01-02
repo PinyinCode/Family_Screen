@@ -655,7 +655,7 @@
     if (el.pairSubmitBtn) el.pairSubmitBtn.disabled = direct;
     if (pairModeBtn) pairModeBtn.classList.toggle("hidden", !direct || Boolean(session?.directOnly));
     if (note) note.textContent = direct
-      ? "Telegram Direct không dùng Render/Cloudflare. Có thể gửi trạng thái, khóa/mở khóa, Standby, nhắn văn bản, đổi tên, đóng thông báo và cập nhật TV. Mỗi lần gửi phải chọn nhóm Telegram rồi nhấn Gửi. Lịch sử, ảnh, PIN và ghép nối/xóa thiết bị vẫn cần Render."
+      ? "Telegram Direct không dùng Render/Cloudflare. Có thể gửi trạng thái, lịch sử tóm tắt, khóa/mở khóa, Standby, nhắn văn bản, đổi tên, đóng thông báo và cập nhật TV. Mỗi lần gửi phải chọn nhóm Telegram rồi nhấn Gửi. Lịch sử, ảnh, PIN và ghép nối/xóa thiết bị vẫn cần Render."
       : "Dùng máy chủ Family Screen như hiện tại. Chế độ này hỗ trợ đầy đủ lịch sử, trạng thái và đồng bộ.";
     document.querySelectorAll(".photo-actions input, [data-duration], #important-checkbox, #turn-off-checkbox, #lock-after-checkbox, #toggle-pin-form-btn, #save-pin-btn, #pin-recovery-btn, #pair-submit-btn, #unpair-btn, #refresh-usage-btn, #refresh-history-btn, #clear-history-btn").forEach((control) => {
       control.disabled = direct;
