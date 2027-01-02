@@ -329,6 +329,10 @@ class FamilyScreenService : Service() {
                         // Legacy event retained for compatibility; cloud PIN values are no longer authoritative.
                         app.logger.warn(tag, "Bỏ qua PIN gửi từ Render; TV là nguồn PIN trung tâm.")
                     }
+                    is WsIncomingEvent.TelegramGatewayStartRequested -> {
+                        app.telegramGatewayPoller.start()
+                        app.logger.info(tag, "Đã nhận yêu cầu bật Telegram Redirect Gateway trên TV này.")
+                    }
                     is WsIncomingEvent.TvPinChangeRequested -> {
                         val settings = app.settingsStore.getSnapshot()
                         if (!WatchSessionTracker.isScreenOn() ||
