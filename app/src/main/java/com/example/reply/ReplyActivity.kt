@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
 
 /** Màn hình trả lời Telegram bằng bàn phím TV và micro tích hợp trong bàn phím (nếu có). */
 class ReplyActivity : ComponentActivity() {
-    private enum class Step { Type, Sending }
+    private enum class Step { Type, Review, Sending }
 
     private var step by mutableStateOf(Step.Type)
     private var notice by mutableStateOf("")
@@ -90,6 +90,15 @@ class ReplyActivity : ComponentActivity() {
         idleJob?.cancel()
         app.overlayManager.onReplyScreenClosed()
         super.onDestroy()
+    }
+
+    private fun reviewReply() {
+        if (replyText.isBlank()) {
+            notice = "Con hãy nhập nội dung trước khi xem lại."
+            return
+        }
+        notice = ""
+        step = Step.Review
     }
 
     private fun send(text: String) {
@@ -157,14 +166,48 @@ class ReplyActivity : ComponentActivity() {
                                 keyboardActions = KeyboardActions(onDone = { send(replyText) })
                             )
                             Button(
-                                onClick = { send(replyText) },
+                                onClick = {
+                                    keyboard?.hide()
+                                    reviewReply()
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Gửi cho bố mẹ", style = MaterialTheme.typography.titleMedium)
+                                Text("Xem lại trước khi gửi", style = MaterialTheme.typography.titleMedium)
                             }
                             LaunchedEffect(step) {
                                 textFocus.requestFocus()
                                 keyboard?.show()
+                            }
+                        }
+                        Step.Review -> {
+                            Text("Kiểm tra nội dung trước khi gửi", style = MaterialTheme.typography.titleMedium)
+                            Text("Tin nhắn của bố mẹ", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                original,
+                                modifier = Modifier.fillMaxWidth()
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(12.dp),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text("Câu trả lời của con", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                replyText,
+                                modifier = Modifier.fillMaxWidth()
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(12.dp),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Button(
+                                onClick = { send(replyText) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Xác nhận gửi", style = MaterialTheme.typography.titleMedium)
+                            }
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { step = Step.Type },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Sửa câu trả lời")
                             }
                         }
                         Step.Sending -> Text("Đang gửi…", style = MaterialTheme.typography.titleMedium)
