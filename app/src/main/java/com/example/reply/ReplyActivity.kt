@@ -215,6 +215,12 @@ class ReplyActivity : ComponentActivity() {
                             ) {
                                 Text("Sửa câu trả lời")
                             }
+                            androidx.compose.material3.TextButton(
+                                onClick = { finish() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Huỷ")
+                            }
                         }
                         Step.Sending -> Text("Đang gửi…", style = MaterialTheme.typography.titleMedium)
                     }
