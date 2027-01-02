@@ -461,13 +461,19 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                         FilterChip(
                             selected = selectedConnectionTab == "wifi",
                             onClick = { selectedConnectionTab = "wifi" },
-                            label = { Text("Wi-Fi / Server") },
+                            label = { Text("Wi-Fi") },
                             modifier = Modifier.testTag("settings_connection_tab_wifi")
+                        )
+                        FilterChip(
+                            selected = selectedConnectionTab == "server",
+                            onClick = { selectedConnectionTab = "server" },
+                            label = { Text("Server") },
+                            modifier = Modifier.testTag("settings_connection_tab_server")
                         )
                         FilterChip(
                             selected = selectedConnectionTab == "telegram",
                             onClick = { selectedConnectionTab = "telegram" },
-                            label = { Text("Telegram Direct") },
+                            label = { Text("Telegram") },
                             modifier = Modifier.testTag("settings_connection_tab_telegram")
                         )
                     }
@@ -548,83 +554,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
-                        OutlinedTextField(
-                            value = serverInput,
-                            onValueChange = { serverInput = it },
-                            label = { Text("Địa chỉ máy chủ (ví dụ: https://ten-app.onrender.com)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
-modifier = Modifier.tvRemoteTextFieldKeyboard()
-                                .fillMaxWidth()
-                                .testTag("settings_server_url_input")
-                        )
-                        Button(
-                            onClick = { onRequestPairCode(serverInput) },
-                            enabled = !pairLoading,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 50.dp)
-                                .testTag("settings_get_pair_code_button")
-                        ) {
-                            Text(if (pairLoading) "Đang lấy mã..." else "Lấy mã 6 số để kết nối điện thoại")
-                        }
-                        if (!pairError.isNullOrBlank()) {
-                            Text(
-                                text = pairError,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                        if (activePair != null) {
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = "Nhập 6 số này trên điện thoại của bạn:",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    Text(
-                                        text = activePair.pairCode,
-                                        style = MaterialTheme.typography.displaySmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = "Hoặc quét mã QR bên dưới (hiệu lực 5 phút).",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(
-                                onClick = {
-                                    onSaveServerUrl(serverInput)
-                                    onConnectWs(serverInput)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("settings_ws_connect_button")
-                            ) {
-                                Text("Kết nối lại")
-                            }
-                            OutlinedButton(
-                                onClick = onDisconnectWs,
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("settings_ws_disconnect_button")
-                            ) {
-                                Text("Ngắt")
-                            }
-                        }
+
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -646,38 +576,124 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                             )
                         }
 
-                        val bmp = qrBitmap
-                        if (bmp != null) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+
+                    }
+                    }
+
+                    if (selectedConnectionTab == "server") {
+                        SectionCard(
+                            title = "Kết nối Server",
+                            subtitle = "Dùng khi bố mẹ điều khiển TV từ mạng di động hoặc mạng khác."
+                        ) {
+                            OutlinedTextField(
+                                value = serverInput,
+                                onValueChange = { serverInput = it },
+                                label = { Text("Địa chỉ máy chủ (ví dụ: https://ten-app.onrender.com)") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
+    modifier = Modifier.tvRemoteTextFieldKeyboard()
+                                    .fillMaxWidth()
+                                    .testTag("settings_server_url_input")
+                            )
+                            Button(
+                                onClick = { onRequestPairCode(serverInput) },
+                                enabled = !pairLoading,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 50.dp)
+                                    .testTag("settings_get_pair_code_button")
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(136.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color.White)
-                                        .padding(8.dp),
-                                    contentAlignment = Alignment.Center
+                                Text(if (pairLoading) "Đang lấy mã..." else "Lấy mã 6 số để kết nối điện thoại")
+                            }
+                            if (!pairError.isNullOrBlank()) {
+                                Text(
+                                    text = pairError,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            if (activePair != null) {
+                                Surface(
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Image(
-                                        bitmap = bmp.asImageBitmap(),
-                                        contentDescription = "Mã QR định danh tivi",
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Fit
-                                    )
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "Nhập 6 số này trên điện thoại của bạn:",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                        Text(
+                                            text = activePair.pairCode,
+                                            style = MaterialTheme.typography.displaySmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = "Hoặc quét mã QR bên dưới (hiệu lực 5 phút).",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Mã tivi: ${settings.deviceId}", style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        "${systemStatus.manufacturer} ${systemStatus.deviceModel} • Android ${systemStatus.androidVersion}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onSaveServerUrl(serverInput)
+                                        onConnectWs(serverInput)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_ws_connect_button")
+                                ) {
+                                    Text("Kết nối lại")
+                                }
+                                OutlinedButton(
+                                    onClick = onDisconnectWs,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_ws_disconnect_button")
+                                ) {
+                                    Text("Ngắt")
+                                }
+                            }
+                            val bmp = qrBitmap
+                            if (bmp != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(136.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color.White)
+                                            .padding(8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = "Mã QR định danh tivi",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Fit
+                                        )
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("Mã tivi: ${settings.deviceId}", style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            "${systemStatus.manufacturer} ${systemStatus.deviceModel} • Android ${systemStatus.androidVersion}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
                     }
 
                     if (selectedConnectionTab == "telegram") {
