@@ -771,10 +771,15 @@ app.post("/api/tv/update", (req, res) => {
   if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
   const device = getState().devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
   if (!device) return res.status(404).json({ error: "Không tìm thấy tivi." });
-  ensureDeviceLock(device).updateRequestedAtMs = Date.now();
-  saveState();
-  addAudit("TV_UPDATE", `${sender.senderName} yêu cầu TV cập nhật ứng dụng`);
-  res.json({ ok: true });
+  const requestedAtMs = Date.now();
+  ensureDeviceLock(device).updateRequestedAtMs = requestedAtMs;
+  saveStateNow();
+  const sent = sendToTv(device.deviceId, {
+    type: "TV_UPDATE",
+    ts: requestedAtMs
+  });
+  addAudit("TV_UPDATE", `${sender.senderName} yêu cầu TV cập nhật ứng dụng (${sent > 0 ? "đã gửi trực tiếp" : "đang chờ TV đồng bộ"})`);
+  res.json({ ok: true, tvOnline: sent > 0 || isDeviceOnline(device.deviceId), delivered: sent > 0 });
 });
 
 app.post("/api/tv/lock", (req, res) => {
