@@ -484,7 +484,10 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
         item {
             AnimatedVisibility(visible = showAdvanced) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         FilterChip(
                             selected = selectedConnectionTab == "wifi",
                             onClick = { selectedConnectionTab = "wifi" },
