@@ -142,7 +142,7 @@ class ReplyActivity : ComponentActivity() {
                     if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.error)
                     when (step) {
                         Step.Choose -> {
-                            Choice("Vâng ạ", filled = true, focusFirst = true) { send("Vâng ạ") }
+                            Choice("Đã nhận được", filled = true, focusFirst = true) { send("Đã nhận được") }
                             Choice("Nhập bằng bàn phím") {
                                 replyText = ""
                                 step = Step.Type
