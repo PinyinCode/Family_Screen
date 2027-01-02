@@ -254,8 +254,14 @@ class FamilyScreenApp : Application() {
             },
             onPinUpdatedLocally = {
                 appScope.launch {
+                    settingsStore.setLockPinSyncPending(true)
                     settingsStore.createRecoveryCodeIfMissing()?.let { tvLockOverlay.showRecoveryCodeOnce(it) }
                     tvLockOverlay.refreshContent()
+                    val current = settingsStore.getSnapshot()
+                    if (current.connectionMode == com.example.data.model.ConnectionMode.CLOUD_REMOTE) {
+                        runCatching { pushTvStateToCloud(current) }
+                            .onFailure { logger.warn("FS_LOCK", "PIN đã lưu trên TV; Render sẽ được đồng bộ lại khi có mạng: ${it.message}") }
+                    }
                 }
             },
             onStatusChanged = { status ->
