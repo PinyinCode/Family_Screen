@@ -215,6 +215,13 @@
             <button id="save-pin-btn" class="btn btn-primary" type="button">Yêu cầu đổi PIN trên TV</button>
           </div>
           <button id="pin-recovery-btn" class="btn btn-secondary btn-block" type="button">Quên PIN · Xin duyệt Telegram</button>
+          <div id="pin-reset-approval" class="hidden" style="margin-top:12px;padding:12px;border:1px solid var(--border-color);border-radius:12px">
+            <p id="pin-reset-approval-text" class="helper">Đang chờ xác nhận khôi phục PIN...</p>
+            <div id="pin-reset-approval-actions" class="lock-btn-grid">
+              <button id="pin-reset-approve-btn" class="btn btn-primary" type="button">Duyệt khôi phục</button>
+              <button id="pin-reset-reject-btn" class="btn btn-secondary" type="button">Từ chối</button>
+            </div>
+          </div>
         </div>
 
         <p id="lock-status-text" class="status-text hidden"></p>
