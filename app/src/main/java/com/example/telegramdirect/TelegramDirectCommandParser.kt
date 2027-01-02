@@ -14,7 +14,7 @@ object TelegramDirectCommandParser {
     private const val MAX_MESSAGE_LENGTH = 500
     private val deviceIdPattern = Regex("TV-[A-Z0-9]{8}")
 
-    enum class Action { STATUS, HISTORY, MESSAGE, LOCK, LOCK_STANDBY, UNLOCK, DISMISS, RENAME, UPDATE, SET_PIN, RESET_PIN, STANDBY, CONFIRM_STANDBY }
+    enum class Action { STATUS, HISTORY, MESSAGE, LOCK, LOCK_STANDBY, UNLOCK, DISMISS, RENAME, UPDATE, SET_PIN, RESET_PIN, APPROVE_PIN_RESET, REJECT_PIN_RESET, STANDBY, CONFIRM_STANDBY }
 
     data class Command(
         val action: Action,
@@ -67,7 +67,7 @@ object TelegramDirectCommandParser {
         if (normalized.isEmpty() || normalized.length > MAX_MESSAGE_LENGTH + 64) {
             return reject(Rejection.MALFORMED_COMMAND)
         }
-        val legacyMatch = Regex("^/fs\\s+(status|history|message|lock|lockstandby|unlock|dismiss|rename|update|pin|pinreset|off|confirm-off)\\s+(TV-[A-Z0-9]{8})(?:\\s+([\\s\\S]*))?$").matchEntire(normalized)
+        val legacyMatch = Regex("^/fs\\s+(status|history|message|lock|lockstandby|unlock|dismiss|rename|update|pin|pinreset|approve-pinreset|reject-pinreset|off|confirm-off)\\s+(TV-[A-Z0-9]{8})(?:\\s+([\\s\\S]*))?$").matchEntire(normalized)
         val actionAndBody: Pair<Action, String?> = if (legacyMatch != null) {
             val legacyAction = when (legacyMatch.groupValues[1]) {
                 "status" -> Action.STATUS
@@ -81,6 +81,8 @@ object TelegramDirectCommandParser {
                 "update" -> Action.UPDATE
                 "pin" -> Action.SET_PIN
                 "pinreset" -> Action.RESET_PIN
+                "approve-pinreset" -> Action.APPROVE_PIN_RESET
+                "reject-pinreset" -> Action.REJECT_PIN_RESET
                 "off" -> Action.STANDBY
                 "confirm-off" -> Action.CONFIRM_STANDBY
                 else -> return reject(Rejection.UNSUPPORTED_COMMAND)
@@ -102,7 +104,8 @@ object TelegramDirectCommandParser {
         if (action == Action.RENAME && (body.isNullOrBlank() || body.length > 60)) {
             return reject(Rejection.MALFORMED_COMMAND)
         }
-        if (action != Action.MESSAGE && action != Action.RENAME && body != null) return reject(Rejection.MALFORMED_COMMAND)
+        if (action in setOf(Action.APPROVE_PIN_RESET, Action.REJECT_PIN_RESET) && (body.isNullOrBlank() || !body.matches(Regex("[A-Za-z0-9]{8}")))) return reject(Rejection.MALFORMED_COMMAND)
+        if (action != Action.MESSAGE && action != Action.RENAME && action != Action.APPROVE_PIN_RESET && action != Action.REJECT_PIN_RESET && body != null) return reject(Rejection.MALFORMED_COMMAND)
 
         return Result.Accepted(
             Command(action, parsedDeviceId, body, chatId, senderUserId, telegramMessageId),
