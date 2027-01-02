@@ -837,7 +837,7 @@ class TvLockOverlay(
         val waiting = AlertDialog.Builder(ContextThemeWrapper(context, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("Xin duyệt qua Telegram")
             .setMessage("Đang gửi yêu cầu đến nhóm gia đình. Sau khi được duyệt, TV sẽ mở giao diện nhập PIN mới. PIN chỉ nhập trên TV.")
-            .setNegativeButton("Đóng", null)
+            .setCancelable(false)
             .create()
         showOverlayDialog(waiting)
         scope.launch {
