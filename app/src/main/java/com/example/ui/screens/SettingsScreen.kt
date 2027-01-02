@@ -839,7 +839,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            "Gateway tự thêm Bot ID vào danh sách quyền của TV này và gửi ID vào nhóm Telegram. Hãy sao chép Bot ID đó, thêm vào danh sách User ID được phép trên từng TV đích, rồi bấm Lưu cấu hình quyền Telegram. Đây là bước xác thực để TV chỉ nhận lệnh từ đúng Bot.",
+                            "Gateway tự thêm Bot ID vào danh sách quyền trên TV này và gửi ID vào nhóm Telegram. Hãy thêm Bot ID vào danh sách User ID được phép trên tất cả TV đích và TV dự phòng, rồi lưu cấu hình quyền Telegram.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -865,9 +865,9 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                         } else if (telegramConfigSaved) {
                             Text("Đã lưu Group ID và danh sách User ID.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                         }
-                        Text("Bot API Token cho TV Gateway", style = MaterialTheme.typography.titleMedium)
+                        Text("Bot API Token cho các TV Gateway", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Chỉ nhập token trên TV đã chọn làm Gateway. Sau khi xác thực, TV bắt đầu nhận callback Telegram và tự giữ quyền polling. Token được mã hóa bằng Android Keystore; không nhập token này trên các TV đích.",
+                            "Nhập cùng Bot Token trên tất cả TV được phép làm Gateway dự phòng. Mỗi TV cần đăng nhập Telegram Direct và có cùng Group ID, danh sách User ID. Hệ thống tự bầu TV ưu tiên đang online; chỉ một TV polling Bot API tại một thời điểm. Token được mã hóa bằng Android Keystore.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -891,7 +891,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard().fillMaxWidth().testTag("settings
                             },
                             enabled = telegramGatewayTokenInput.isNotBlank(),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_telegram_gateway_bot_token_save")
-                        ) { Text("Xác thực và lưu token Gateway") }
+                        ) { Text("Xác thực và lưu token Gateway trên TV này") }
                         OutlinedButton(
                             onClick = { onClearTelegramGatewayBotToken(); telegramGatewayTokenInput = ""; telegramGatewayTokenSaved = false; telegramGatewayTokenError = null },
                             modifier = Modifier.fillMaxWidth()
