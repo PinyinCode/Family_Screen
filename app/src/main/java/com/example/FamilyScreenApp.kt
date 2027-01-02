@@ -372,7 +372,7 @@ class FamilyScreenApp : Application() {
                         "• ${dateFormat.format(java.util.Date(message.createdAtMs))} ${message.senderName}: $body$media"
                     }
                 }
-                "📺 LỊCH SỬ TV ${settings.deviceName}\n\nBẬT/TẮT GẦN ĐÂY\n$sessionText\n\nTIN NHẮN GẦN ĐÂY\n$messageText"
+                "📺 LỊCH SỬ TV ${settings.deviceName} (${settings.deviceId})\n\nBẬT/TẮT GẦN ĐÂY\n$sessionText\n\nTIN NHẮN GẦN ĐÂY\n$messageText"
             }
             com.example.telegramdirect.TelegramDirectCommandParser.Action.STATUS -> {
                 val current = settingsStore.getSnapshot()
