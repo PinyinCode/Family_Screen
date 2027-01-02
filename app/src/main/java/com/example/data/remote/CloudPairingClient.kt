@@ -420,7 +420,15 @@ class CloudPairingClient {
                 .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
             syncClient.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) error("Không đồng bộ được trạng thái/PIN lên Render (HTTP ${res.code}).")
+                val responseBody = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    val message = runCatching { JSONObject(responseBody).optString("error") }.getOrNull().orEmpty()
+                    error(message.ifBlank { "Không đồng bộ được trạng thái/PIN lên Render (HTTP ${res.code})." })
+                }
+                val responseJson = JSONObject(responseBody.ifBlank { "{}" })
+                if (responseJson.has("pinAccepted") && !responseJson.optBoolean("pinAccepted", false)) {
+                    error("Render chưa xác nhận đúng phiên bản PIN của TV.")
+                }
             }
         }
     }
