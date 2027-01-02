@@ -232,6 +232,7 @@ class TelegramGatewayPoller(
         val keyboard = JSONObject().put("inline_keyboard", JSONArray()
             .put(JSONArray().put(JSONObject().put("text", "💬 Nhắn tin").put("callback_data", "compose")))
             .put(JSONArray().put(JSONObject().put("text", "📺 Trạng thái").put("callback_data", "status")))
+            .put(JSONArray().put(JSONObject().put("text", "📚 Lịch sử TV").put("callback_data", "history")))
             .put(JSONArray().put(JSONObject().put("text", "⚙️ Cài đặt").put("callback_data", "settings"))))
         sendMessage(chatId, "Family Screen · Telegram Redirect", keyboard)
     }
