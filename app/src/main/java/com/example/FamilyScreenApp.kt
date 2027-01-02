@@ -337,17 +337,11 @@ class FamilyScreenApp : Application() {
                 val newName = command.message?.trim().orEmpty()
                 if (newName.isBlank() || newName.length > 60) return "Tên TV phải có từ 1 đến 60 ký tự."
                 settingsStore.updateDeviceName(newName)
-                settingsStore.setDeviceNameSyncPending(true)
-                val current = settingsStore.getSnapshot()
-                val synced = if (current.connectionMode == com.example.data.model.ConnectionMode.CLOUD_REMOTE &&
-                    current.serverUrl.isNotBlank() && current.deviceToken.isNotBlank()
-                ) {
-                    cloudClient.updateDeviceName(current.serverUrl, current.deviceToken, newName).isSuccess
-                } else false
-                if (synced) settingsStore.setDeviceNameSyncPending(false)
-                logger.info("FS_TG_DIRECT", "Đã đổi tên TV thành $newName; đồng bộ Render: $synced")
-                if (synced) "Đã đổi tên TV thành '$newName' và đồng bộ lên Render."
-                else "Đã đổi tên TV thành '$newName' trên TV. Tên sẽ tự đồng bộ lên Render khi kết nối trở lại."
+                // Telegram Direct must remain independent of Render. Do not enqueue
+                // a cloud-name sync from this command path.
+                settingsStore.setDeviceNameSyncPending(false)
+                logger.info("FS_TG_DIRECT", "Đã đổi tên TV cục bộ thành $newName qua Telegram Direct.")
+                "Đã đổi tên TV thành '$newName' trực tiếp trên TV."
             }
             com.example.telegramdirect.TelegramDirectCommandParser.Action.STATUS -> {
                 val current = settingsStore.getSnapshot()
