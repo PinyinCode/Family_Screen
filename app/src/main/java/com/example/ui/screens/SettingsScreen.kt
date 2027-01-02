@@ -444,7 +444,7 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                 Icon(Icons.Outlined.Build, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Kết nối điện thoại & hỗ trợ kỹ thuật",
+                    text = "Kết nối điện thoại bố mẹ",
                     modifier = Modifier.weight(1f)
                 )
                 Icon(
@@ -480,12 +480,8 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
 
                     if (selectedConnectionTab == "wifi") {
                     SectionCard(
-                        title = "Kết nối từ điện thoại bố mẹ",
-                        subtitle = if (settings.connectionMode == ConnectionMode.LOCAL_WIFI) {
-                            "Đang dùng chế độ Wi-Fi tại nhà (cùng mạng với TV)."
-                        } else {
-                            "Đang dùng chế độ Từ xa 4G (Render)."
-                        }
+                        title = "Wi-Fi tại nhà",
+                        subtitle = "Thông tin mạng nội bộ và trạng thái máy chủ Wi-Fi trên TV."
                     ) {
                         val isLocalMode = settings.connectionMode == ConnectionMode.LOCAL_WIFI
                         Row(
@@ -585,6 +581,28 @@ modifier = Modifier.tvRemoteTextFieldKeyboard()
                             title = "Kết nối Server",
                             subtitle = "Dùng khi bố mẹ điều khiển TV từ mạng di động hoặc mạng khác."
                         ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Trạng thái Server", style = MaterialTheme.typography.bodyLarge)
+                                StatusPill(
+                                    label = connectionState.labelVi,
+                                    isOk = when (connectionState) {
+                                        ConnectionState.CONNECTED -> true
+                                        ConnectionState.ERROR -> false
+                                        else -> null
+                                    }
+                                )
+                            }
+                            if (!lastWsError.isNullOrBlank()) {
+                                Text(
+                                    text = "Ghi chú lỗi: $lastWsError",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
                             OutlinedTextField(
                                 value = serverInput,
                                 onValueChange = { serverInput = it },
