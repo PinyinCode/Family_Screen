@@ -344,10 +344,13 @@ function registerTelegram(app, deps) {
     if (!callbackChat || !isAllowedChat(callbackChat)) return;
     const data = String(query.data || "");
     const userId = String(query.from.id);
-    // Callback queries expire quickly. Acknowledge immediately; an expired callback
-    // must not make the webhook fail and cause Telegram to redeliver the update.
+    // Confirm the exact PIN decision in Telegram's callback toast immediately.
+    // The bot also sends a persistent chat message after the decision is saved.
+    const pinDecision = data.indexOf("pinreset:") === 0 ? data.split(":")[1] : "";
+    const callbackAck = pinDecision === "approve" ? "Đã nhận nút Đồng ý, đang xử lý…" :
+      pinDecision === "reject" ? "Đã nhận nút Từ chối, đang xử lý…" : "Đã nhận thao tác, đang xử lý…";
     try {
-      await call("answerCallbackQuery", { callback_query_id: query.id, text: "Đang xử lý…" });
+      await call("answerCallbackQuery", { callback_query_id: query.id, text: callbackAck });
     } catch (error) {
       if (!/query is too old|query ID is invalid|response timeout expired/i.test(String(error.message || ""))) throw error;
       console.warn("[Telegram] Bỏ qua callback đã hết hạn:", error.message);
@@ -376,14 +379,14 @@ function registerTelegram(app, deps) {
         request.approvedBy = "TELEGRAM";
         await deps.saveStateNow();
         deps.addAudit("TV_PIN_RESET_APPROVED", (target.deviceName || target.deviceId) + " được duyệt khôi phục PIN bởi Telegram user " + userId);
-        return send(chatId, "✅ Đã duyệt yêu cầu khôi phục PIN cho " + (target.deviceName || target.deviceId) + ". Quyền đặt PIN mới có hiệu lực 5 phút, dùng một lần.", menu);
+        return send(chatId, "✅ TELEGRAM ĐÃ NHẬN NÚT ĐỒNG Ý\nĐã duyệt yêu cầu khôi phục PIN cho " + (target.deviceName || target.deviceId) + ". TV được phép nhập PIN mới trong 5 phút, dùng một lần.\n\nNếu TV chưa hiện màn hình nhập PIN, hãy kiểm tra kết nối TV với máy chủ.", menu);
       }
       if (decision === "reject") {
         request.status = "REJECTED";
         lock.pinResetGrant = null;
         await deps.saveStateNow();
         deps.addAudit("TV_PIN_RESET_REJECTED", (target.deviceName || target.deviceId) + " bị từ chối khôi phục PIN bởi Telegram user " + userId);
-        return send(chatId, "Đã từ chối yêu cầu khôi phục PIN cho " + (target.deviceName || target.deviceId) + ".", menu);
+        return send(chatId, "❌ TELEGRAM ĐÃ NHẬN NÚT TỪ CHỐI\nĐã từ chối yêu cầu khôi phục PIN cho " + (target.deviceName || target.deviceId) + ". PIN hiện tại không thay đổi.", menu);
       }
     }
     if (data === "settings") return send(chatId, "⚙️ Cài đặt Family Screen – chọn chức năng cần dùng.", settingsMenu);
