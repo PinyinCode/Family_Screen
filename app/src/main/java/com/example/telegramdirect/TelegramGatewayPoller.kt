@@ -49,6 +49,19 @@ class TelegramGatewayPoller(
         if (prefs.getBoolean("enabled", false)) startInternal()
     }
 
+    /** Starts polling only after the local Telegram election selects this TV. */
+    fun startElected() {
+        prefs.edit().putBoolean("enabled", true).apply()
+        startInternal()
+    }
+
+    /** Temporarily yields the Bot API poller without removing this TV from the candidate list. */
+    fun pauseForElection() {
+        stopping = true
+        job?.cancel()
+        job = null
+    }
+
     private fun startInternal() {
         if (job?.isActive == true) return
         stopping = false
@@ -111,8 +124,11 @@ class TelegramGatewayPoller(
                     .put("timeout", 25)
                     .put("allowed_updates", JSONArray().put("message").put("callback_query")))
             } catch (error: Exception) {
-                app.logger.warn("FS_TG_GATEWAY", "Polling Telegram lỗi, sẽ tự kết nối lại: ${error.message}")
-                delay(5_000L)
+                val detail = error.message.orEmpty()
+                app.logger.warn("FS_TG_GATEWAY", "Polling Telegram lỗi, sẽ tự kết nối lại: $detail")
+                // A competing poller is a split-brain signal. Back off long enough for
+                // the group heartbeat election to converge instead of fighting in a 409 loop.
+                delay(if (detail.contains("conflict", ignoreCase = true)) 60_000L else 5_000L)
                 runCatching { api("deleteWebhook", JSONObject().put("drop_pending_updates", false)) }
                 continue
             }
@@ -352,12 +368,20 @@ class TelegramGatewayPoller(
                 sendMessage(chatId, "Gửi /tv TV-XXXXXXXX để thêm/chọn TV. Mã TV xem trong Cài đặt trên TV.")
             }
             data == "gatewaypick" -> {
-                answerCallback(callbackId, "Đổi Gateway trực tiếp trên TV")
-                sendMessage(chatId, "Để đổi Gateway không cần Render: trước tiên tắt Gateway cũ trong Cài đặt → Telegram Direct trên TV cũ. Sau đó trên TV mới, nhập cùng Bot Token và bật Gateway. Telegram chỉ cho một Gateway polling Bot tại một thời điểm.")
+                answerCallback(callbackId, "Danh sách Gateway")
+                showGatewayPicker(chatId)
             }
             data.startsWith("gateway:") -> {
-                answerCallback(callbackId, "Đổi Gateway trực tiếp trên TV.")
-                sendMessage(chatId, "Trên TV muốn làm Gateway mới, mở Cài đặt → Telegram Direct, nhập cùng Bot Token và bật Gateway. Sau khi Gateway mới bắt đầu polling, tắt Gateway cũ. Chỉ một Gateway được polling cùng Bot Token tại một thời điểm.")
+                val selected = data.removePrefix("gateway:")
+                if (!selected.matches(Regex("TV-[A-Z0-9]{8}")) ||
+                    selected !in app.telegramGatewayCoordinator.knownDeviceIds()
+                ) {
+                    answerCallback(callbackId, "TV chưa online hoặc chưa đăng ký Gateway.")
+                } else {
+                    app.telegramGatewayCoordinator.setPreferredGateway(selected)
+                    answerCallback(callbackId, "Đã đặt $selected làm Gateway ưu tiên. Các TV dự phòng sẽ tự xếp sau.")
+                    sendMessage(chatId, "Đã cập nhật thứ tự Gateway: $selected được ưu tiên đầu tiên. Khi TV này offline, TV dự phòng online tiếp theo sẽ tiếp quản.")
+                }
             }
             data == "mode:render" -> {
                 answerCallback(callbackId, "Đang chuyển về Render…")
@@ -374,6 +398,27 @@ class TelegramGatewayPoller(
             }
             else -> answerCallback(callbackId, "Mục này cần Render hoặc chưa hỗ trợ trong Redirect.")
         }
+    }
+
+    
+    private suspend fun showGatewayPicker(chatId: Long) {
+        val ids = app.telegramGatewayCoordinator.knownDeviceIds()
+        if (ids.isEmpty()) {
+            sendMessage(chatId, "Chưa phát hiện TV Gateway nào online. Các TV dự phòng cần đăng nhập Telegram Direct và lưu cùng Bot Token trước.")
+            return
+        }
+        val priority = app.telegramGatewayCoordinator.currentPriority()
+        val rows = JSONArray()
+        ids.forEach { id ->
+            val rank = priority.indexOf(id)
+            val suffix = if (rank >= 0) " · Ưu tiên ${rank + 1}" else " · mới phát hiện"
+            rows.put(JSONArray().put(JSONObject()
+                .put("text", (id + suffix).take(60))
+                .put("callback_data", "gateway:$id")))
+        }
+        sendMessage(chatId,
+            "Chọn TV Gateway ưu tiên. Các TV khác sẽ tự làm dự phòng theo thứ tự. Mỗi TV dự phòng phải có Telegram Direct và cùng Bot Token.",
+            JSONObject().put("inline_keyboard", rows))
     }
 
     private suspend fun relayAction(action: String, targetId: String, groupId: Long, replyChat: Long, callbackId: String) {
