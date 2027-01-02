@@ -347,7 +347,9 @@ class TelegramGatewayPoller(
             }
             data == "mode:render" -> {
                 answerCallback(callbackId, "Đang chuyển về Render…")
-                restoreWebhook(app.settingsStore.getSnapshot().serverUrl)
+                val serverUrl = app.settingsStore.getSnapshot().serverUrl
+                val released = runCatching { releaseRenderMode(serverUrl, userId) }.getOrDefault(false)
+                if (!released) restoreWebhook(serverUrl)
                 prefs.edit().putBoolean("enabled", false).apply()
                 stopping = true
                 app.logger.info("FS_TG_GATEWAY", "Đã chuyển Gateway sang chế độ Render.")
@@ -458,6 +460,23 @@ class TelegramGatewayPoller(
         val body = JSONObject().put("chat_id", chatId).put("text", text.take(3900))
         if (markup != null) body.put("reply_markup", markup)
         api("sendMessage", body)
+    }
+
+    private suspend fun releaseRenderMode(serverUrl: String, userId: Long): Boolean {
+        val base = serverUrl.trim().trimEnd('/')
+        if (!base.startsWith("https://") || userId <= 0L) return false
+        val request = Request.Builder()
+            .url("$base/api/telegram/gateway/lease")
+            .header("x-fs-gateway-secret", sha256(botToken))
+            .post(JSONObject().put("action", "release").put("userId", userId.toString())
+                .toString().toRequestBody(jsonType))
+            .build()
+        return runCatching {
+            http.newCall(request).execute().use { response ->
+                val data = JSONObject(response.body?.string().orEmpty())
+                response.isSuccessful && data.optBoolean("ok")
+            }
+        }.getOrDefault(false)
     }
 
     private suspend fun restoreWebhook(serverUrl: String) {
