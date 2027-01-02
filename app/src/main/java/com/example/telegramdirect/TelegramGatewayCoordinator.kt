@@ -169,7 +169,7 @@ class TelegramGatewayCoordinator(
             }
         }
         // Ignore an old leader's delayed heartbeat after a newer priority change.
-        if (p[3] == "1" && incoming.firstOrNull() == id && version >= configVersion()) {
+        if (p[3] == "1" && id in incoming && version >= configVersion()) {
             activeGatewayId = id
             lastActiveGatewaySeenAt = now
         }
